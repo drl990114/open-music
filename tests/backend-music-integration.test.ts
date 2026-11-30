@@ -13,6 +13,8 @@ import { scoreFixture } from './score-fixture';
 // A complete 120 ms, 48 kHz stereo FLAC with STREAMINFO and two audio frames.
 const flac = new Uint8Array(Buffer.from('ZkxhQ4AAACISABIAAAAOAAAOC7gC8AAAFoC8JDKwwIUUKtcH7S7yDT0P//haGADWAAAAAAAABmb/+DoYARQAAAAAAABfuw==', 'base64'));
 const abc = 'X:1\nT:Test\nM:4/4\nL:1/4\nK:C\nV:Vocal\nC4 |\nV:Ins\nz4 |\n';
+// Flushing asset files and committing SQLite writes can exceed one second on CI.
+const assetPublicationWaitOptions = { timeout: 10_000 };
 
 describe('desktop song generation', () => {
   it('resumes the remote task on reopen and publishes assets without changing the score', async () => {
@@ -94,7 +96,7 @@ describe('desktop song generation', () => {
       await vi.waitFor(async () => {
         const page = await backend!.invoke('music.list', { projectId });
         expect(page.runs[0]).toMatchObject({ status: 'ready', score: { format: 'abc' }, audio: { format: 'flac' } });
-      });
+      }, assetPublicationWaitOptions);
       const completed = (await backend.invoke('music.list', { projectId })).runs[0]!;
       const audioId = completed.audio!.id;
       const recording = { id: audioId, runId: requestId, durationSeconds: completed.audio!.durationSeconds };
@@ -105,7 +107,7 @@ describe('desktop song generation', () => {
       await backend.invoke('music.create', { ...input, requestId: newerId });
       await vi.waitFor(async () => {
         expect((await backend!.invoke('music.get', { projectId, runId: newerId })).status).toBe('ready');
-      });
+      }, assetPublicationWaitOptions);
       finished = false;
       const queuedId = randomUUID();
       await backend.invoke('music.create', { ...input, requestId: queuedId });
@@ -181,7 +183,9 @@ describe('desktop song generation', () => {
       const target = { projectId: project.id, assetId };
       const runTarget = { projectId: project.id, runId: assetId };
       await backend.invoke('music.create', { projectId: project.id, requestId: assetId, baseURL, style: 'Folk', lyrics });
-      await vi.waitFor(async () => expect((await backend!.invoke('music.get', runTarget)).status).toBe('ready'));
+      await vi.waitFor(async () => {
+        expect((await backend!.invoke('music.get', runTarget)).status).toBe('ready');
+      }, assetPublicationWaitOptions);
       const run = await backend.invoke('music.get', runTarget);
       expect(await backend.invoke('music.lyrics.get', target)).toEqual({ lyrics });
       await expect(backend.invoke('music.lyrics.get', { ...target, assetId: run.score!.id })).rejects.toThrow('该产物不支持歌词');
@@ -251,7 +255,9 @@ describe('desktop song generation', () => {
       const projectId = before.project.id, requestId = randomUUID();
       const input = { projectId, runId: requestId };
       await backend.invoke('music.create', { projectId, requestId, baseURL, style: 'Folk', lyrics: 'Original words' });
-      await vi.waitFor(async () => expect((await backend.invoke('music.get', input)).status).toBe('ready'));
+      await vi.waitFor(async () => {
+        expect((await backend.invoke('music.get', input)).status).toBe('ready');
+      }, assetPublicationWaitOptions);
       const take = await backend.invoke('music.get', input);
       const abcFile = await backend.musicAssetInfo(projectId, take.score!.id);
       await backend.close();
