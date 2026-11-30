@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { act, forwardRef, useImperativeHandle } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
+import { App } from '../apps/desktop/src/renderer/App';
+
+const state = vi.hoisted(() => ({ flush: vi.fn(async () => {}) }));
+vi.mock('../apps/desktop/src/renderer/Workspace', () => ({ Workspace: forwardRef(function TestWorkspace({ initial }: { initial: ProjectDetail }, ref) {
+  useImperativeHandle(ref, () => ({ flush: state.flush }));
+  return <div data-testid="workspace">{initial.project.title}</div>;
+}) }));
+let root: Root;
+let container: HTMLDivElement;
+let listeners: Set<(event: AppEvent) => void>;
+let beforeClose: (() => Promise<void>) | undefined;
+const project = (id: string, overrides: Partial<Project> = {}): Project => ({ id, title: `Piece ${id}`, template: 'guitar', constraints: '', directory: `/isolated/${id}.openmusic`, createdAt: '2026-10-29', updatedAt: '2026-10-29', ...overrides });
+function setup(options: { projects?: Project[]; list?: () => Promise<Project[]>; remove?: () => Promise<void> } = {}) {
+  let library = options.projects ?? [project('a'), project('b')];
+  const invoke = vi.fn(async (method: string, input: unknown) => {
+    if (method === 'projects.list') return options.list ? options.list() : [...library];
+    if (method === 'providers.list') return [];
+    if (method === 'settings.get') return { projectsDirectory: '/isolated', theme: 'light', language: 'en' };
+    if (method === 'window.getState') return { platform: 'darwin', focused: true, fullScreen: false, maximized: false };
+    if (method === 'projects.open') return { project: library.find(item => item.id === (input as { projectId: string }).projectId), revisions: [], messages: [], runs: [], artifacts: [] };
+    if (method === 'projects.delete') {
+      await options.remove?.();
+      library = library.filter(item => item.id !== (input as { projectId: string }).projectId);
+    }
+    if (method === 'projects.welcome') return null;
+  });
+  Object.defineProperty(window, 'openMusic', { configurable: true, value: {
+    invoke,
+    subscribe: (listener: (event: AppEvent) => void) => { listeners.add(listener); return () => listeners.delete(listener); },
+    onBeforeClose: (handler: () => Promise<void>) => { beforeClose = handler; return () => { beforeClose = undefined; }; },
+  } });
+  return invoke;
+}
+const delay = () => new Promise(resolve => setTimeout(resolve, 0));
+function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; }
+async function click(element: Element | null | undefined) { expect(element).toBeTruthy(); await act(async () => { (element as HTMLElement).click(); await delay(); }); }
+async function press(element: Element, key: string) { await act(async () => { element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await delay(); }); }
+function button(label: string, scope: ParentNode = document) { return [...scope.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === label); }
+async function openDelete(id: string, scope: ParentNode = document.querySelector('.om-home')!) {
+  const trigger = scope.querySelector<HTMLButtonElement>(`[aria-label="Project actions: Piece ${id}"]`)!;
+  expect(trigger).toBeTruthy();
+  await act(async () => trigger.focus());
+  await press(trigger, 'ArrowDown');
+  const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => node.textContent?.trim() === 'Delete project…');
+  await click(item);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Move this project to Trash?');
+  return trigger;
+}
+async function mount() { await act(async () => { root.render(<App />); await delay(); }); }
+const deleteCalls = (invoke: ReturnType<typeof setup>) => invoke.mock.calls.filter(([method]) => method === 'projects.delete');
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear(); listeners = new Set(); beforeClose = undefined;
+  state.flush.mockReset().mockResolvedValue(undefined);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  Element.prototype.scrollIntoView = vi.fn();
+  container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+});
+afterEach(async () => { await act(async () => { root.unmount(); await delay(); }); container.remove(); vi.unstubAllGlobals(); });
+
+it('opens the card action without navigating, explains the scope and returns focus on cancel', async () => {
+  const invoke = setup(); await mount();
+  const trigger = await openDelete('a');
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+  expect(document.querySelector('button button')).toBeNull();
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain('revision history, chats and exports');
+  expect(dialog.textContent).toContain('original file you imported');
+  expect(dialog.textContent).toContain('/isolated/a.openmusic');
+  await click(button('Cancel', dialog));
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(deleteCalls(invoke)).toHaveLength(0);
+  expect(document.querySelectorAll('.om-project-card')).toHaveLength(2);
+});
+
+it('waits for saves and deletion before leaving the active project, blocks duplicate confirmation and native close', async () => {
+  const saving = deferred<void>(), trash = deferred<void>();
+  const invoke = setup({ remove: () => trash.promise }); await mount();
+  await click(document.querySelector('.om-nav-project[aria-label="Piece a"]'));
+  state.flush.mockImplementationOnce(() => saving.promise);
+  await openDelete('a', document.querySelector('aside')!);
+  const confirm = button('Move to Trash')!;
+  await act(async () => { confirm.click(); confirm.click(); await delay(); });
+  expect(deleteCalls(invoke)).toHaveLength(0);
+  expect(document.querySelector('[data-testid="workspace"]')?.textContent).toBe('Piece a');
+  expect(confirm.disabled).toBe(true);
+  expect(document.querySelector('[role="dialog"] [aria-busy="true"]')).not.toBeNull();
+  await expect(beforeClose!()).rejects.toThrow('Wait');
+  await press(confirm, 'Escape');
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => { saving.resolve(); await delay(); });
+  expect(deleteCalls(invoke)).toHaveLength(1);
+  expect(document.querySelector('[data-testid="workspace"]')?.textContent).toBe('Piece a');
+  await act(async () => { trash.resolve(); await delay(); });
+  expect(document.querySelector('[data-testid="workspace"]')).toBeNull();
+  expect(document.querySelector('.om-home')).not.toBeNull();
+  expect(document.querySelector('.om-nav-project[aria-label="Piece a"]')).toBeNull();
+  expect(document.querySelector('.om-library-count')?.textContent).toBe('1');
+  expect(document.querySelector('.om-project-notice')?.textContent).toContain('Piece a');
+  await vi.waitFor(() => expect(document.activeElement?.id).toBe('main-content'));
+  await expect(beforeClose!()).resolves.toBeUndefined();
+});
+
+it('keeps an active project mounted when deleting another item through the collapsed sidebar', async () => {
+  const invoke = setup(); await mount();
+  await click(document.querySelector('.om-nav-project[aria-label="Piece a"]'));
+  await click(document.querySelector('[aria-label="Collapse sidebar"]'));
+  expect(document.querySelector('.om-sidebar-collapsed')).not.toBeNull();
+  await openDelete('b', document.querySelector('aside')!);
+  await click(button('Move to Trash'));
+  expect(invoke).toHaveBeenCalledWith('projects.delete', { projectId: 'b' });
+  expect(document.querySelector('[data-testid="workspace"]')?.textContent).toBe('Piece a');
+  expect(document.querySelector('.om-nav-project[aria-current="page"]')?.textContent).toBe('Piece a');
+  expect(document.querySelector('.om-nav-project[aria-label="Piece b"]')).toBeNull();
+});
+
+it('keeps the project and confirmation when saving fails and does not send a deletion request', async () => {
+  const invoke = setup(); await mount();
+  await click(document.querySelector('.om-nav-project[aria-label="Piece a"]'));
+  state.flush.mockRejectedValueOnce(new Error('Draft cannot be saved'));
+  await openDelete('a', document.querySelector('aside')!);
+  await click(button('Move to Trash'));
+  expect(deleteCalls(invoke)).toHaveLength(0);
+  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Draft cannot be saved');
+  expect(document.querySelector('[data-testid="workspace"]')?.textContent).toBe('Piece a');
+  expect(document.querySelector('.om-nav-project[aria-label="Piece a"]')).not.toBeNull();
+  expect(document.querySelector('.om-shell-feedback-actions')).toBeNull();
+  await click(button('Move to Trash'));
+  expect(deleteCalls(invoke)).toHaveLength(1);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('reports backend refusal in the dialog and retries only through explicit confirmation', async () => {
+  let fail = true;
+  const invoke = setup({ remove: async () => { if (fail) throw new Error('Generation is running. Stop it before deleting.'); } }); await mount();
+  await openDelete('a'); await click(button('Move to Trash'));
+  expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Generation is running');
+  expect(document.querySelectorAll('.om-project-card')).toHaveLength(2);
+  expect(button('Move to Trash')?.disabled).toBe(false);
+  expect(document.querySelector('.om-shell-feedback-actions')).toBeNull();
+  expect(deleteCalls(invoke)).toHaveLength(1);
+  fail = false; await click(button('Move to Trash'));
+  expect(deleteCalls(invoke)).toHaveLength(2);
+  expect(document.querySelectorAll('.om-project-card')).toHaveLength(1);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it('ignores a pre-deletion library response that arrives after the confirmed removal', async () => {
+  const stale = deferred<Project[]>(); let reads = 0;
+  const invoke = setup({ list: async () => ++reads === 1 ? [project('a'), project('b')] : stale.promise }); await mount();
+  await act(async () => {
+    listeners.forEach(listener => listener({ seq: 1, type: 'project', payload: {} }));
+    await new Promise(resolve => setTimeout(resolve, 140));
+  });
+  expect(reads).toBe(2);
+  await openDelete('a'); await click(button('Move to Trash'));
+  expect(deleteCalls(invoke)).toHaveLength(1);
+  await act(async () => { stale.resolve([project('a'), project('b')]); await delay(); });
+  expect(document.querySelector('.om-nav-project[aria-label="Piece a"]')).toBeNull();
+  expect(document.querySelector('.om-project-card[data-project-id="a"]')).toBeNull();
+  expect(document.querySelector('.om-library-count')?.textContent).toBe('1');
+});
+
+it('can delete the last built-in example without recreating it or clearing the Home draft', async () => {
+  const invoke = setup({ projects: [project('a', { builtinDemo: 'open-horizon-v1' })] }); await mount();
+  const input = document.querySelector<HTMLTextAreaElement>('#music-idea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Keep my next idea');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await openDelete('a'); await click(button('Move to Trash'));
+  expect(deleteCalls(invoke)).toHaveLength(1);
+  expect(document.querySelector('.om-library-empty')).not.toBeNull();
+  expect(document.querySelectorAll('.om-nav-project')).toHaveLength(0);
+  expect(document.querySelector<HTMLTextAreaElement>('#music-idea')!.value).toBe('Keep my next idea');
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.welcome')).toBe(false);
+});

@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenMusic 选段改谱"
+  short_description: "Discuss passages and compare scoped score edits"
+  default_prompt: "用 $edit-score 修改贝斯第 9–12 小节的律动，保留其他声部，先试听候选。"

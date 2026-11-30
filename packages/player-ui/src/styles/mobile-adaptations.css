@@ -1,0 +1,192 @@
+/* Shared mobile controls, including short landscape viewports. */
+@layer components {
+  @media (max-width: 767px), (max-width: 1023px) and (max-height: 520px) {
+    .app
+      :is(
+        .ui-button,
+        .ui-select,
+        .ui-input,
+        .ui-range,
+        .ui-toggle > input,
+        .track-trigger,
+        .track-select,
+        .brand,
+        summary
+      ):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .ui-dialog #practice-slot .loop-control .ui-button {
+      min-height: 44px;
+    }
+
+    .transport .seek-block .ui-range::-webkit-slider-runnable-track {
+      height: 4px;
+    }
+    .transport .seek-block .ui-range::-webkit-slider-thumb {
+      width: 20px;
+      height: 20px;
+      margin-top: -8px;
+    }
+    .transport .seek-block .ui-range::-moz-range-track,
+    .transport .seek-block .ui-range::-moz-range-progress {
+      height: 4px;
+    }
+    .transport .seek-block .ui-range::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+    }
+    .track-menu .track-mix .ui-range::-webkit-slider-runnable-track {
+      height: 4px;
+    }
+    .track-menu .track-mix .ui-range::-webkit-slider-thumb {
+      width: 20px;
+      height: 20px;
+      margin-top: -8px;
+    }
+    .track-menu .track-mix .ui-range::-moz-range-track,
+    .track-menu .track-mix .ui-range::-moz-range-progress {
+      height: 4px;
+    }
+    .track-menu .track-mix .ui-range::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+    }
+    .transport .track-trigger:active:not(:disabled) {
+      background: color-mix(in srgb, var(--foreground) 10%, var(--surface));
+    }
+    .track-menu .track-select {
+      border-radius: var(--radius-small);
+    }
+    .track-menu .track-select:active:not(:disabled) {
+      background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    }
+    .track-menu .track-options summary {
+      border-radius: var(--radius-small);
+    }
+    .track-menu .track-options summary:active {
+      background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    }
+    .track-menu .track-options[open] summary {
+      color: var(--foreground);
+    }
+    .ui-dialog .panel-heading p {
+      overflow-wrap: anywhere;
+    }
+    .ui-dialog .panel-body :is(button, input, textarea, summary, .ui-toggle) {
+      scroll-margin-block: 12px;
+    }
+    .ui-select-menu .ui-select-option:active:not([aria-disabled="true"]) {
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+    .ui-dialog :is(button, .ui-toggle) {
+      touch-action: manipulation;
+    }
+    :is(.transport, .track-menu)
+      .ui-range:active:not(:disabled)::-webkit-slider-thumb {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    :is(.transport, .track-menu)
+      .ui-range:active:not(:disabled)::-moz-range-thumb {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    .ui-dialog .sample-field .ui-select {
+      font-size: 16px;
+    }
+    .transport .track-trigger[aria-expanded="true"]:not(:active) {
+      background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+      color: var(--accent);
+    }
+    .ui-dialog .source-controls .source-action {
+      min-width: 0;
+      text-align: start;
+    }
+    .ui-dialog .source-action .button-label {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @media (max-width: 1023px) and (max-height: 520px) {
+    .ui-dialog > .panel-heading {
+      min-height: 64px;
+      padding-block: 16px 4px;
+      gap: 12px;
+    }
+
+    .ui-dialog .panel-heading h2 {
+      font-size: 18px;
+    }
+  }
+  @media (forced-colors: active) and (max-width: 1023px) {
+    .track-menu .track.selected {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+      box-shadow: none;
+    }
+  }
+  @media (forced-colors: active) and (max-width: 1023px) {
+    :is(.transport, .track-menu) .ui-range::-webkit-slider-runnable-track {
+      forced-color-adjust: none;
+      background: linear-gradient(
+        to right,
+        Highlight 0% var(--range-progress),
+        GrayText var(--range-progress) 100%
+      );
+    }
+    :is(.transport, .track-menu) .ui-range::-webkit-slider-thumb {
+      forced-color-adjust: none;
+      background: Highlight;
+      border: 1px solid Canvas;
+    }
+    :is(.transport, .track-menu) .ui-range::-moz-range-track {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+    :is(.transport, .track-menu) .ui-range::-moz-range-progress {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    :is(.transport, .track-menu) .ui-range::-moz-range-thumb {
+      forced-color-adjust: none;
+      background: Highlight;
+      border: 1px solid Canvas;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) and (max-height: 520px) {
+    .transport .transport-buttons .ui-button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .transport .transport-buttons .play-button {
+      width: 44px;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) and (max-height: 520px) {
+    #practice-slot .practice-toggles {
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+    #practice-slot .loop-control {
+      flex-wrap: wrap;
+    }
+    #practice-slot .loop-times {
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) and (max-height: 520px) {
+    #notation-slot label:not(.ui-toggle) {
+      flex-wrap: wrap;
+      overflow-wrap: anywhere;
+      gap: 8px 16px;
+    }
+    #notation-slot label:not(.ui-toggle) .ui-select-wrap {
+      flex: 1 1 180px;
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+}

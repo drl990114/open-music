@@ -1,0 +1,24 @@
+{
+  "name": "@local-score/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model/index.ts",
+    "./document": "./src/document.ts",
+    "./core/types": "./src/core/types.ts",
+    "./independent": "./src/independent/index.ts",
+    "./independent/projection": "./src/independent/projection.ts",
+    "./independent/performance": "./src/independent/performance.ts",
+    "./independent/synthesis": "./src/independent/synthesis.ts",
+    "./independent/worklets/playback": "./src/independent/playback-worklet.ts",
+    "./independent/workers/audio": "./src/independent/audio-worker.ts",
+    "./independent/workers/notation": "./src/independent/notation-worker.ts"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "1.8.4",
+    "immer": "11.2.6",
+    "spessasynth_core": "4.3.22"
+  }
+}

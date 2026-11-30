@@ -1,0 +1,34 @@
+{
+  "title": "楼道里的灰",
+  "artist": "AI 原创器乐",
+  "songId": -2,
+  "revisionId": 2,
+  "defaultTrack": 0,
+  "tracks": [
+    {
+      "partId": 0,
+      "name": "清音吉他 · 门缝",
+      "instrumentId": 27
+    },
+    {
+      "partId": 1,
+      "name": "失真吉他 · 墙面",
+      "instrumentId": 30
+    },
+    {
+      "partId": 2,
+      "name": "主旋律 · 过载吉他",
+      "instrumentId": 29
+    },
+    {
+      "partId": 3,
+      "name": "拨片贝斯 · 脚步",
+      "instrumentId": 34
+    },
+    {
+      "partId": 4,
+      "name": "鼓 · 心跳",
+      "instrumentId": 1024
+    }
+  ]
+}

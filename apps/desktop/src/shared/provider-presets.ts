@@ -1,0 +1,63 @@
+import type { ProviderInput } from './contracts';
+import { PROVIDER_PRESETS, type ProviderPreset } from './provider-catalog';
+
+export { PROVIDER_PRESETS, type ProviderPreset } from './provider-catalog';
+export type ConnectionTarget = Pick<ProviderInput, 'provider' | 'baseURL'>;
+
+// Match the installed AI SDK adapters, including Anthropic's unversioned alias.
+const defaultEndpoints: Partial<Record<ConnectionTarget['provider'], string>> = {
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1',
+  google: 'https://generativelanguage.googleapis.com/v1beta',
+};
+
+export function defaultProviderEndpoint(provider: ConnectionTarget['provider']): string | undefined {
+  return defaultEndpoints[provider];
+}
+
+/** Preserve path case and invalid input identity while normalizing URL spelling. */
+export function normalizeEndpoint(value?: string): string {
+  const address = value?.trim() ?? '';
+  if (!address) return '';
+  try {
+    const url = new URL(address);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return `invalid:${address}`;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch { return `invalid:${address}`; }
+}
+
+function adapterEndpoint(target: ConnectionTarget): string {
+  const address = normalizeEndpoint(target.baseURL) || defaultProviderEndpoint(target.provider) || '';
+  return target.provider === 'anthropic' && address === 'https://api.anthropic.com'
+    ? defaultEndpoints.anthropic! : address;
+}
+
+function effectiveEndpoint(target: ConnectionTarget): string {
+  const endpoint = adapterEndpoint(target);
+  if (endpoint.startsWith('invalid:')) return endpoint;
+  const alias = PROVIDER_PRESETS.find(preset => preset.provider === target.provider
+    && preset.baseURLAliases?.some(address => normalizeEndpoint(address) === endpoint));
+  return alias ? adapterEndpoint(alias) : endpoint;
+}
+
+/** Infer existing profiles from their protocol and endpoint; no saved preset ID is needed. */
+export function inferProviderPreset(target: ConnectionTarget): { preset: ProviderPreset; customEndpoint: boolean } {
+  const endpoint = effectiveEndpoint(target);
+  const match = PROVIDER_PRESETS.find(preset => preset.provider === target.provider
+    && effectiveEndpoint(preset) === endpoint && !endpoint.startsWith('invalid:'));
+  if (match) return { preset: match, customEndpoint: false };
+  const fallback = PROVIDER_PRESETS.find(preset => preset.id === target.provider)!;
+  return { preset: fallback, customEndpoint: !!target.baseURL?.trim() };
+}
+
+export function credentialTarget(target: ConnectionTarget): string {
+  return `${target.provider}\n${effectiveEndpoint(target)}`;
+}
+
+export function sameCredentialTarget(left: ConnectionTarget, right: ConnectionTarget): boolean {
+  return credentialTarget(left) === credentialTarget(right);
+}
+
+export function requiresApiKey(target: ConnectionTarget): boolean {
+  return inferProviderPreset(target).preset.keyRequired;
+}

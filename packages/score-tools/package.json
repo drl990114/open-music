@@ -1,0 +1,13 @@
+{
+  "name": "@local-score/score-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./exporter": "./src/exporter.ts", "./edits": "./src/edits.ts" },
+  "dependencies": {
+    "@local-score/engine": "0.1.0",
+    "@local-score/importers": "0.1.0",
+    "@coderline/alphatab": "1.8.4",
+    "zod": "4.6.5"
+  }
+}

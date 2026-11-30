@@ -1,0 +1,222 @@
+.title span { display: inline-block; }
+.title:lang(en) span { display: inline; }
+
+.routes {
+  --route-gutter: clamp(20px, 4vw, 62px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+}
+
+.route {
+  --route-accent: var(--accent);
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 6;
+  justify-items: start;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding-block: clamp(24px, 4vw, 60px) clamp(22px, 3.4vw, 49px);
+  padding-inline-end: var(--route-gutter);
+}
+
+.songRoute {
+  --route-accent: #e7b48b;
+  border-inline-start: 1px solid var(--line);
+  padding-inline: var(--route-gutter) 0;
+}
+
+.engine {
+  color: var(--route-accent);
+  font-size: 13px;
+  font-weight: 630;
+  letter-spacing: .04em;
+}
+
+.route h3 {
+  font-size: clamp(22px, 2.6vw, 37px);
+  font-weight: 650;
+  line-height: 1.22;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+
+.description,
+.details > p:last-child {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+.example {
+  align-self: stretch;
+  justify-self: stretch;
+  display: grid;
+  grid-template-rows: auto 1fr 62px auto;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 225px;
+  margin-block: clamp(8px, 1.5vw, 22px);
+  padding: clamp(14px, 2.5vw, 35px);
+  overflow: hidden;
+}
+
+.manuscript {
+  --print-ink: #363424;
+  --print-secondary: #595645;
+  color: var(--print-ink);
+  background-color: #eae5d3;
+  background-image:
+    radial-gradient(ellipse at 83% 23%, #faf4de 0, transparent 57%),
+    repeating-linear-gradient(91deg, #74613908 0 1px, transparent 1px 4px);
+}
+
+.songPrint {
+  --print-ink: #f3eee2;
+  --print-secondary: #ddba99;
+  border: 1px solid #826549;
+  color: var(--print-ink);
+  background:
+    repeating-linear-gradient(114deg, transparent 0 8px, #f4d49809 8px 9px),
+    radial-gradient(ellipse at 76% 120%, #513520, transparent 66%),
+    #241e18;
+}
+
+.printHeader,
+.printFoot {
+  color: var(--print-secondary);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: .04em;
+}
+
+.printHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  align-self: start;
+  border-block-end: 1px solid color-mix(in srgb, var(--print-secondary) 45%, transparent);
+  padding-block-end: 6px;
+}
+
+.sheetTitle {
+  font-family: var(--font-editorial);
+  font-size: clamp(23px, 3vw, 46px);
+  font-weight: 530;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.staff {
+  align-self: start;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-block-start: 20px;
+  isolation: isolate;
+  position: relative;
+}
+
+.staff::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 4px;
+  height: 37px;
+  background: repeating-linear-gradient(to bottom, #635d4870 0 1px, transparent 1px 9px);
+}
+
+.measure {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: space-evenly;
+  height: 43px;
+}
+
+.measure:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: 2px 0 4px auto;
+  width: 1px;
+  background: #635d4870;
+}
+
+.measure > span {
+  position: absolute;
+  inset: -18px auto auto 7%;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.measure i {
+  position: relative;
+  width: clamp(6px, .74vw, 10px);
+  height: clamp(4px, .5vw, 7px);
+  border-radius: 50%;
+  background: var(--print-ink);
+  transform: rotate(-21deg);
+}
+
+.measure i::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  width: 1px;
+  height: clamp(15px, 1.8vw, 24px);
+  background: var(--print-ink);
+  transform: rotate(21deg);
+  transform-origin: bottom center;
+}
+
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: clamp(1px, .36vw, 5px);
+  min-width: 0;
+  height: 100%;
+  border-block: 1px solid #e7b48b47;
+}
+
+.waveform i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 1px;
+  background: var(--route-accent);
+}
+
+.details {
+  display: grid;
+  gap: 4px;
+}
+
+.settings {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings span { margin-inline: 2px; color: var(--route-accent); }
+
+@media (max-width: 680px) {
+  .routes { grid-template-columns: minmax(0, 1fr); }
+
+  .route {
+    grid-template-rows: none;
+    grid-row: auto;
+    gap: 9px;
+    padding-inline: 0;
+  }
+
+  .songRoute {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+
+  .example { min-height: 202px; }
+}

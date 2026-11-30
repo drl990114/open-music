@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenMusic 人声成歌"
+  short_description: "Turn lyrics and style into songs with YuE2-Turbo"
+  default_prompt: "用 $generate-song 整理这段歌词和慢板民谣的风格描述，再用我配置的 YuE2-Turbo 服务生成歌曲。"

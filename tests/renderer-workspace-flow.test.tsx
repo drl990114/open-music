@@ -1,0 +1,626 @@
+// @vitest-environment jsdom
+import { act, createRef } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiMethod, AppEvent, Artifact, ProjectDetail, Run, ScoreSnapshot } from '../apps/desktop/src/shared/contracts';
+import { scoreFixture } from './score-fixture';
+import { createDocument } from '../packages/engine/src/core/identity';
+
+const playerContext = vi.hoisted(() => ({
+  select: vi.fn(),
+  playContextSelectionLoop: vi.fn<(selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<void>>(),
+  switchPreview: vi.fn<(snapshot: ScoreSnapshot, selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<boolean>>(),
+}));
+vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
+  const React = await import('react');
+  return { PlayerPane: React.forwardRef(function ProductPlayer({ initial, onContextSelection, preview }: {
+    initial: ScoreSnapshot; preview?: boolean;
+    onContextSelection?: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => void;
+  }, ref) {
+    React.useImperativeHandle(ref, () => ({ snapshot: () => initial, restore: vi.fn(), pause: vi.fn(), mix: () => undefined,
+      selectContext: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => { playerContext.select(selection); onContextSelection?.(selection); },
+      playContextSelectionLoop: playerContext.playContextSelectionLoop,
+      switchPreview: playerContext.switchPreview,
+    }), [initial, onContextSelection]);
+    return preview ? <p>Read-only score</p> : <button onClick={() => onContextSelection?.({ partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: 1 })}>Select measures 1–2</button>;
+  }) };
+});
+import { Workspace, type WorkspaceHandle } from '../apps/desktop/src/renderer/Workspace';
+
+let root: Root;
+let container: HTMLDivElement;
+let detail: ProjectDetail;
+let invoke: ReturnType<typeof vi.fn>;
+let listeners: Set<(event: AppEvent) => void>;
+const workspace = createRef<WorkspaceHandle>();
+const t = (_zh: string, en: string) => en;
+const settings = { projectsDirectory: '/fixture', language: 'en' as const, theme: 'light' as const };
+const profiles = [{ id: 'provider', name: 'Fixture API', provider: 'openai' as const, model: 'fixture', outputMode: 'schema' as const, hasKey: true, keyStorage: 'session' as const }];
+
+function fixture(): ProjectDetail {
+  const song = scoreFixture();
+  const { song: _song, ...identity } = createDocument(song, 'workspace-test');
+  const score: ScoreSnapshot = { song, identity, editorRevision: 0 };
+  return {
+    project: { id: 'p1', title: 'Current project', directory: '/fixture/p1', createdAt: '2026-10-29', updatedAt: '2026-10-29', currentRevisionId: 'current', constraints: 'Keep the key', template: 'guitar' },
+    revisions: [
+      { ...score, id: 'current', projectId: 'p1', createdAt: '2026-10-29', source: 'import', status: 'accepted', hash: 'first', summary: 'Original melody' },
+      { ...score, id: 'candidate', parentId: 'current', projectId: 'p1', createdAt: '2026-10-30', source: 'ai-edit', status: 'candidate', hash: 'second', summary: 'Lighter accompaniment' },
+    ], messages: [], runs: [], artifacts: [],
+  };
+}
+function run(status: Run['status'] = 'running'): Run {
+  return { id: 'run', projectId: 'p1', profileId: 'provider', kind: 'compose', prompt: 'Fixture', status, stage: 'compose 1/4', createdAt: '2026-10-29', updatedAt: '2026-10-29', usage: { calls: 2, inputTokens: 20, outputTokens: 10 }, maxCalls: 8 };
+}
+function artifact(): Artifact {
+  return { id: 'export', projectId: 'p1', revisionId: 'old', format: 'mid', name: 'Old melody.mid', createdAt: '2026-10-28', sha256: 'fixture', path: '/fixture/melody.mid' };
+}
+beforeEach(() => {
+  playerContext.select.mockReset();
+  playerContext.playContextSelectionLoop.mockReset().mockResolvedValue(undefined);
+  playerContext.switchPreview.mockReset().mockResolvedValue(true);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  localStorage.clear();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1; });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+  detail = fixture(); listeners = new Set();
+  invoke = vi.fn(async (method: ApiMethod, input: Record<string, unknown>) => {
+    if (method === 'projects.open') return structuredClone(detail);
+    if (method === 'runs.events') return [];
+    if (method === 'drafts.save') return input.draft;
+    if (method === 'revisions.adopt') { const applied = { ...detail.revisions.find(revision => revision.id === input.revisionId)!, status: 'accepted' as const }; detail.project.currentRevisionId = applied.id; detail.revisions = detail.revisions.map(revision => revision.id === applied.id ? applied : revision); return applied; }
+    if (method === 'projects.update') { detail.project = { ...detail.project, title: String(input.title), constraints: String(input.constraints) }; return detail.project; }
+    if (method === 'revisions.discard') { detail.revisions[1]!.status = 'discarded'; return detail.revisions[1]; }
+    if (method === 'runs.cancel') { detail.runs[0] = { ...detail.runs[0]!, stage: 'cancelling' }; return detail.runs[0]; }
+    if (method === 'runs.resume') { detail.runs[0] = { ...detail.runs[0]!, status: 'running' }; return detail.runs[0]; }
+    if (method === 'exports.create') { const created = { ...artifact(), revisionId: detail.project.currentRevisionId!, format: input.format as Artifact['format'] }; detail.artifacts.push(created); return created; }
+    if (method === 'exports.saveAs') return true;
+    return {};
+  });
+  Object.defineProperty(window, 'openMusic', { configurable: true, value: { invoke, subscribe: (listener: (event: AppEvent) => void) => { listeners.add(listener); return () => listeners.delete(listener); } } });
+});
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+async function mount(configurations = profiles, onSettings = vi.fn()) { await act(async () => root.render(<Workspace ref={workspace} initial={detail} profiles={configurations} settings={settings} theme="light" t={t} onImport={vi.fn()} onSettings={onSettings} onProjectsChanged={vi.fn()} />)); }
+function button(label: string, scope: ParentNode = document): HTMLButtonElement {
+  const element = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label);
+  expect(element, `button: ${label}`).toBeDefined(); return element!;
+}
+function input(label: string): HTMLInputElement {
+  const element = [...document.querySelectorAll<HTMLInputElement>('input')].find(item => item.getAttribute('aria-label') === label || item.closest('label')?.textContent?.trim() === label);
+  expect(element, `input: ${label}`).toBeDefined(); return element!;
+}
+function composer() { return container.querySelector<HTMLTextAreaElement>('.om-composer textarea')!; }
+async function click(element: HTMLElement) { await act(async () => element.click()); }
+async function change(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function select(label: string, choice: string) {
+  await act(async () => {
+    document.querySelector(`[aria-label="${label}"]`)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  const option = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent?.trim() === choice)!;
+  await act(async () => { option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await vi.advanceTimersByTimeAsync(0); });
+}
+
+describe('continued creation, review and export flow', () => {
+  it('keeps the single-score view compact when the conversation is collapsed', async () => {
+    detail.revisions = detail.revisions.slice(0, 1);
+    await mount();
+    expect(container.querySelector('.om-score-tabs')).toBeNull();
+    await click(button('Collapse conversation'));
+    expect(container.querySelector('.om-workspace-next')).toBeNull();
+    expect(button('Expand conversation')).toBeDefined();
+    expect(button('Select measures 1–2')).toBeDefined();
+  });
+
+  it('suppresses only the score title that repeats the project name across previews', async () => {
+    detail.project.title = 'Café';
+    const [current, candidate] = detail.revisions;
+    current!.song = { ...current!.song, title: ' Cafe\u0301 ' };
+    candidate!.song = { ...candidate!.song, title: 'Evening arrangement' };
+    await mount();
+    expect(container.querySelector('h1')?.textContent).toBe('Café');
+    expect(container.querySelector('.om-player-slot[data-duplicate-score-title]')).not.toBeNull();
+    await click(button('Candidate 1'));
+    expect(container.querySelector('.om-preview-slot')?.hasAttribute('data-duplicate-score-title')).toBe(false);
+    await click(button('Original'));
+    expect(container.querySelector('.om-preview-slot')?.hasAttribute('data-duplicate-score-title')).toBe(true);
+  });
+
+  it('loops the changed track and measures and keeps that passage when comparing the original', async () => {
+    const [original, candidate] = detail.revisions;
+    const part = candidate!.identity!.entities[3]!;
+    candidate!.changedPassages = [{ partId: part.id, measureIds: part.measures.map(measure => measure.id) }];
+    await mount();
+    await click(button('Candidate 1'));
+    const loop = button('Loop Bass · 1–2 measures');
+    expect(loop.hasAttribute('aria-current')).toBe(false);
+    await click(loop);
+    expect(loop.getAttribute('aria-current')).toBe('true');
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    await click(button('Original'));
+    expect(playerContext.switchPreview).toHaveBeenCalledExactlyOnceWith(original, { partId: 3, startMeasure: 0, endMeasure: 1 });
+    expect(loop.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('keeps the changed measure numbers visible for older candidates', async () => {
+    detail.revisions[1]!.changedMeasures = [0, 1];
+    await mount(); await click(button('Candidate 1'));
+    expect(container.querySelector('.om-candidate-measures')?.textContent).toBe('Changed measures · 1, 2');
+    expect(container.querySelector('.om-candidate-passages')).toBeNull();
+  });
+
+  it('keeps selection separate from document saving and explicitly attaches it to the composer', async () => {
+    await mount();
+    const header = container.querySelector('.om-score-tabs')!;
+    expect(header.textContent).toContain('Current score');
+    expect(header.textContent).not.toContain('tracks');
+    expect(header.querySelector('.om-score-edit')).toBeNull();
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+    await click(button('Select measures 1–2'));
+    expect(container.querySelector('.om-context-toolbar')?.textContent).toContain('Bass · 1–2 measures');
+    expect(container.querySelector('.om-composer .om-context-attachments')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+    await click(button('Add to conversation'));
+    expect(container.querySelector('.om-composer .om-context-attachments')?.textContent).toContain('Bass · 1–2 measures');
+    expect(playerContext.select).toHaveBeenLastCalledWith(undefined);
+    expect(document.activeElement).toBe(composer());
+    await act(async () => workspace.current!.flush());
+    expect(invoke.mock.calls.filter(([method]) => method === 'revisions.save')).toHaveLength(0);
+    expect(invoke).toHaveBeenCalledWith('drafts.save', expect.objectContaining({ draft: expect.objectContaining({ context: [expect.objectContaining({ revisionId: 'current', label: 'Bass', startMeasure: 1, endMeasure: 2 })] }) }));
+  });
+
+  it('starts one playback loop from the current selection without writing to the project', async () => {
+    let finish!: () => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    await mount();
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+    await click(button('Select measures 1–2'));
+
+    const loop = button('Loop selection');
+    await click(loop);
+    expect(loop.disabled).toBe(true);
+    await click(loop);
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledOnce();
+    await act(async () => finish());
+    expect(loop.disabled).toBe(false);
+    expect(container.querySelector('.om-composer .om-context-attachments')).toBeNull();
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+
+    await click(button('Candidate 1'));
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+    await click(button('Current score'));
+    await click(button('Clear score selection'));
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+  });
+
+  it('reports an unplayable selection and allows retrying the same passage', async () => {
+    const message = 'The selected measures are not consecutive in playback order.';
+    playerContext.playContextSelectionLoop.mockRejectedValueOnce(new Error(message));
+    await mount();
+    await click(button('Select measures 1–2'));
+
+    const loop = button('Loop selection');
+    await click(loop);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(loop.disabled).toBe(false);
+    await click(loop);
+
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps candidate and historical previews passive with no manual editing entry', async () => {
+    await mount();
+    const header = container.querySelector('.om-score-tabs')!;
+    expect(header.querySelector('.om-score-edit')).toBeNull();
+    await click(button('Candidate 1', header));
+    expect(header.querySelector('.om-score-edit')).toBeNull();
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+    expect(container.querySelector('.om-preview-slot')?.textContent).toContain('Read-only score');
+    await click(button('Current score', header));
+    expect(header.querySelector('.om-score-edit')).toBeNull();
+    await click(button('History'));
+    await click(button('Preview', document.querySelector('[role="dialog"]')!));
+    expect(header.querySelector('.om-score-edit')).toBeNull();
+    expect(container.querySelector('.om-history-preview-banner')).not.toBeNull();
+    expect(playerContext.select).not.toHaveBeenCalled();
+  });
+
+  it('loads candidate scores on demand and requests additional candidate summaries by cursor', async () => {
+    const revisions = structuredClone(detail.revisions);
+    detail.revisionSummaries = revisions.map(({ song: _song, identity: _identity, editorRevision: _editor, selection: _selection, ...summary }) => summary);
+    detail.revisions = [revisions[0]!];
+    detail.pages = { candidates: { nextCursor: '100' } };
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => {
+      if (method === 'revisions.get') return revisions.find(revision => revision.id === input.revisionId);
+      if (method === 'projects.page') return { candidates: [{ ...detail.revisionSummaries![1]!, id: 'older-candidate', summary: 'Older candidate' }] };
+      return original(method, input);
+    });
+    await mount();
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.get')).toBe(false);
+    await click(button('Review latest candidate'));
+    expect(invoke).toHaveBeenCalledWith('revisions.get', { projectId: 'p1', revisionId: 'candidate' });
+    await click(button('Load more candidates'));
+    expect(invoke).toHaveBeenCalledWith('projects.page', expect.objectContaining({ projectId: 'p1', collection: 'candidates', cursor: '100', limit: 20 }));
+    expect(container.querySelector('.om-candidate-list')?.textContent).toContain('Older candidate');
+    expect(invoke.mock.calls.filter(([method]) => method === 'revisions.get')).toHaveLength(1);
+  });
+
+  it('retains a touched cached candidate when loading its parent fills the revision cache', async () => {
+    const candidate = { ...detail.revisions[1]!, parentId: 'uncached-parent' };
+    detail.revisions = [detail.revisions[0]!, candidate, ...Array.from({ length: 6 }, (_, index) => ({ ...detail.revisions[0]!, id: `cached-${index}` }))];
+    detail.revisionSummaries = detail.revisions.map(({ song: _song, identity: _identity, editorRevision: _editor, selection: _selection, ...summary }) => summary);
+    detail.pages = {};
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => method === 'revisions.get' ? { ...detail.revisions[0]!, id: 'uncached-parent' } : original(method, input));
+    await mount(); await click(button('Review latest candidate'));
+    expect(container.querySelector('.om-candidate-banner')?.textContent).toContain('Lighter accompaniment');
+    expect(container.querySelector('.om-preview-slot')?.textContent).toContain('Read-only score');
+  });
+
+  it('updates active run progress without reopening every project revision', async () => {
+    detail.pages = {};
+    await mount();
+    await act(async () => { [...listeners].forEach(listener => listener({ seq: 1, type: 'run', projectId: 'p1', runId: 'run', payload: { ...run(), stage: 'arrange 2/4', usage: { calls: 3, inputTokens: 20, outputTokens: 10 } } })); await vi.advanceTimersByTimeAsync(130); });
+    expect(container.querySelector('.om-run-card')?.textContent).toContain('Arranging parts 2/4');
+    expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+    await act(async () => { [...listeners].forEach(listener => listener({ seq: 2, type: 'run', projectId: 'p1', runId: 'run', payload: run('completed') })); await vi.advanceTimersByTimeAsync(130); });
+    expect(invoke).toHaveBeenCalledWith('projects.open', { projectId: 'p1', compact: true });
+  });
+
+  it('debounces history and export filters independently when they change close together', async () => {
+    detail.pages = { revisions: { nextCursor: '100' }, artifacts: { nextCursor: '90' } };
+    detail.artifacts = [artifact()];
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => method === 'projects.page' ? {} : original(method, input));
+    await mount(); await click(button('History'));
+    await change(input('Search version history'), 'Needle');
+    await click(button('Close'));
+    await click(button('Export'));
+    await change(input('Search exports'), 'Audio');
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(invoke).toHaveBeenCalledWith('projects.page', expect.objectContaining({ collection: 'revisions', query: 'Needle', source: 'all' }));
+    expect(invoke).toHaveBeenCalledWith('projects.page', expect.objectContaining({ collection: 'artifacts', query: 'Audio', format: 'all' }));
+  });
+
+  it('preserves the consumed history cursor across project refreshes', async () => {
+    detail.revisionSummaries = detail.revisions.map(({ song: _song, identity: _identity, editorRevision: _editor, selection: _selection, ...summary }) => summary);
+    detail.pages = { revisions: { nextCursor: '100' } };
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => method === 'projects.page' ? { revisions: [], nextCursor: '50' } : original(method, input));
+    await mount(); await click(button('History')); await click(button('Load earlier revisions'));
+    await click(button('Close'));
+    await act(async () => { [...listeners].forEach(listener => listener({ seq: 1, type: 'project', projectId: 'p1', payload: {} })); await vi.advanceTimersByTimeAsync(130); });
+    await click(button('History')); await click(button('Load earlier revisions'));
+    expect(invoke.mock.calls.filter(([method]) => method === 'projects.page').map(([, input]) => input.cursor)).toEqual(['100', '50']);
+  });
+
+  it('waits for an in-flight project update before allowing navigation or native close to flush', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => { if (method === 'projects.update') await gate; return original(method, input); });
+    await mount(); await click(button('Project settings'));
+    await change(input('Project name'), 'Renamed after save');
+    await click(button('Save'));
+    let flushed = false;
+    const flushing = workspace.current!.flush().then(() => { flushed = true; });
+    await act(async () => Promise.resolve());
+    expect(flushed).toBe(false);
+    await act(async () => { release(); await flushing; });
+    expect(flushed).toBe(true);
+    expect(container.querySelector('h1')?.textContent).toBe('Renamed after save');
+  });
+  it('remembers the conversation layout and restores the composer through its explicit action', async () => {
+    localStorage.setItem('openmusic.chat-collapsed', 'true');
+    detail.revisions = [];
+    detail.project.currentRevisionId = undefined;
+    await mount();
+    expect(container.querySelector('#openmusic-chat')?.hasAttribute('hidden')).toBe(true);
+    await click(button('Describe your music'));
+    expect(container.querySelector('#openmusic-chat')?.hasAttribute('hidden')).toBe(false);
+    expect(document.activeElement).toBe(composer());
+    expect(localStorage.getItem('openmusic.chat-collapsed')).toBe('false');
+    await click(button('Collapse conversation'));
+    expect(localStorage.getItem('openmusic.chat-collapsed')).toBe('true');
+  });
+
+  it('returns focus to the conversation toggle when the assistant hides itself', async () => {
+    await mount();
+    const hide = button('Hide assistant');
+    hide.focus();
+    await click(hide);
+    const reopen = button('Expand conversation');
+    expect(container.querySelector('#openmusic-chat')?.hasAttribute('hidden')).toBe(true);
+    expect(document.activeElement).toBe(reopen);
+    await click(reopen);
+    expect(container.querySelector('#openmusic-chat')?.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('takes the next action to the newest waiting candidate without applying it', async () => {
+    detail.revisions.push({ ...detail.revisions[1]!, id: 'latest', createdAt: '2026-11-01', summary: 'Newest arrangement' });
+    await mount();
+    expect(container.querySelector('.om-workspace-next')?.textContent).toContain('2 candidates ready');
+    await click(button('Review latest candidate'));
+    expect(container.querySelector('.om-candidate-banner')?.textContent).toContain('Newest arrangement');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('shows the saved project brief beside the conversation', async () => {
+    detail.project.constraints = 'Keep the original key.\nPlayable by beginners.';
+    await mount();
+    const brief = container.querySelector('.om-workspace-brief')!;
+    expect(brief.querySelector('summary')?.textContent).toBe('Creative brief');
+    expect(brief.querySelector('p')?.textContent).toBe(detail.project.constraints);
+  });
+
+  it('shows the exact request and lets users reuse it without losing their unsent draft', async () => {
+    detail.runs.push({ ...run('failed'), prompt: 'Make the bass softer', kind: 'edit' });
+    detail.messages.push({ id: 'request', projectId: 'p1', role: 'user', text: 'Make the bass softer', runId: 'run', createdAt: '2026-10-29' });
+    invoke.mockImplementationOnce(async method => method === 'runs.request' ? { run: detail.runs[0], message: detail.messages[0] } : undefined);
+    detail.composerDraft = { id: 'mine', kind: 'compose', prompt: 'An idea for later' };
+    await mount();
+    expect(container.querySelector('.om-run-request')?.textContent).toContain('Edit score');
+    expect(container.querySelector('.om-run-request p')?.textContent).toBe('Make the bass softer');
+    await click(button('Edit request'));
+    expect(composer().value).toBe('Make the bass softer');
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+    await change(composer(), 'Make the bass and guitar softer');
+    await click(button('Undo replacement'));
+    expect(composer().value).toBe('An idea for later');
+  });
+
+  it('shows where to repair a missing key before submitting the draft', async () => {
+    const settingsAction = vi.fn();
+    await mount([{ ...profiles[0]!, hasKey: false }], settingsAction);
+    await change(composer(), 'Soften the bass');
+    expect(button('Send').disabled).toBe(true);
+    expect(container.querySelector('.om-composer [role="alert"]')?.textContent).toContain('“Fixture API” needs an API key.');
+    await click(button('Manage models'));
+    expect(settingsAction).toHaveBeenCalledOnce();
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+    expect(composer().value).toBe('Soften the bass');
+  });
+
+  it('looks up the original range of an older request before replacing the current draft', async () => {
+    detail.runs.push({ ...run('failed'), kind: 'edit', prompt: 'Soften the bass' });
+    detail.composerDraft = { id: 'mine', kind: 'edit', prompt: 'A new draft', execution: { durationSeconds: 30, difficulty: 'intermediate', maxCalls: 64 } };
+    const original = detail.revisions[0]!;
+    const part = original.identity!.entities[3]!;
+    const context = [{ id: 'previous', revisionId: original.id, documentHash: 'original-hash', partId: part.id, label: 'Bass', startMeasure: 1, endMeasure: 1, measureIds: [part.measures[0]!.id] }];
+    await mount();
+
+    invoke.mockResolvedValueOnce(null);
+    await click(button('Reuse this request'));
+    expect(composer().value).toBe('A new draft');
+    expect(container.querySelector('.om-banner.om-error')?.textContent).toContain('score scope could not be restored');
+
+    invoke.mockResolvedValueOnce({ run: detail.runs[0], message: { id: 'request', projectId: 'p1', role: 'user', runId: 'run', text: 'Soften the bass', context } });
+    await click(button('Reuse this request'));
+    expect(invoke).toHaveBeenCalledWith('runs.request', { projectId: 'p1', runId: 'run' });
+    expect(composer().value).toBe('Soften the bass');
+    expect(container.querySelector('.om-composer .om-context-chip')?.textContent).toContain('Bass');
+    expect(button('Send').disabled).toBe(true);
+    await click(button('Undo replacement'));
+    expect(composer().value).toBe('A new draft');
+  });
+
+  it('opens the next empty draft in edit mode after adopting a composition', async () => {
+    detail.composerDraft = { id: 'mine', kind: 'compose', prompt: '' };
+    await mount();
+    await click(button('Candidate 1'));
+    await click(button('Apply'));
+    expect(container.querySelector('[aria-label="Creation mode"]')?.textContent).toContain('Edit score');
+    await act(async () => workspace.current!.flush());
+    expect(invoke).toHaveBeenCalledWith('drafts.save', expect.objectContaining({ draft: expect.objectContaining({ kind: 'edit', prompt: '' }) }));
+  });
+
+  it('keeps a new draft editable while a saved-version preview blocks score-bound requests', async () => {
+    await mount(); await click(button('Candidate 1'));
+    await change(composer(), 'Edit this passage');
+    expect(button('Send').disabled).toBe(true);
+    await act(async () => composer().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+    await click(button('Current score'));
+    expect(composer().value).toBe('Edit this passage');
+    expect(button('Send').disabled).toBe(false);
+  });
+
+  it('returns to the latest messages after the user sends from an older reading position', async () => {
+    await mount();
+    const scroll = container.querySelector<HTMLElement>('.om-chat-scroll')!;
+    Object.defineProperties(scroll, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
+    await act(async () => { scroll.scrollTop = 10; scroll.dispatchEvent(new Event('scroll', { bubbles: true })); });
+    await change(composer(), 'Try a different ending');
+    await click(button('Send'));
+    expect(invoke).toHaveBeenCalledWith('runs.create', expect.objectContaining({ prompt: 'Try a different ending' }));
+    expect(scroll.scrollTop).toBe(scroll.scrollHeight);
+  });
+
+  it('prevents another stop request while cancellation is already pending', async () => {
+    detail.runs.push(run()); await mount();
+    await click(button('Stop generation'));
+    expect(button('Stopping generation').disabled).toBe(true);
+    await click(button('Stopping generation'));
+    expect(invoke.mock.calls.filter(([method]) => method === 'runs.cancel')).toHaveLength(1);
+  });
+
+  it('compares candidate and original track and measure counts', async () => {
+    const candidate = detail.revisions[1]!;
+    candidate.song = { ...candidate.song, parts: [candidate.song.parts[0]!, { ...candidate.song.parts[0]!, partId: 7, measures: [candidate.song.parts[0]!.measures[0]!] }] };
+    await mount(); await click(button('Candidate 1'));
+    expect(container.querySelector('.om-score-overview')?.textContent).toBe('2 tracks · 2 measures · Original: 1 track · 2 measures');
+  });
+
+  it('asks before applying a candidate based on an earlier version and supports continuing comparison', async () => {
+    detail.revisions[1]!.parentId = 'earlier';
+    await mount(); await click(button('Candidate 1')); await click(button('Apply'));
+    expect(container.querySelector('.om-candidate-warning')?.textContent).toContain('whole candidate');
+    expect(container.querySelector('.om-apply-confirm')).not.toBeNull();
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.adopt')).toBe(false);
+    await click(button('Keep comparing'));
+    expect(container.querySelector('.om-apply-confirm')).toBeNull();
+    expect(container.querySelector('.om-candidate-banner')).not.toBeNull();
+  });
+
+  it('binds confirmed candidate replacement to the current saved version', async () => {
+    detail.revisions[1]!.parentId = 'earlier';
+    await mount(); await click(button('Candidate 1')); await click(button('Apply')); await click(button('Confirm applying candidate'));
+    expect(invoke).toHaveBeenCalledWith('revisions.adopt', { projectId: 'p1', revisionId: 'candidate', expectedCurrentRevisionId: 'current', allowStaleBase: true });
+    expect(container.querySelector('.om-candidate-banner')).toBeNull();
+  });
+
+  it('adopts a candidate without saving a manual revision and marks old context as stale', async () => {
+    detail.composerDraft = { id: 'draft', kind: 'edit', prompt: 'Lighter bass' };
+    await mount(); await click(button('Select measures 1–2')); await click(button('Add to conversation'));
+    await click(button('Candidate 1')); await click(button('Apply'));
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.save')).toBe(false);
+    expect(invoke).toHaveBeenCalledWith('revisions.adopt', { projectId: 'p1', revisionId: 'candidate', expectedCurrentRevisionId: 'current' });
+    expect(container.querySelector('.om-apply-confirm')).toBeNull();
+    expect(container.querySelector('.om-context-chip.is-stale')?.textContent).toContain('select again');
+    expect(container.querySelector('#generation-error')?.textContent).toContain('unavailable passages');
+    await click(button('Send'));
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+  });
+
+  it('never marks an ordinary candidate adoption as an allowed stale replacement', async () => {
+    await mount(); await click(button('Candidate 1')); await click(button('Apply'));
+    expect(invoke).toHaveBeenCalledWith('revisions.adopt', { projectId: 'p1', revisionId: 'candidate', expectedCurrentRevisionId: 'current' });
+    const adoption = invoke.mock.calls.find(([method]) => method === 'revisions.adopt')!;
+    expect(adoption[1]).not.toHaveProperty('allowStaleBase');
+  });
+
+  it('requires an explicit confirmation even when the current revision is absent', async () => {
+    detail.project.currentRevisionId = undefined;
+    await mount(); await click(button('Candidate 1')); await click(button('Apply'));
+    expect(container.querySelector('.om-apply-confirm')).not.toBeNull();
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.adopt')).toBe(false);
+    await click(button('Confirm applying candidate'));
+    expect(invoke).toHaveBeenCalledWith('revisions.adopt', { projectId: 'p1', revisionId: 'candidate', expectedCurrentRevisionId: undefined, allowStaleBase: true });
+  });
+
+  it('filters history by source without losing its search term', async () => {
+    detail.revisions.push({ ...detail.revisions[0]!, id: 'manual', source: 'manual', summary: 'Bass refined' });
+    await mount(); await click(button('History')); await change(input('Search version history'), 'Bass');
+    await select('Filter revision source', 'Manual edits');
+    expect(document.querySelectorAll('.om-history article')).toHaveLength(1);
+    expect(document.querySelector('.om-history')?.textContent).toContain('Bass refined');
+    await select('Filter revision source', 'Imported scores');
+    expect(document.querySelectorAll('.om-history article')).toHaveLength(0);
+    expect(input('Search version history').value).toBe('Bass');
+  });
+
+  it('pages long revision histories and resets the visible page when searching', async () => {
+    detail.revisions = Array.from({ length: 25 }, (_, index) => ({ ...detail.revisions[0]!, id: index === 0 ? 'current' : `r-${index}`, summary: `Revision ${index}` }));
+    await mount(); await click(button('History'));
+    expect(document.querySelectorAll('.om-history article')).toHaveLength(20);
+    await click(button('Show more revisions (5 remaining)'));
+    expect(document.querySelectorAll('.om-history article')).toHaveLength(25);
+    await change(input('Search version history'), 'Revision');
+    expect(document.querySelectorAll('.om-history article')).toHaveLength(20);
+  });
+
+  it('finds exports by filename and format and offers recovery from an empty result', async () => {
+    detail.artifacts = [{ ...artifact(), id: 'midi' }, { ...artifact(), id: 'audio', format: 'wav', name: 'New melody.wav' }];
+    await mount(); await click(button('Export'));
+    await select('Filter export format', 'WAV');
+    expect(document.querySelectorAll('.om-artifact-item')).toHaveLength(1);
+    expect(document.querySelector('.om-artifact-item')?.textContent).toContain('New melody.wav');
+    await change(input('Search exports'), 'not there');
+    expect(document.querySelectorAll('.om-artifact-item')).toHaveLength(0);
+    await click(button('Clear export filters'));
+    expect(document.querySelectorAll('.om-artifact-item')).toHaveLength(2);
+  });
+
+  it('pages previously exported files', async () => {
+    detail.artifacts = Array.from({ length: 24 }, (_, index) => ({ ...artifact(), id: `a-${index}`, name: `melody-${index}.mid` }));
+    await mount(); await click(button('Export'));
+    expect(document.querySelectorAll('.om-artifact-item')).toHaveLength(20);
+    await click(button('Show more exports (4 remaining)'));
+    expect(document.querySelectorAll('.om-artifact-item')).toHaveLength(24);
+  });
+
+  it('keeps a generated artifact retryable when the system save fails', async () => {
+    await mount(); await click(button('Export'));
+    const normal = invoke.getMockImplementation()! as (method: ApiMethod, value: Record<string, unknown>) => Promise<unknown>;
+    invoke.mockImplementation(async (method: ApiMethod, value: Record<string, unknown>) => {
+      if (method === 'exports.saveAs') throw new Error('Destination is unavailable');
+      return normal(method, value);
+    });
+    await click(document.querySelector<HTMLElement>('.om-export-grid button')!);
+    expect(document.querySelector('.om-artifact-item')?.textContent).toContain('Old melody.mid');
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Retry saving from Previous exports');
+    invoke.mockImplementation(normal);
+    await click(document.querySelector<HTMLElement>('.om-artifact-item button')!);
+    expect(invoke.mock.calls.filter(([method]) => method === 'exports.create')).toHaveLength(1);
+    expect(document.querySelector('.om-export-notice')?.textContent).toContain('File saved as requested');
+  });
+
+  it.each(['new', 'previous'] as const)('reports the sample credits when saving a %s WAV export', async source => {
+    const rendered: Artifact = {
+      ...artifact(), format: 'wav', name: 'Melody.wav', path: '/fixture/Melody.wav',
+      credits: { filename: 'Melody.credits.txt', sha256: 'credits-fixture', bytes: 128 },
+    };
+    if (source === 'previous') detail.artifacts.push(rendered);
+    const normal = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => Promise<unknown>;
+    invoke.mockImplementation(async (method: ApiMethod, input: Record<string, unknown>) => {
+      if (method !== 'exports.create') return normal(method, input);
+      detail.artifacts.push(rendered);
+      return rendered;
+    });
+    await mount(); await click(button('Export'));
+    const saveButton = source === 'previous' ? button('Melody.wav')
+      : [...document.querySelectorAll<HTMLButtonElement>('.om-export-grid button')].find(item => item.textContent?.startsWith('WAV'))!;
+    await click(saveButton);
+    expect(invoke).toHaveBeenCalledWith('exports.saveAs', { projectId: 'p1', artifactId: 'export' });
+    expect(document.querySelector('.om-export-notice')?.textContent).toContain('sample credits (.credits.txt) were saved to the selected folder');
+  });
+
+  it('names the format being exported and blocks duplicate format actions', async () => {
+    await mount(); await click(button('Export'));
+    let complete!: (value: Artifact) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const wav = [...document.querySelectorAll<HTMLButtonElement>('.om-export-grid button')].find(item => item.textContent?.startsWith('WAV'))!;
+    await click(wav);
+    expect(document.querySelector('.om-export-grid')?.getAttribute('aria-busy')).toBe('true');
+    expect(wav.textContent).toContain('Exporting');
+    expect(wav.disabled).toBe(true);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Preparing your WAV export');
+    await act(async () => complete({ ...artifact(), format: 'wav' }));
+    expect(document.querySelector('.om-export-grid')?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('keeps attached score context visible through settings and sends stable references with the request', async () => {
+    detail.composerDraft = { id: 'draft', kind: 'edit', prompt: 'Softer bass' };
+    const part = detail.revisions[0]!.identity!.entities[3]!;
+    await mount(); await click(button('Select measures 1–2')); await click(button('Add to conversation'));
+    await click(button('Creation settings')); await click(button('Done'));
+    expect(document.querySelector('.om-generation-options')).toBeNull();
+    expect(container.querySelector('.om-composer .om-context-attachments')?.textContent).toContain('Bass · 1–2 measures');
+    await click(button('Bass · 1–2 measures'));
+    expect(playerContext.select).toHaveBeenLastCalledWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    await click(button('Send'));
+    expect(invoke).toHaveBeenCalledWith('runs.create', expect.objectContaining({ kind: 'edit', prompt: 'Softer bass', baseRevisionId: 'current', context: [expect.objectContaining({ revisionId: 'current', partId: part.id, measureIds: part.measures.map(measure => measure.id) })] }));
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.save')).toBe(false);
+  });
+
+  it('distinguishes unsent draft persistence from score saving', async () => {
+    await mount(); await change(composer(), 'A new unsent idea');
+    expect(container.querySelector('.om-composer-context')?.textContent).toContain('Saving draft');
+    await act(async () => workspace.current!.flush());
+    expect(container.querySelector('.om-composer-context')?.textContent).toContain('Draft saved locally');
+    expect(composer().value).toBe('A new unsent idea');
+  });
+});

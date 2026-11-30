@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "npm ci --workspace @openmusic/website --workspace @openmusic/ui --include-workspace-root=false --ignore-scripts",
+  "buildCommand": "npm run build"
+}

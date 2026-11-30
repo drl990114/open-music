@@ -1,0 +1,91 @@
+# GitHub 自动发布
+
+推送版本标签后，Release workflow 自动完成版本校验、四个平台的质量检查、安装包构建、校验和汇总和公开发布。日常 push / PR 只运行 TypeScript、单测和 lint，不构建应用。发布所需构建仅在 Release workflow 执行；本机 `npm run build` / `npm run package` 不上传产物。
+
+## 触发
+
+工作流随代码提交到源码 GitHub 仓库后生效。未配置自动更新时，使用该仓库自己的 `GITHUB_TOKEN` 发布到源码仓库。自动更新可发布到独立的公开仓库，配置见下文；源码仓库可以保持私有。源码地址和打包首页从 `GITHUB_REPOSITORY` 获取。
+
+先确定要发布的版本并更新根包与 lockfile。审阅并提交版本改动后，再创建和推送标签。以下以准备发布 `0.1.1` 为例。 [更新日志](../CHANGELOG.md)
+
+```sh
+npm version 0.1.1 --no-git-tag-version
+# 审阅并提交本次发布的文件，确认当前 commit 对应发布版本。
+git tag v0.1.1
+git push origin HEAD
+git push origin v0.1.1
+```
+
+标签必须是 `vX.Y.Z` 或 `vX.Y.Z-beta.1` / `vX.Y.Z-rc.1` 等有效预发布形式，并与 `package.json.version`、`package-lock.json.version`、lockfile 根包版本完全一致。不接受 `+build` 元数据。workspace 内部包版本无需跟随应用版本同步。
+
+稳定标签生成普通 Release；带预发布段的标签生成 Prerelease。也可以在 Actions → Release → Run workflow 中填写已经存在的标签，按该标签的确定 commit 重新运行。不要移动已发布标签。
+
+## 产物和门禁
+
+| Runner | 产物 |
+| --- | --- |
+| macos-15 / arm64 | `OpenMusic-<version>-mac-arm64.dmg`、`.zip` |
+| macos-15-intel / x64 | `OpenMusic-<version>-mac-x64.dmg`、`.zip` |
+| windows-2025 / x64 | `OpenMusic-<version>-win-x64-setup.exe` |
+| ubuntu-24.04 / x64 | `OpenMusic-<version>-linux-x86_64.AppImage`、`OpenMusic-<version>-linux-amd64.deb` |
+
+每个架构在对应原生 runner 上构建。配置不同时固定多个架构，避免 electron-builder CLI 架构参数与配置合并后重复打包。实际文件名包含平台与架构，下载各 job artifacts 时保留独立目录，先检查重名、缺失和空文件，再汇总七个安装包和 `SHA256SUMS`。开启自动更新后还会收集更新清单和差分文件。
+
+发布配置沿用 Electron 自身安装脚本的做法，使用锁定 npm 包内的 `checksums.json` 校验运行时下载。根包声明、lockfile 和已安装 Electron 的版本必须一致，四个目标的 SHA-256 条目必须完整；不依赖每次重新下载远端 `SHASUMS256.txt`，也不关闭校验。打包最多尝试三次，间隔 30 / 60 秒；重试只清理 CI 生成的 `release` 输出，保留已校验的下载缓存。三次均失败仍阻止发布。
+
+Release job 等待全部构建成功，先创建 draft、上传所有文件并复查完整性，最后才公开。失败保留 draft，重新运行可补齐；已公开完整版本直接保留，不用本次重新构建的字节覆盖。已公开但缺失资产的版本需要明确处理，工作流不会静默删除或改写。只有发布 job 有 `contents: write` 权限；其余 job 为只读。第三方 Actions 固定到已核实的 commit。
+
+实录音源由 `npm ci` 自动从仓库分片恢复。完整 SF3 和许可随 `public → resources/assets` 分发，分片留在源码仓库。发布源码需要包含音源分片、manifest 和许可证。安装包排除早期可选音源的存档目录与旧试听文件。SQLite 保持生产依赖、原生预编译文件与 ASAR 解包，workspace TypeScript 源码由 Electron Vite 内联。
+
+## GitHub Releases 应用内更新
+
+使用现有 `electron-builder 26` 与 `electron-updater 6` 的 GitHub provider。GitHub 托管安装包和更新清单，无需自建更新 API；不要把 Release 网页 URL 当作 `setFeedURL`，也不要自行抓取网页或覆盖应用文件。
+
+在源码仓库的 Settings → Secrets and variables → Actions 配置：
+
+| 配置 | 含义 |
+| --- | --- |
+| Variable `UPDATE_REPOSITORY` | 公开更新仓库，格式 `owner/repository`。留空保持手动发布，不启用应用内更新。 |
+| Secret `UPDATE_RELEASE_TOKEN` | 仅当更新仓库与源码仓库不同时需要；令牌对目标仓库有 Contents read/write 权限。源码读取继续使用源仓库 `GITHUB_TOKEN`。 |
+
+私有源码仓库应另建一个仅存发布产物的 **public** 仓库并初始化 README，使默认分支已有提交。不要为了客户端更新把访问令牌打包进应用。发布脚本会核实目标仓库公开；客户端只包含更新仓库地址及 macOS 签名能力标记。跨仓库目标 tag 可由 GitHub 在目标默认分支创建，它与私有源码 commit 不相同；草稿正文记录源仓库和 commit，上传前后都重新核实源码 tag。已有目标 Release 若不匹配源 commit，会停止而不是替换。
+
+CI 继续使用 `electron-builder --publish never`，此参数只禁止 builder 上传。配置 provider 后，builder 仍生成应用内 `app-update.yml` 和发布用清单；原有集中上传 draft → 检查完整性 → 公开的步骤负责发布全部文件。稳定版包括：
+
+- `latest.yml`、`latest-mac.yml`、`latest-linux.yml`。
+- macOS DMG/ZIP 和 Windows EXE 的 `.blockmap`；AppImage 使用包内 blockmap。
+- 七个安装包及涵盖以上全部文件的 `SHA256SUMS`。
+
+两个 macOS job 会生成同名 `latest-mac.yml`，收集脚本验证版本、目标文件名、SHA-512 和文件大小后合并 `files[]`，保留 arm64/x64 两套安装包。其他重复文件、缺失清单或差分文件、错误版本或校验和均阻止公开。`vX.Y.Z-beta.1` / `rc.1` 使用 `beta*.yml` / `rc*.yml` 并发布为 Prerelease，不写稳定版 `latest*.yml`。当前客户端统一检查稳定版 `latest` 通道，不接收预发布或降级；预览版也可以发现后续更高版本的正式发布。
+
+Windows NSIS 和 Linux AppImage 支持应用内下载安装；macOS 自动安装需要 Developer ID 签名的应用与 ZIP，ad-hoc 签名版本应使用 Release 页面手动下载安装。Debian 包保留手动安装入口。启动十秒后自动检查，随后每四小时检查一次；下载和重启均由用户选择。重启沿用正常退出流程：先保存作品和草稿，再停止后台任务；进行中的生成记为可恢复的中断，不保证完成整首创作。保存失败或用户取消时不启动安装。首次启用更新的版本需要手动安装；不含更新器的旧版本无法自行发现这一功能。
+
+首次远端发布仍需检查实际 assets 和签名，并用两个真实安装版本完成一次升级验收。单测验证的是资产处理和状态流程，不能证明 GitHub 网络、系统签名或安装器已经可用。
+
+## 可选签名配置
+
+在 GitHub 仓库 Actions secrets 中按需要配置，不要把证书或密码提交到仓库：
+
+| Secret | 用途 |
+| --- | --- |
+| `MAC_CSC_LINK` | macOS Developer ID Application 证书，electron-builder 支持的 base64 P12 / 链接 |
+| `MAC_CSC_KEY_PASSWORD` | macOS 证书密码，可按证书需要留空 |
+| `APPLE_ID` | Apple 公证账号 |
+| `APPLE_APP_SPECIFIC_PASSWORD` | Apple 专用密码 |
+| `APPLE_TEAM_ID` | Apple Developer Team ID |
+| `WIN_CSC_LINK` | Windows 代码签名证书，electron-builder 支持的格式 |
+| `WIN_CSC_KEY_PASSWORD` | Windows 证书密码 |
+
+没有凭据时仍可构建发布：macOS 显式使用 ad-hoc 签名，未做 Developer ID 签名及 Apple 公证；Windows 未进行发行商签名。系统可能显示相应信任提示。配置 macOS 证书后启用 hardened runtime；证书和三项 Apple 公证凭据齐全时启用公证。证书存在但无效、签名或公证失败会阻止该平台构建，不会自动改成无签名发布。
+
+CI 为 Debian 包设置项目维护者名和 GitHub 首页，不虚构个人邮箱。正式提交 Debian 软件仓库时仍需按其政策补齐维护者联系信息。
+
+## 参考与范围
+
+发布分为质量检查、构建和发布三个阶段。Electron Vite 构建应用代码，electron-builder 打包静态资源和原生依赖，应用内更新由 electron-updater 负责。
+
+- [electron-builder v26 发布说明](https://www.electron.build/v26/docs/publish/)及[macOS 签名](https://www.electron.build/v26/docs/features/code-signing/code-signing-mac/)：与仓库锁定的 26.15.3 对照，不照搬尚未采用的主要版本行为。
+- [electron-builder v26 自动更新](https://www.electron.build/v26/docs/features/auto-update/)：GitHub provider、平台产物、更新事件和签名要求。
+- [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)：草稿上传完整后再发布。
+
+本地检查和模拟 GitHub API 的单测不能代替第一次远端矩阵构建、安装包启动、真实证书签名或设备音频验收。

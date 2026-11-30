@@ -1,0 +1,30 @@
+.om-text-control {
+  min-width: 0;
+  color: var(--foreground);
+}
+.om-text-control[data-variant="default"] {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  font-size: var(--om-type-body);
+}
+.om-text-control::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.om-text-control[data-variant="default"]:focus-visible {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: var(--om-focus-ring);
+}
+.om-text-control[data-variant="default"][aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.om-text-control:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}

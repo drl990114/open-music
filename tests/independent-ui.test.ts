@@ -1,0 +1,430 @@
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SongDocument } from "@local-score/engine";
+import { createIndependentScorePlayer } from "../packages/engine/src/independent/player.ts";
+import type { IndependentAudioPlayer } from "../packages/engine/src/independent/audio.ts";
+import type { IndependentNotationView } from "../packages/engine/src/independent/notation.ts";
+import { bindInput } from "../packages/player-ui/src/ui/input-controls.ts";
+import { bindPlayback } from "../packages/player-ui/src/ui/playback-controls.ts";
+import { bindTracks } from "../packages/player-ui/src/ui/tracks.ts";
+import { createShell } from "../packages/player-ui/src/ui/shell.ts";
+import type { PlayerHost, PlayerRecordingPlayback } from "../packages/player-ui/src/host.ts";
+import { createDemo } from "../packages/player-ui/src/sample.ts";
+import { defaultSoundfont } from "../packages/player-ui/src/soundfonts.ts";
+import { mountPlayer } from "../packages/player-ui/src/mount-player.ts";
+import { createIndependentPlayerAssets } from "../packages/player-ui/src/independent-assets.ts";
+
+
+
+vi.mock("@floating-ui/dom", () => ({
+  autoUpdate: (
+    _trigger: HTMLElement,
+    _menu: HTMLElement,
+    update: () => void,
+  ) => {
+    update();
+    return () => {};
+  },
+  computePosition: async () => ({ x: 0, y: 0 }),
+  flip: vi.fn(),
+  shift: vi.fn(),
+  offset: vi.fn(),
+  size: vi.fn(),
+}));
+
+// Exercise the real SDK, shared shell and playback controls with only device
+// adapters faked. Drag geometry is covered by the notation tests.
+let dom: JSDOM;
+const cleanup: Array<() => Promise<void> | void> = [];
+beforeEach(() => {
+  dom = new JSDOM("<body></body>", {
+    url: "https://localhost/player",
+    pretendToBeVisual: true,
+  });
+  for (const name of [
+    "window",
+    "document",
+    "Node",
+    "Element",
+    "HTMLElement",
+    "AbortController",
+    "File",
+  ] as const)
+    vi.stubGlobal(name, name === "window" ? dom.window : dom.window[name]);
+  vi.stubGlobal("ResizeObserver", undefined);
+  vi.stubGlobal("indexedDB", undefined);
+  dom.window.matchMedia = (query) =>
+    ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList;
+  dom.window.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  dom.window.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new dom.window.Event("close"));
+  };
+});
+afterEach(async () => {
+  for (const dispose of cleanup.splice(0).reverse()) await dispose();
+  dom.window.close();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function fixture({ load = true, withInput = false, withPlayback = false, host, contextSelection }: { load?: boolean; withInput?: boolean; withPlayback?: boolean; host?: PlayerHost; contextSelection?: boolean } = {}) {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const shell = createShell(root, { contextSelection, host });
+  class Audio extends dom.window.EventTarget {
+    cursor = 0;
+    duration = 10000;
+    playing = false;
+    speed = 100;
+    metronome = false;
+    countIn = false;
+    mix: Array<{ volume: number; solo: boolean; muted: boolean }> = [];
+    position = { cursor: 0, loopStart: 0, loopEnd: 0 };
+    outputLevel = 0;
+    soundfont = { ...defaultSoundfont };
+    trackSoundfonts = {};
+    status = "ready";
+    setSong = vi.fn(async (song: SongDocument) => {
+      this.mix = song.parts.map(() => ({
+        volume: 100,
+        solo: false,
+        muted: false,
+      }));
+    });
+    updateSong = vi.fn(async (_song: SongDocument, _changes: unknown) => {});
+    synchronizeTimeline = vi.fn(async () => {});
+    configure = vi.fn(async () => {});
+    selectTrack = vi.fn(async () => {});
+    pause = vi.fn(() => {
+      this.playing = false;
+    });
+    play = vi.fn(async () => {
+      this.playing = true;
+    });
+    seek = vi.fn(async (value: number) => {
+      this.cursor = value;
+    });
+    prepareAudio = vi.fn(async () => {});
+    releaseAudio = vi.fn(async () => {});
+    destroy = vi.fn(async () => {});
+    positionAt = () => undefined;
+    timeAt = ({ measure, beat }: { measure: number; beat: number }) =>
+      measure * 2000 + beat * 500;
+  }
+  const audio = new Audio();
+  const view = {
+    render: vi.fn(async () => ({ lineCount: 1, diagnostics: [] })),
+    setContextSelection: vi.fn(),
+    setTheme: vi.fn(),
+    moveCursor: vi.fn(),
+    destroy: vi.fn(),
+  };
+  const player = createIndependentScorePlayer(
+    {
+      container: shell.element("score"),
+      contextSelection,
+      assets: {
+        soundfont: audio.soundfont,
+        playbackWorklet: "/pcm.js",
+        samples: {
+          counts: Array.from({ length: 8 }, (_, index) => `/count${index}.wav`),
+        },
+      },
+    },
+    {
+      audio: () => audio as unknown as IndependentAudioPlayer,
+      notation: () => view as unknown as IndependentNotationView,
+    },
+  );
+  const input = withInput ? bindInput(shell, player, vi.fn(), { host }) : undefined;
+  const playback = withPlayback ? bindPlayback(shell, player, host?.recording, !!host?.mountRecordingView) : undefined;
+  let disposed = false;
+  const destroy = async () => {
+    if (disposed) return;
+    disposed = true;
+    playback?.destroy();
+    input?.destroy();
+    shell.destroy();
+    await player.destroy();
+    root.remove();
+  };
+  cleanup.push(destroy);
+  if (load) {
+    if (input) await input.loadSample("demo");
+    else await player.load(createDemo());
+  }
+  return { root, shell, player, audio, view, destroy };
+}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+function key(
+  target: HTMLElement,
+  key: string,
+  options: KeyboardEventInit = {},
+) {
+  const event = new dom.window.KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...options,
+  });
+  target.dispatchEvent(event);
+  target.dispatchEvent(
+    new dom.window.KeyboardEvent("keyup", { key, bubbles: true, ...options }),
+  );
+  return event;
+}
+describe("independent SDK with the selectable player UI", () => {
+  it("uses the recorded bank after an upgrade and leaves saved soundfont preferences intact", async () => {
+    const { player, root } = await fixture({ load: false });
+    const storage = dom.window.localStorage;
+    vi.stubGlobal("localStorage", storage);
+    storage.setItem("open-music.soundfont", "generaluser-gs");
+    const mountRoot = document.createElement("div");
+    root.after(mountRoot);
+    const createPlayer = vi.fn(() => player);
+    const mounted = mountPlayer(mountRoot, {
+      assets: createIndependentPlayerAssets("/pcm.js"), createPlayer,
+      host: { deferInitialLoad: true },
+    });
+    cleanup.push(() => { mounted.destroy(); mountRoot.remove(); });
+    await mounted.ready;
+    expect(createPlayer).toHaveBeenCalledWith(expect.objectContaining({
+      assets: expect.objectContaining({ soundfont: defaultSoundfont }),
+    }));
+    expect(storage.getItem("open-music.soundfont")).toBe("generaluser-gs");
+    expect(mountRoot.querySelector("#soundfont")).toBeNull();
+    expect(mountRoot.querySelector("#mobile-soundfont")).not.toBeNull();
+  });
+
+  it("uses the original recording for the existing transport and preserves the score preview", async () => {
+    const listeners = new Set<() => void>();
+    const state: ReturnType<PlayerRecordingPlayback["getState"]> = {
+      available: true, mode: "recording", playing: false, loading: false, position: 2000, duration: 55000,
+    };
+    const update = (change: Partial<typeof state>) => {
+      Object.assign(state, change);
+      listeners.forEach(listener => listener());
+    };
+    const recording = {
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+      select: vi.fn((mode: typeof state.mode) => update({ mode, playing: false })),
+      play: vi.fn(async () => update({ playing: true })),
+      pause: vi.fn(() => update({ playing: false })),
+      seek: vi.fn(async (position: number) => update({ position })),
+    } satisfies PlayerRecordingPlayback;
+    const { shell, audio, destroy } = await fixture({ withPlayback: true, host: { recording, mountRecordingView: vi.fn() } });
+    const selector = shell.element<HTMLSelectElement>("recording-source");
+    const seek = shell.element<HTMLInputElement>("seek");
+    const score = shell.element("score");
+    const recordingPane = shell.element("recording-pane");
+    const scoreViewport = shell.element("viewport");
+    expect(selector.value).toBe("recording");
+    expect(recordingPane.hidden).toBe(false);
+    expect(scoreViewport.inert).toBe(true);
+    expect(shell.element("recording-source-field").hidden).toBe(false);
+    expect(shell.element("speed-field").hidden).toBe(true);
+    expect(shell.element("open-practice").hidden).toBe(true);
+    expect(shell.element("time").textContent).toBe("0:02 / 0:55");
+    expect(seek.max).toBe("55000");
+    shell.i18n.setLocale("en");
+    expect(shell.element("recording-source-trigger").textContent).toContain("Original recording");
+    expect(shell.element("recording-source-trigger").getAttribute("aria-label")).toBe("Playback source");
+
+    shell.element("play").click();
+    expect(recording.play).toHaveBeenCalledOnce();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(key(score, " ", { code: "Space" }).defaultPrevented).toBe(true);
+    expect(recording.pause).toHaveBeenCalledOnce();
+    expect(key(score, "ArrowRight").defaultPrevented).toBe(true);
+    expect(recording.seek).toHaveBeenLastCalledWith(7000);
+    seek.value = "18000";
+    seek.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(recording.seek).toHaveBeenLastCalledWith(18000);
+    expect(shell.element("time").textContent).toBe("0:18 / 0:55");
+    shell.element("rewind").click();
+    expect(recording.seek).toHaveBeenLastCalledWith(0);
+    expect(audio.seek).not.toHaveBeenCalled();
+
+    selector.value = "score";
+    selector.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(recording.select).toHaveBeenLastCalledWith("score");
+    expect(recordingPane.hidden).toBe(true);
+    expect(scoreViewport.inert).toBe(false);
+    expect(shell.element("speed-field").hidden).toBe(false);
+    expect(seek.max).toBe("10000");
+    shell.element("play").click();
+    await settle();
+    expect(audio.play).toHaveBeenCalledOnce();
+    selector.value = "recording";
+    selector.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(recording.select).toHaveBeenLastCalledWith("recording");
+    expect(audio.playing).toBe(false);
+    update({ available: false });
+    expect(recordingPane.hidden).toBe(true);
+    expect(scoreViewport.inert).toBe(false);
+    expect(shell.element("recording-source-field").hidden).toBe(true);
+    expect(seek.max).toBe("10000");
+    await destroy();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("keeps count-in and metronome in the desktop practice panel at wide window sizes", () => {
+    const desktopRoot = document.createElement("div");
+    desktopRoot.className = "om-player-root";
+    document.body.append(desktopRoot);
+    const shell = createShell(desktopRoot);
+    cleanup.push(shell.destroy);
+
+    expect(shell.element("practice-quick-dock").children).toHaveLength(0);
+    for (const id of ["count-in", "metronome"]) {
+      expect(shell.element("practice-dialog").contains(shell.element(id))).toBe(true);
+    }
+  });
+
+  it("keeps Space on track visibility controls native while applying multi-track choices through the real SDK", async () => {
+    const { root, shell, player, audio } = await fixture({ withPlayback: true });
+    const song = structuredClone(player.getState().song!) as SongDocument;
+    song.parts.push({ ...structuredClone(song.parts[0]), partId: 7, name: "Another instrument" });
+    await player.load(song);
+    const off = bindTracks(shell, player); cleanup.push(off);
+    const originalMix = structuredClone(player.getState().mix);
+    shell.element("open-tracks").click();
+    const switchControl = shell.element<HTMLInputElement>("full-score");
+    expect(switchControl.checked).toBe(true);
+    const choice = root.querySelector<HTMLButtonElement>('.track[data-part-id="7"] .track-select')!;
+    choice.focus();
+    expect(key(choice, " ", { code: "Space" }).defaultPrevented).toBe(false);
+    expect(audio.play).not.toHaveBeenCalled();
+    // JSDOM does not synthesize the native click generated by keyboard activation.
+    choice.click(); await settle();
+    expect(player.getState().visibleTrackIds).toEqual(song.parts.filter(part => part.partId !== 7).map(part => part.partId));
+    expect(player.getState().scoreView).toBe("full");
+    expect(shell.element<HTMLDialogElement>("tracks-dialog").open).toBe(true);
+    switchControl.focus();
+    expect(key(switchControl, " ", { code: "Space" }).defaultPrevented).toBe(false);
+    switchControl.click(); await settle();
+    expect(player.getState().scoreView).toBe("track");
+    switchControl.click(); await settle();
+    expect(player.getState().visibleTrackIds).toEqual(song.parts.map(part => part.partId));
+    expect(player.getState().mix).toEqual(originalMix);
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it("shows the full score's standard notation without changing the part preference, then restores that preference", async () => {
+    const { player, shell } = await fixture({ withPlayback: true });
+    await player.configure({ notation: "tab", scoreView: "full" });
+    const notation = shell.element<HTMLSelectElement>("notation");
+    const trigger = shell.element<HTMLButtonElement>("notation-trigger");
+    expect(player.getState().notation).toBe("tab");
+    expect(notation.value).toBe("std");
+    expect(trigger.textContent).toContain("标准记谱");
+    expect(notation.disabled).toBe(true);
+    expect(trigger.disabled).toBe(true);
+    const configure = vi.spyOn(player, "configure");
+    notation.value = "tab";
+    notation.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(configure).not.toHaveBeenCalled();
+    expect(notation.value).toBe("std");
+    await player.selectTrack(player.getState().trackId);
+    expect(notation.value).toBe("tab");
+    expect(trigger.textContent).toContain("六线谱 / 鼓谱");
+    expect(notation.disabled).toBe(false);
+    expect(trigger.disabled).toBe(false);
+  });
+
+  it("clears an active playback loop and accepts manual A/B points through the practice controls", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    audio.position = { cursor: 2000, loopStart: 2000, loopEnd: 6000 };
+    audio.dispatchEvent(new dom.window.Event("change"));
+
+    shell.element("open-practice").click();
+    expect(shell.element("loop-times").textContent).toBe("0:02 — 0:06");
+    audio.cursor = 5000;
+    shell.element("loop-b").click();
+    await settle();
+    expect(audio.configure).toHaveBeenLastCalledWith({ loop: [2000, 5000] });
+
+    audio.configure.mockImplementationOnce(async () => {
+      audio.position = { ...audio.position, loopStart: 0, loopEnd: 0 };
+      audio.dispatchEvent(new dom.window.Event("change"));
+    });
+    shell.element("loop-clear").click();
+    await settle();
+
+    expect(audio.configure).toHaveBeenLastCalledWith({ loop: null });
+    expect(player.getState().position).toMatchObject({ loopStart: 0, loopEnd: 0 });
+    expect(shell.element("loop-times").textContent).toBe("未设置循环");
+
+    audio.cursor = 1000;
+    shell.element("loop-a").click();
+    await settle();
+    expect(shell.element("loop-times").textContent).toBe("A 0:01");
+    audio.cursor = 5000;
+    shell.element("loop-b").click();
+    await settle();
+    expect(audio.configure).toHaveBeenLastCalledWith({ loop: [1000, 5000] });
+  });
+
+  it("exposes a selectable score without manual editing controls or editing shortcuts", async () => {
+    const { root, shell, player, audio } = await fixture({ withPlayback: true });
+    expect(root.querySelector('[id^="editor-"]')).toBeNull();
+    expect(shell.element("score").getAttribute("aria-label")).toBe("曲谱，可拖选片段");
+    const before = structuredClone(player.getState().song);
+    const revision = player.getState().editor?.revision;
+    const score = shell.element("score");
+    score.focus();
+    for (const action of ["e", "7", "Delete", "r", "+", "-"]) key(score, action);
+    expect(player.getState().song).toEqual(before);
+    expect(player.getState().editor?.revision).toBe(revision);
+    expect(key(score, " ", { code: "Space" }).defaultPrevented).toBe(true);
+    await settle();
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
+  it("labels passive previews without promising drag selection, including after changing locale", async () => {
+    const { shell } = await fixture({ contextSelection: false });
+    const score = shell.element("score");
+    expect(score.getAttribute("aria-label")).toBe("曲谱预览");
+    shell.i18n.setLocale("en");
+    expect(score.getAttribute("aria-label")).toBe("Score preview");
+    shell.i18n.setLocale("zh-CN");
+    expect(score.getAttribute("aria-label")).toBe("曲谱预览");
+  });
+
+  it("updates the embedded score heading after a replacement while the host owns the window title", async () => {
+    document.title = "My project — OpenMusic";
+    const { shell, player } = await fixture({ withInput: true, host: { managesPersistence: true } });
+    expect(shell.element("title").textContent).toBe(player.getState().song!.title);
+
+    await player.replaceDocument({ ...createDemo(), title: "Revised arrangement" });
+
+    expect(shell.element("title").textContent).toBe("Revised arrangement");
+    expect(document.title).toBe("My project — OpenMusic");
+  });
+
+  it("creates and exports an unedited blank score through the existing host flow", async () => {
+    const exportSong = vi.fn(async (_song: SongDocument) => {});
+    const { shell, player } = await fixture({ withInput: true, withPlayback: true, host: { exportSong } });
+    shell.element("new-score").click();
+    await settle();
+    expect(player.getState().song?.title).toBe("Untitled");
+    expect(player.getState().editor?.revision).toBe(0);
+    expect(player.getState().editor).not.toHaveProperty("active");
+    expect(shell.element<HTMLButtonElement>("export").disabled).toBe(false);
+    shell.element("export").click();
+    await settle();
+    expect(exportSong).toHaveBeenCalledExactlyOnceWith(player.getState().song);
+  });
+});

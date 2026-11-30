@@ -1,0 +1,44 @@
+import type {
+  ScorePlayer,
+  SongDocument,
+  ScoreLoadRecovery,
+} from "@local-score/engine";
+
+export interface PlayerHostControls {
+  load(input: SongDocument | File, recovery?: ScoreLoadRecovery): Promise<void>;
+  loadSample(id: string): Promise<void>;
+  newScore(): Promise<void>;
+}
+
+export interface PlayerRecordingPlayback {
+  /** Position and duration are measured in milliseconds on the recording timeline. */
+  getState(): {
+    available: boolean;
+    mode: "recording" | "score";
+    playing: boolean;
+    loading: boolean;
+    position: number;
+    duration: number;
+  };
+  subscribe(listener: () => void): () => void;
+  select(mode: "recording" | "score"): void;
+  play(): Promise<void>;
+  pause(): void;
+  seek(milliseconds: number): Promise<void>;
+}
+
+/** Optional platform services. The browser keeps its existing file-loading behavior. */
+export interface PlayerHost {
+  initialSong?: SongDocument;
+  /** A host with its own library waits until the user opens a score. */
+  deferInitialLoad?: boolean;
+  managesPersistence?: boolean;
+  recording?: PlayerRecordingPlayback;
+  mountRecordingView?(container: HTMLElement): void;
+  beforeLoad?(): Promise<void>;
+  pickFile?(): Promise<File | undefined>;
+  exportSong?(song: SongDocument): Promise<void>;
+  openLibrary?(): Promise<void>;
+  onReady?(player: ScorePlayer, controls: PlayerHostControls): void;
+  onError?(error: unknown): void;
+}

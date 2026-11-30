@@ -1,0 +1,20 @@
+{
+  "name": "@local-score/music-generation-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./exporter": "./src/exporter.ts",
+    "./service": "./src/service.ts"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "dependencies": {
+    "@langchain/langgraph-checkpoint-sqlite": "1.0.4",
+    "proper-lockfile": "4.1.2",
+    "@local-score/music-generation": "0.1.0",
+    "zod": "4.6.5"
+  }
+}

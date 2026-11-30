@@ -1,0 +1,127 @@
+:root,
+[data-theme="light"] {
+  --canvas: #f5f2ed;
+  --surface: #fdfbf8;
+  --raised: #fff;
+  --foreground: #302d29;
+  --muted: #706a63;
+  --divider: #e3ddd4;
+  --control-border: #8b8277;
+  --accent: #9d4e35;
+  --on-accent: #fff;
+  --accent-soft: #f4e8e0;
+  --accent-border: #dfc4b5;
+  --surface-inset: #efebe5;
+  --shadow-soft: 0 4px 18px rgb(61 43 26 / 4%);
+  --playback-accent: #b45309;
+  --success: #41664f;
+  --warning: #87601f;
+  --danger: #b33b40;
+  --backdrop: rgb(24 25 28 / 28%);
+  --panel-shadow: 0 16px 64px rgb(24 25 28 / 12%), 0 2px 8px rgb(24 25 28 / 4%);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --canvas: #1d1c1a;
+  --surface: #25231f;
+  --raised: #2f2c27;
+  --foreground: #f1ece3;
+  --muted: #b8afa2;
+  --divider: #403a33;
+  --control-border: #8e8273;
+  --accent: #e3aa8e;
+  --on-accent: #35241d;
+  --accent-soft: #3b2e27;
+  --accent-border: #685044;
+  --surface-inset: #211f1c;
+  --shadow-soft: 0 4px 18px rgb(0 0 0 / 14%);
+  --playback-accent: #fbbf24;
+  --success: #95b89c;
+  --warning: #dec58c;
+  --danger: #f09a9f;
+  --backdrop: rgb(0 0 0 / 56%);
+  --panel-shadow: 0 16px 64px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 20%);
+  color-scheme: dark;
+}
+:root {
+  --font-ui:
+    "Inter Variable", "Noto Sans SC Variable", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-editorial:
+    "Newsreader Variable", "Noto Serif SC Variable", "Songti SC", Georgia, serif;
+  --space-unit: 4px;
+  --radius-small: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-dialog: 16px;
+  --duration-hover: 120ms;
+  --duration-enter: 180ms;
+  --duration-exit: 140ms;
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@theme inline {
+  --spacing: var(--space-unit);
+  --font-sans: var(--font-ui);
+  --font-display: var(--font-editorial);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--foreground);
+  --color-muted: var(--muted);
+  --color-divider: var(--divider);
+  --color-control: var(--control-border);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --radius-sm: var(--radius-small);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-panel);
+  --radius-xl: var(--radius-dialog);
+  --ease-standard: var(--ease-ui);
+  --text-xs: 12px;
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --default-transition-duration: var(--duration-hover);
+}
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    color: var(--foreground);
+    background: var(--canvas);
+    font-size: 14px;
+    font-synthesis: none;
+    text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button,
+  input,
+  select,
+  a,
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(button, input, textarea, select, a, summary, [tabindex]):focus {
+    outline: none;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  [hidden] {
+    display: none !important;
+  }
+}

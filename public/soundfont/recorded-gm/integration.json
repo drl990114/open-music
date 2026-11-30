@@ -1,0 +1,37 @@
+{
+  "sourceSnapshot": {
+    "revision": "98feb5cad1aad6e6e187d981c94d386d1a80d604",
+    "sha256": "b5ed3ef76ed00835d0a33cf5a57d77e15121934cb4bac975ab3186fd37ee83b9",
+    "description": "Hash of the original assembled bank before neutral display metadata. Based on a working-tree snapshot; the revision alone does not identify the file bytes."
+  },
+  "version": "1.0.1",
+  "files": [
+    {
+      "path": "Recorded_GM.sf3",
+      "bytes": 182045520,
+      "sha256": "46f93b2d840c833e071a56d122e71a0a41b37337425186bc4dcde42de166ef8d"
+    },
+    {
+      "path": "source.json",
+      "bytes": 61288,
+      "sha256": "716a9d533d7bd87fedfae745a43c9757953cb34e52531c0fdcdbfad30f17d729"
+    },
+    {
+      "path": "PRESETS.md",
+      "bytes": 8851,
+      "sha256": "3a6dc765437cfde06ca7b43e216b6bee773f089eec2bb5b00731f75ce026b0fa"
+    }
+  ],
+  "modifications": [
+    "SoundFont display metadata updated in the RIFF INFO list (INAM, IENG, ISFT). Audio samples, preset data, and third-party source licenses are preserved byte-for-byte.",
+    "OpenMusic documentation records the instrument coverage, contributors, and licenses."
+  ],
+  "runtime": "spessasynth_core@4.3.22",
+  "defaultGain": 0.8,
+  "repositoryStorage": {
+    "manifest": "assets/soundfonts/recorded-gm/manifest.json",
+    "maximumChunkBytes": 50331648,
+    "prepareCommand": "npm run assets:prepare",
+    "outputIsGitIgnored": true
+  }
+}

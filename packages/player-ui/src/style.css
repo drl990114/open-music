@@ -1,0 +1,15 @@
+@import "tailwindcss" source(none);
+@import "@fontsource-variable/inter/standard.css";
+@import "@fontsource-variable/newsreader/standard.css";
+@import "@fontsource-variable/noto-sans-sc";
+@import "@fontsource-variable/noto-serif-sc";
+@import "./styles/tokens.css";
+@import "./styles/mobile-theme.css";
+@import "./styles/components.css";
+@import "./styles/tooltip.css";
+@import "./styles/layout.css";
+@import "./styles/track-menu.css";
+@import "./styles/mobile-player.css";
+@import "./styles/mobile-adaptations.css";
+
+@source "./";

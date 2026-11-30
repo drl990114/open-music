@@ -1,0 +1,35 @@
+{
+  "name": "@local-score/player-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@floating-ui/dom": "1.8.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/newsreader": "5.3.0",
+    "@fontsource-variable/noto-sans-sc": "5.3.0",
+    "@fontsource-variable/noto-serif-sc": "5.3.0",
+    "@local-score/engine": "0.1.0",
+    "@local-score/importers": "0.1.0",
+    "i18next": "26.4.2",
+    "idb": "8.0.3",
+    "lucide": "1.45.0"
+  },
+  "exports": {
+    ".": "./src/mount-player.ts",
+    "./assets": "./src/assets.ts",
+    "./catalog": "./src/catalog.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./soundfonts": "./src/soundfonts.ts",
+    "./track-soundfonts": "./src/track-soundfonts.ts",
+    "./theme": "./src/ui/theme.ts",
+    "./theme-bootstrap": "./src/ui/theme-bootstrap.ts",
+    "./select": "./src/ui/select.ts",
+    "./tooltip": "./src/ui/tooltip.ts",
+    "./components": "./src/ui/components.ts",
+    "./panels": "./src/ui/panels.ts",
+    "./style.css": "./src/style.css",
+    "./independent-assets": "./src/independent-assets.ts",
+    "./sample": "./src/sample.ts"
+  }
+}

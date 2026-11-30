@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenMusic 器乐创作"
+  short_description: "Compose playable, editable multitrack scores"
+  default_prompt: "用 $generate-music 写一段 30 秒的放克器乐，编制为吉他、贝斯和鼓。"

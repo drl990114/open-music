@@ -1,0 +1,51 @@
+{
+  "title": "末班车驶过水塔",
+  "artist": "AI 原创器乐",
+  "songId": -1,
+  "revisionId": 1,
+  "defaultTrack": 0,
+  "tracks": [
+    {
+      "partId": 0,
+      "name": "清音吉他 · 夜行分解",
+      "instrumentId": 27,
+      "instrument": "Electric Guitar (clean)"
+    },
+    {
+      "partId": 1,
+      "name": "过载吉他 · 铁桥节奏",
+      "instrumentId": 29,
+      "instrument": "Overdriven Guitar"
+    },
+    {
+      "partId": 2,
+      "name": "指弹贝斯 · 轨枕",
+      "instrumentId": 33,
+      "instrument": "Electric Bass (finger)"
+    },
+    {
+      "partId": 3,
+      "name": "鼓组 · 道岔",
+      "instrumentId": 1024,
+      "instrument": "Drums"
+    },
+    {
+      "partId": 4,
+      "name": "小号 · 远灯主题",
+      "instrumentId": 56,
+      "instrument": "Trumpet"
+    },
+    {
+      "partId": 5,
+      "name": "次中音萨克斯 · 回声",
+      "instrumentId": 66,
+      "instrument": "Tenor Sax"
+    },
+    {
+      "partId": 6,
+      "name": "小提琴 · 河岸长线",
+      "instrumentId": 40,
+      "instrument": "Violin"
+    }
+  ]
+}

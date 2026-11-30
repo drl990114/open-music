@@ -1,0 +1,160 @@
+import type { AppUpdater } from 'electron-updater';
+import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
+import type { AppUpdateState } from '../shared/contracts';
+import { safeError } from './security';
+
+export type UpdateBackend = Pick<AppUpdater, 'on' | 'removeListener' | 'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowPrerelease' | 'allowDowngrade' | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>;
+interface UpdateOptions {
+  currentVersion: string;
+  packaged: boolean;
+  platform: string;
+  appImage?: boolean;
+  portable?: boolean;
+  configuration?: unknown;
+  loadUpdater(): Promise<UpdateBackend>;
+  emit(state: AppUpdateState): void;
+  install(action: () => void): Promise<boolean>;
+  installationFailed(): void;
+  openExternal(url: string): Promise<void>;
+}
+
+export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'packaged' | 'platform' | 'appImage' | 'portable' | 'configuration'>): AppUpdateState {
+  const base = { currentVersion: options.currentVersion, revision: 0 };
+  if (!options.packaged) return { ...base, phase: 'disabled', mode: 'disabled', reason: 'development' };
+  const config = options.configuration;
+  if (!config || typeof config !== 'object' || !('repository' in config) || typeof config.repository !== 'string'
+    || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/.test(config.repository)
+    || ['.', '..'].includes(config.repository.split('/')[1]))
+    return { ...base, phase: 'disabled', mode: 'disabled', reason: 'unconfigured' };
+  const releasesUrl = `https://github.com/${config.repository}/releases/latest`;
+  const common = { ...base, releasesUrl, phase: 'idle' as const };
+  if (options.platform === 'darwin' && (!('macSigned' in config) || config.macSigned !== true))
+    return { ...common, mode: 'manual', reason: 'unsigned-mac' };
+  if ((options.platform === 'linux' && !options.appImage) || options.portable || !['darwin', 'win32', 'linux'].includes(options.platform))
+    return { ...common, mode: 'manual', reason: 'unsupported-package' };
+  return { ...common, mode: 'automatic' };
+}
+
+/** Owns library state in the main process. Renderers receive snapshots, never download URLs or installer paths. */
+export class AppUpdates {
+  private state: AppUpdateState;
+  private updater?: UpdateBackend;
+  private loading?: Promise<UpdateBackend>;
+  private checking?: Promise<AppUpdateState>;
+  private downloading?: Promise<AppUpdateState>;
+  private installing?: Promise<AppUpdateState>;
+  private downloaded = false;
+  private disposed = false;
+  private timer?: ReturnType<typeof setTimeout>;
+  private listeners: Array<() => void> = [];
+  constructor(private readonly options: UpdateOptions) { this.state = updatePolicy(options); }
+  getState(): AppUpdateState { return { ...this.state, ...(this.state.progress ? { progress: { ...this.state.progress } } : {}) }; }
+  private change(change: Partial<AppUpdateState>) {
+    if (this.disposed) return;
+    this.state = { ...this.state, ...change, revision: this.state.revision + 1 };
+    this.options.emit(this.getState());
+  }
+  private fail(error: unknown) {
+    const installing = this.state.phase === 'installing';
+    this.change({ phase: this.downloaded ? 'downloaded' : 'error', error: safeError(error) });
+    if (installing) this.options.installationFailed();
+  }
+  private backend(): Promise<UpdateBackend> {
+    if (this.updater) return Promise.resolve(this.updater);
+    if (this.loading) return this.loading;
+    this.loading = this.options.loadUpdater().then(updater => {
+      if (this.disposed) throw new Error('Update service has stopped');
+      updater.autoDownload = false;
+      updater.autoInstallOnAppQuit = false;
+      // This first integration follows stable releases only, including from a preview build.
+      updater.channel = 'latest';
+      updater.allowPrerelease = false;
+      // The channel setter enables downgrades; override that after selecting the feed.
+      updater.allowDowngrade = false;
+      const listen = <K extends keyof AppUpdaterEvents>(event: K, handler: AppUpdaterEvents[K]) => {
+        updater.on(event, handler);
+        this.listeners.push(() => updater.removeListener(event, handler));
+      };
+      listen('error', (error: Error) => this.fail(error));
+      listen('update-available', (info: { version: string }) => {
+        if (this.downloaded || this.state.phase !== 'checking') return;
+        this.change({ phase: 'available', availableVersion: info.version, progress: undefined, error: undefined });
+      });
+      listen('update-not-available', () => {
+        if (this.downloaded || this.state.phase !== 'checking') return;
+        this.change({ phase: 'not-available', availableVersion: undefined, progress: undefined, error: undefined });
+      });
+      listen('download-progress', (progress: NonNullable<AppUpdateState['progress']>) => {
+        if (this.state.phase === 'downloading') this.change({ progress: { percent: Math.min(100, Math.max(0, progress.percent)), transferred: progress.transferred, total: progress.total, bytesPerSecond: progress.bytesPerSecond } });
+      });
+      listen('update-downloaded', (info: { version: string }) => {
+        if (this.state.mode !== 'automatic' || this.state.phase !== 'downloading') return;
+        this.downloaded = true;
+        this.change({ phase: 'downloaded', availableVersion: info.version, progress: undefined, error: undefined });
+      });
+      this.updater = updater;
+      return updater;
+    }).finally(() => { this.loading = undefined; });
+    return this.loading;
+  }
+  check(): Promise<AppUpdateState> {
+    if (this.checking) return this.checking;
+    if (this.disposed || this.state.mode === 'disabled' || this.downloading || this.installing || this.downloaded) return Promise.resolve(this.getState());
+    this.change({ phase: 'checking', error: undefined });
+    this.checking = Promise.resolve().then(async () => {
+      try {
+        const updater = await this.backend();
+        const result = await updater.checkForUpdates();
+        if (!result && this.state.phase === 'checking') throw new Error('This installation cannot check for updates.');
+      } catch (error) { this.fail(error); }
+      return this.getState();
+    }).finally(() => { this.checking = undefined; });
+    return this.checking;
+  }
+  download(): Promise<AppUpdateState> {
+    if (this.downloading) return this.downloading;
+    if (this.disposed || this.state.mode !== 'automatic' || this.checking || this.installing || this.downloaded || !this.state.availableVersion || !['available', 'error'].includes(this.state.phase)) return Promise.resolve(this.getState());
+    this.change({ phase: 'downloading', progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 }, error: undefined });
+    this.downloading = Promise.resolve().then(async () => {
+      try { await (await this.backend()).downloadUpdate(); }
+      catch (error) { this.fail(error); }
+      return this.getState();
+    }).finally(() => { this.downloading = undefined; });
+    return this.downloading;
+  }
+  install(): Promise<AppUpdateState> {
+    if (this.installing) return this.installing;
+    if (this.disposed || this.state.mode !== 'automatic' || !this.downloaded || this.state.phase !== 'downloaded') return Promise.resolve(this.getState());
+    this.installing = Promise.resolve().then(async () => {
+      try {
+        await this.options.install(() => {
+          this.change({ phase: 'installing', error: undefined });
+          this.updater!.quitAndInstall(false, true);
+        });
+      } catch (error) { this.fail(error); }
+      return this.getState();
+    }).finally(() => { this.installing = undefined; });
+    return this.installing;
+  }
+  async openRelease(): Promise<void> {
+    // A canonical URL derived from trusted build metadata, never an IPC argument or release note.
+    if (this.state.releasesUrl) await this.options.openExternal(this.state.releasesUrl);
+  }
+  start() {
+    if (this.disposed || this.state.mode === 'disabled' || this.timer) return;
+    const schedule = (delay: number) => {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        void this.check().finally(() => { if (!this.disposed) schedule(4 * 60 * 60 * 1000); });
+      }, delay);
+      this.timer.unref?.();
+    };
+    schedule(10000);
+  }
+  dispose() {
+    this.disposed = true;
+    if (this.timer) clearTimeout(this.timer);
+    for (const remove of this.listeners) remove();
+    this.listeners = [];
+  }
+}

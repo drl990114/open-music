@@ -1,0 +1,96 @@
+.page {
+  --credits-ease: cubic-bezier(.22, 1, .36, 1);
+  background: radial-gradient(ellipse at 90% 4%, #d5fa7510, transparent 35%);
+  min-height: 100svh;
+}
+
+.header,
+.main,
+.footer {
+  width: min(1060px, calc(100% - 80px));
+  margin-inline: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 96px;
+  border-bottom: 1px solid var(--line);
+}
+
+.intro { padding-block: 72px 56px; }
+.intro h1 { font-family: var(--font-editorial); font-size: clamp(42px, 6.5vw, 78px); font-weight: 500; line-height: 1.1; letter-spacing: -.05em; }
+.intro > p { max-width: 54ch; margin-top: 20px; color: var(--muted); font-size: 15px; line-height: 1.7; text-wrap: pretty; }
+.sections { border-top: 1px solid var(--line); }
+.section { display: grid; grid-template-columns: 175px minmax(0, 1fr); gap: 40px; padding-block: 46px; border-bottom: 1px solid var(--line); }
+.sectionLabel { align-self: start; padding-top: 5px; color: var(--accent); }
+.sectionBody { min-width: 0; max-width: 690px; }
+.sectionBody h2 { margin-bottom: 18px; font-size: 25px; font-weight: 500; line-height: 1.4; letter-spacing: -.03em; }
+.sectionBody p { font-size: 14px; line-height: 1.95; color: var(--muted); }
+.sectionBody p + p { margin-top: 14px; }
+.musicFacts { display: flex; flex-wrap: wrap; gap: 18px 32px; margin-top: 25px; padding-block: 21px; border-block: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.musicFacts strong { color: var(--ink); font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; margin-right: 5px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 25px; }
+.download:global(.om-button) { min-height: 44px; padding-inline: 18px; color: var(--om-brand-ink); font-size: 12px; font-weight: 500; }
+.inlineLink { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); }
+.inlineLink svg { transition: transform 180ms var(--credits-ease); }
+.brandNote { display: flex; align-items: center; gap: 16px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; margin-top: 26px; }
+.brandNote > span { font-size: 19px; font-weight: 500; letter-spacing: -.04em; }
+.brandNote small { display: block; margin-top: 4px; font-family: var(--font-editorial); color: var(--muted); font-style: italic; font-size: 16px; letter-spacing: 0; font-weight: 400; }
+.resources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-block: 25px; }
+.resources > a { display: flex; justify-content: space-between; gap: 16px; align-items: center; min-height: 82px; padding: 17px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 500; transition: background-color 180ms ease, border-color 180ms ease; }
+.resources small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; margin-top: 3px; }
+.resources svg { color: var(--accent); transition: transform 180ms var(--credits-ease); }
+.footer { padding-block: 30px 35px; color: var(--muted); font-size: 11px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .resources > a:hover { background: var(--surface-soft); border-color: #d5fa7566; }
+  .inlineLink:hover { text-decoration: underline; text-underline-offset: 4px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .resources > a:hover svg, .inlineLink:hover svg { transform: translate(2px, -2px); }
+  }
+}
+
+.page :is(a, button):focus-visible,
+.page :is(a, button):focus-visible * { transition: none; }
+
+@media (max-width: 800px) {
+  .header, .main, .footer { width: calc(100% - 48px); }
+  .header { min-height: 82px; }
+  .section { grid-template-columns: 70px minmax(0, 1fr); gap: 24px; padding-block: 36px; }
+  .intro { padding-block: 55px 45px; }
+}
+
+@media (max-width: 600px) {
+  .header, .main, .footer { width: calc(100% - 40px); }
+  .header { min-height: 78px; }
+  .header :global(.brand) { font-size: 19px; }
+  .header :global(.brand) img { height: 32px; width: 32px; }
+  .intro { padding-block: 42px 36px; }
+  .intro > p { font-size: 14px; margin-top: 16px; }
+  .section { grid-template-columns: 1fr; gap: 18px; padding-block: 30px; }
+  .sectionLabel { padding-top: 0; }
+  .sectionLabel svg { height: 17px; width: 17px; }
+  .sectionBody h2 { font-size: 23px; margin-bottom: 14px; }
+  .sectionBody p { font-size: 14px; }
+  .musicFacts { gap: 13px 20px; padding-block: 17px; font-size: 10px; }
+  .musicFacts strong { font-size: 17px; }
+  .brandNote { padding: 19px; }
+  .brandNote small { font-size: 14px; }
+  .resources { gap: 8px; }
+  .resources > a { padding: 14px; min-height: 78px; gap: 8px; font-size: 14px; }
+  .footer { font-size: 10px; padding-block: 25px 30px; }
+}
+
+@media (max-width: 360px) {
+  .header { gap: 8px; }
+  .header :global(.brand) { font-size: 17px; gap: 3px; }
+  .resources { grid-template-columns: minmax(0, 1fr); }
+  .resources > a { min-height: 64px; padding: 12px; }
+}
+
+@media (prefers-contrast: more) {
+  .resources > a, .brandNote { border-color: var(--muted); }
+}

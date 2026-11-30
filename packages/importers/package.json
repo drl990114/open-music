@@ -1,0 +1,17 @@
+{
+  "name": "@local-score/importers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/json.ts",
+    "./guitar-pro": "./src/guitar-pro.ts",
+    "./yue2-abc": "./src/yue2-abc.ts",
+    "./yue2-abc-diagnostics": "./src/yue2-abc-diagnostics.ts"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "1.8.4",
+    "@local-score/engine": "0.1.0",
+    "jschardet": "4.1.0"
+  }
+}

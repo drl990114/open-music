@@ -1,0 +1,32 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+.cache/
+.next/
+.vercel/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+
+# Reassembled from verified repository chunks by npm install/dev/build/package.
+/public/soundfont/*/*.sf3
+/public/soundfont/*/*.tmp
+
+# Development archives are kept outside the repository.
+/design/
+/docs/PRODUCT_ITERATIONS_*.md
+/docs/iterations-*.md
+/docs/REVIEW_FIXES_*.md
+/docs/SOURCE_PROVENANCE.json
+/docs/UI_DESIGN.md
+/docs/VERIFICATION.md
+/public/sample/stairwell-dust/report.json
+/public/sample/stairwell-dust/verification.json
+/public/sample/watertower-last-train/audio-info.json
+/public/soundfont/generaluser/
+

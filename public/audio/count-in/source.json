@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "generator": "Carnegie Mellon University, Copyright (c) 1999-2016, all rights reserved\n  version: flite-2.2-current Sep 2018 (http://cmuflite.org)",
+  "voice": "kal",
+  "source": "https://github.com/festvox/flite/tree/v2.2",
+  "voiceSource": "https://github.com/festvox/flite/blob/v2.2/lang/cmu_us_kal/cmu_us_kal.c",
+  "sourceArchiveSha256": "ab1555fe5adc3f99f1d4a1a0eb1596d329fd6d74f1464a0097c81f53c0cf9e5c",
+  "toolBottleSha256": "b1efab899bba7f6bec83d5f8db07dcbe12cb6af0f48d84dca73240ac3b483091",
+  "license": "Carnegie Mellon permissive license; see Flite-COPYING.txt and kal-license.txt",
+  "modifications": "Newly synthesized English numbers; duration_stretch 0.8; leading/trailing silence trimmed; resampled mono 24 kHz 16-bit PCM. No archived audio samples used.",
+  "historicalCommand": "COUNT_FLITE_BIN=/path/to/flite node scripts/generate-count-in.mjs",
+  "samples": [
+    {
+      "file": "1.wav",
+      "text": "one",
+      "bytes": 17106,
+      "sha256": "5ada2d0dfedc9aaea4b2dce0c7f63be2d37fe6eb84263f3bbbbe2e947832967a"
+    },
+    {
+      "file": "2.wav",
+      "text": "two",
+      "bytes": 7098,
+      "sha256": "e287d39aa9c51d6d4dfa82cbed656292dc40659c2466b47a885912995a71d965"
+    },
+    {
+      "file": "3.wav",
+      "text": "three",
+      "bytes": 11886,
+      "sha256": "fd4b578740222df057a224687ae9875b7777fc7ddd8d904a9058cc89a7c2ce6a"
+    },
+    {
+      "file": "4.wav",
+      "text": "four",
+      "bytes": 9552,
+      "sha256": "841ab406ca9a87c301e95a03fdd58ac92564af1633e427ae9ce942c88fec4d6a"
+    },
+    {
+      "file": "5.wav",
+      "text": "five",
+      "bytes": 9648,
+      "sha256": "346c022cf7760833df1a6e5b01c12465cdf692e8a0ecd7bccd54a93b35c81396"
+    },
+    {
+      "file": "6.wav",
+      "text": "six",
+      "bytes": 13602,
+      "sha256": "017a396e23a213bd94b7325c1b04875a73e759aad400696c8bd4a501bc05b658"
+    },
+    {
+      "file": "7.wav",
+      "text": "seven",
+      "bytes": 11082,
+      "sha256": "7f3015ab6b3820222d1f51b93cad99decb8d1afac9c3cf697efbe1c307c56578"
+    },
+    {
+      "file": "8.wav",
+      "text": "eight",
+      "bytes": 12588,
+      "sha256": "5f7e3a9e9668dbec5eeb0584ab668677501eaa63da2bac4fef294acf7d9e64a5"
+    }
+  ]
+}

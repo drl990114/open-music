@@ -1,0 +1,35 @@
+{
+  "name": "@local-score/music-generation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/schema.ts",
+    "./exporter": "./src/exporter.ts",
+    "./workflow": "./src/workflow.ts",
+    "./model": "./src/model.ts",
+    "./notation": "./src/notation.ts",
+    "./prompts": "./src/prompts.ts",
+    "./presets": "./src/presets.ts",
+    "./runs": "./src/runs.ts"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.71",
+    "@ai-sdk/google": "4.0.87",
+    "@ai-sdk/openai": "4.0.83",
+    "@ai-sdk/openai-compatible": "3.0.62",
+    "@coderline/alphatab": "1.8.4",
+    "@langchain/langgraph": "1.4.18",
+    "@local-score/engine": "0.1.0",
+    "@local-score/importers": "0.1.0",
+    "@tonaljs/chord": "6.0.0",
+    "@tonaljs/interval": "5.0.0",
+    "@tonaljs/note": "4.12.1",
+    "ai": "7.0.127",
+    "zod": "4.6.5"
+  }
+}

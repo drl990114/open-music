@@ -1,0 +1,208 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release, for example v0.0.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Leave empty for manual releases to this source repository.
+  UPDATE_REPOSITORY: ${{ vars.UPDATE_REPOSITORY }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate the existing tag and package versions
+        id: version
+        run: node scripts/release.mjs validate
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+  quality:
+    needs: version
+    uses: ./.github/workflows/check.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
+
+  build:
+    needs: [version, quality]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: mac
+            arch: arm64
+          - os: macos-15-intel
+            platform: mac
+            arch: x64
+          - os: windows-2025
+            platform: win
+            arch: x64
+          - os: ubuntu-24.04
+            platform: linux
+            arch: x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+      RELEASE_PLATFORM: ${{ matrix.platform }}
+      RELEASE_ARCH: ${{ matrix.arch }}
+      BUILDER_CONFIG: .cache/openmusic-builder.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies and restore bundled soundfonts
+        run: npm ci
+      - name: Prepare repository metadata and signing mode
+        run: node scripts/release.mjs prepare
+        env:
+          MAC_SIGNING_ENABLED: ${{ secrets.MAC_CSC_LINK != '' }}
+          WIN_SIGNING_ENABLED: ${{ secrets.WIN_CSC_LINK != '' }}
+          MAC_NOTARIZATION_ENABLED: ${{ secrets.MAC_CSC_LINK != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+      - name: Compile the desktop application
+        run: npm run build
+      - name: Package for the runner's native architecture
+        run: |
+          # electron-builder treats an empty CSC_LINK as a certificate path.
+          if [[ -z "${CSC_LINK:-}" ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          # Keep verified tool downloads on this runner between attempts. A
+          # transient release-asset 5xx must not require rebuilding every OS.
+          for attempt in 1 2 3; do
+            # Only generated installers are cleared; compiled source and the
+            # dependency/download caches remain available for the next attempt.
+            rm -rf release
+            if npm exec -- electron-builder --config "$BUILDER_CONFIG" "--$RELEASE_PLATFORM" "--$RELEASE_ARCH" --publish never; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            echo "::warning::Packaging attempt $attempt failed; retrying in $((attempt * 30)) seconds."
+            sleep "$((attempt * 30))"
+          done
+        env:
+          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK || matrix.platform == 'win' && secrets.WIN_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'mac' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_TEAM_ID || '' }}
+      - name: Require all expected installers for this target
+        run: node scripts/release.mjs stage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/release.mjs validate
+      - name: Install release metadata tooling without lifecycle scripts
+        if: env.UPDATE_REPOSITORY != ''
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installers-*
+          path: release-downloads
+          merge-multiple: false
+      - name: Verify the complete release and calculate SHA-256
+        run: node scripts/release.mjs collect
+        env:
+          RELEASE_DIR: release-downloads
+      - name: Upload a complete draft, then publish
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          RELEASE_PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          RELEASE_SHA: ${{ needs.version.outputs.sha }}
+          MAC_SIGNING_ENABLED: ${{ secrets.MAC_CSC_LINK != '' }}
+          MAC_NOTARIZATION_ENABLED: ${{ secrets.MAC_CSC_LINK != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+          WIN_SIGNING_ENABLED: ${{ secrets.WIN_CSC_LINK != '' }}
+          UPDATE_RELEASE_TOKEN: ${{ secrets.UPDATE_RELEASE_TOKEN }}
+        with:
+          script: |
+            const { pathToFileURL } = await import('node:url');
+            const { join } = await import('node:path');
+            const { publishRelease } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/publish-release.mjs')).href);
+            const destination = process.env.UPDATE_REPOSITORY || `${context.repo.owner}/${context.repo.repo}`;
+            if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(destination)) throw new Error('Invalid UPDATE_REPOSITORY');
+            const [owner, repo] = destination.split('/');
+            const crossRepository = destination.toLowerCase() !== `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+            if (crossRepository && !process.env.UPDATE_RELEASE_TOKEN) throw new Error('Cross-repository releases require UPDATE_RELEASE_TOKEN with contents:write on the public destination.');
+            const releaseGithub = crossRepository ? new github.constructor({ auth: process.env.UPDATE_RELEASE_TOKEN }) : github;
+            const result = await publishRelease({
+              github: releaseGithub, sourceGithub: github,
+              repository: { owner, repo }, sourceRepository: context.repo,
+              updateRepository: process.env.UPDATE_REPOSITORY || undefined,
+              tag: process.env.RELEASE_TAG,
+              version: process.env.RELEASE_VERSION,
+              prerelease: process.env.RELEASE_PRERELEASE === 'true',
+              sha: process.env.RELEASE_SHA,
+              assetsDirectory: join(process.env.GITHUB_WORKSPACE, 'release-assets'),
+              signing: {
+                mac: process.env.MAC_SIGNING_ENABLED === 'true',
+                macNotarized: process.env.MAC_NOTARIZATION_ENABLED === 'true',
+                windows: process.env.WIN_SIGNING_ENABLED === 'true',
+              },
+            });
+            core.info(JSON.stringify(result));

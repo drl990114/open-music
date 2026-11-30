@@ -1,0 +1,16 @@
+diff --git a/node_modules/@coderline/alphatab/package.json b/node_modules/@coderline/alphatab/package.json
+index fb6d21a..8195b5d 100644
+--- a/node_modules/@coderline/alphatab/package.json
++++ b/node_modules/@coderline/alphatab/package.json
+@@ -30,6 +30,11 @@
+             "import": "./dist/alphaTab.mjs",
+             "require": "./dist/alphaTab.js"
+         },
++        "./core": {
++            "types": "./dist/alphaTab.d.ts",
++            "import": "./dist/alphaTab.core.mjs",
++            "require": "./dist/alphaTab.core.mjs"
++        },
+         "./webpack": {
+             "types": "./dist/alphaTab.webpack.d.ts",
+             "import": "./dist/alphaTab.webpack.mjs",

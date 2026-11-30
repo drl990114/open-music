@@ -1,0 +1,720 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { IndependentAudioPlayer } from "../packages/engine/src/independent/audio";
+import type {
+  AudioEnvelope,
+  AudioReply,
+  AudioRequest,
+  AudioResponse,
+} from "../packages/engine/src/independent/audio-protocol";
+import { compilePerformance } from "../packages/engine/src/independent/performance";
+import type { SongDocument } from "../packages/engine/src/model/score";
+
+const score = (): SongDocument => ({
+  songId: 1,
+  revisionId: 1,
+  title: "Transport regression",
+  artist: "test",
+  defaultTrack: 1,
+  source: "file",
+  parts: [
+    {
+      partId: 1,
+      name: "Bass",
+      instrumentId: 33,
+      strings: 4,
+      tuning: [43, 38, 33, 28],
+      measures: [
+        {
+          signature: [4, 4],
+          voices: [
+            {
+              beats: [
+                { type: 1, duration: [1, 1], notes: [{ string: 0, fret: 0 }] },
+              ],
+            },
+          ],
+        },
+      ],
+      automations: { tempo: [{ measure: 0, position: 0, bpm: 120, type: 4 }] },
+    },
+  ],
+});
+
+function ensemble(): SongDocument {
+  const song = score();
+  const guitar = song.parts[0];
+  guitar.name = "Guitar";
+  guitar.instrumentId = 25;
+  const bass = {
+    ...structuredClone(guitar),
+    partId: 2,
+    name: "Bass",
+    instrumentId: 33,
+  };
+  const drums = {
+    ...structuredClone(guitar),
+    partId: 3,
+    name: "Drums",
+    instrumentId: 1024,
+    tuning: [],
+  };
+  drums.measures[0].voices[0].beats[0].notes = [{ fret: 38 }];
+  song.parts.push(bass, drums);
+  return song;
+}
+
+const players: IndependentAudioPlayer[] = [];
+afterEach(async () => {
+  await Promise.all(players.splice(0).map((player) => player.destroy()));
+  vi.unstubAllGlobals();
+});
+
+function harness() {
+  const requests: AudioRequest[] = [];
+  const outputs: {
+    port: {
+      onmessage: ((event: MessageEvent) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    };
+    disconnect: ReturnType<typeof vi.fn>;
+    onprocessorerror?: () => void;
+  }[] = [];
+  const pending: (() => void)[] = [];
+  const preparationErrors: (() => void)[] = [];
+  let holdPrepare = false;
+  let renderedCountIn = 0;
+  let workerFailed = false;
+  let renderError = false;
+  const listeners: ((event: MessageEvent<AudioReply>) => void)[] = [];
+  const errors: ((event: ErrorEvent) => void)[] = [];
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      sampleRate = 48000;
+      state = "suspended";
+      destination = {};
+      audioWorklet = { addModule: async () => {} };
+      async resume() {
+        this.state = "running";
+      }
+      async close() {
+        this.state = "closed";
+      }
+    },
+  );
+  vi.stubGlobal(
+    "AudioWorkletNode",
+    class {
+      port = {
+        onmessage: null as ((event: MessageEvent) => void) | null,
+        postMessage: vi.fn(),
+        close: vi.fn(),
+      };
+      disconnect = vi.fn();
+      onprocessorerror?: () => void;
+      constructor() {
+        outputs.push(this);
+      }
+      connect() {}
+    },
+  );
+  const endpoint = {
+    addEventListener(
+      type: "message" | "error",
+      listener:
+        | ((event: MessageEvent<AudioReply>) => void)
+        | ((event: ErrorEvent) => void),
+    ) {
+      if (type === "message")
+        listeners.push(listener as (event: MessageEvent<AudioReply>) => void);
+      else errors.push(listener as (event: ErrorEvent) => void);
+    },
+    postMessage({ id, request }: AudioEnvelope) {
+      requests.push(request);
+      if (workerFailed) return;
+      const reply = () => {
+        if (request.type === "render" && renderError) {
+          for (const listener of listeners)
+            listener({
+              data: { id, error: "render failed" },
+            } as MessageEvent<AudioReply>);
+          return;
+        }
+        let result: AudioResponse = null;
+        if (request.type === "compile")
+          result = {
+            type: "compiled",
+            session: request.session,
+            revision: request.revision,
+            plan: compilePerformance(request.song ?? score()),
+          };
+        if (request.type === "start")
+          renderedCountIn = request.playback.countIn ? 2000 : 0;
+        if (request.type === "render")
+          result = {
+            left: new Float32Array(request.frames),
+            right: new Float32Array(request.frames),
+            finished: false,
+            songPosition: 0,
+            countInMilliseconds: renderedCountIn,
+          };
+        for (const listener of listeners)
+          listener({ data: { id, result } } as MessageEvent<AudioReply>);
+      };
+      if (request.type === "prepare" && holdPrepare) {
+        pending.push(reply);
+        preparationErrors.push(() => {
+          for (const listener of listeners)
+            listener({
+              data: { id, error: "preparation cancelled" },
+            } as MessageEvent<AudioReply>);
+        });
+      } else queueMicrotask(reply);
+    },
+    terminate: vi.fn(),
+  };
+  const player = new IndependentAudioPlayer({
+    soundfont: { name: "Test", sf2Url: "test.sf2", gain: 0.6 },
+    samples: { counts: [] },
+    playbackWorklet: "worklet.js",
+    createIndependentAudioWorker: () => endpoint,
+  });
+  players.push(player);
+  return {
+    player,
+    requests,
+    outputs,
+    endpoint,
+    pending,
+    holdPreparation() {
+      holdPrepare = true;
+    },
+    flushPreparation() {
+      holdPrepare = false;
+      pending.splice(0).forEach((reply) => reply());
+      preparationErrors.splice(0);
+    },
+    cancelPreparation() {
+      pending.splice(0);
+      preparationErrors.splice(0).forEach((reject) => reject());
+    },
+    failRender() {
+      renderError = true;
+    },
+    failWorker() {
+      workerFailed = true;
+      errors.forEach((listener) =>
+        listener({ message: "worker crashed" } as ErrorEvent),
+      );
+    },
+    position(frames: number) {
+      outputs.at(-1)!.port.onmessage!({
+        data: { type: "position", frames },
+      } as MessageEvent);
+    },
+    starts() {
+      return requests.filter((request) => request.type === "start");
+    },
+  };
+}
+
+async function flushMicrotasks() {
+  for (let index = 0; index < 20; index++) await Promise.resolve();
+}
+
+describe("independent host transport", () => {
+  it("removes deleted solo tracks and their banks before preparing the replacement", async () => {
+    const h = harness();
+    await h.player.setSong(ensemble());
+    await h.player.configure({
+      mix: h.player.mix.map((track, index) => ({ ...track, solo: index === 0 })),
+      trackSoundfonts: {
+        1: { name: "Guitar", sf2Url: "guitar.sf2", gain: 0.6, bank: 0, program: 25 },
+        2: { name: "Bass", sf2Url: "bass.sf2", gain: 0.6, bank: 0, program: 33 },
+      },
+    });
+    const replacement = ensemble();
+    replacement.parts.shift();
+    replacement.defaultTrack = 2;
+    await h.player.updateSong(replacement);
+    expect(h.player.mix).toEqual([
+      { volume: 125, muted: false, solo: false },
+      { volume: 85, muted: false, solo: false },
+    ]);
+    expect(Object.keys(h.player.trackSoundfonts)).toEqual(["2"]);
+    await expect(h.player.configure({ mix: h.player.mix })).resolves.toBeUndefined();
+    await h.player.play();
+    const configuration = h.requests.filter((request) => request.type === "prepare").at(-1)!.configuration;
+    expect(configuration.mix).toHaveLength(2);
+    expect(configuration.mix.some((track) => track.solo || track.muted)).toBe(false);
+    expect(Object.keys(configuration.trackSoundfonts)).toEqual(["2"]);
+  });
+
+  it("resets reused track IDs when the replacement assigns them to different instruments", async () => {
+    const h = harness();
+    await h.player.setSong(ensemble());
+    await h.player.configure({
+      mix: h.player.mix.map(() => ({ volume: 44, muted: true, solo: true })),
+      trackSoundfonts: {
+        1: { name: "Guitar", sf2Url: "guitar.sf2", gain: 0.6, bank: 0, program: 25 },
+        2: { name: "Bass", sf2Url: "bass.sf2", gain: 0.6, bank: 0, program: 33 },
+      },
+    });
+    const replacement = ensemble();
+    replacement.parts[0].instrumentId = 34;
+    replacement.parts[0].midiVolume = 122;
+    replacement.parts[1].instrumentId = 1024;
+    replacement.parts[1].midiVolume = 88;
+    replacement.parts[2].instrumentId = 19;
+    replacement.parts[2].midiVolume = 60;
+    await h.player.updateSong(replacement);
+    expect(h.player.mix).toEqual([
+      { volume: 122, muted: false, solo: false },
+      { volume: 88, muted: false, solo: false },
+      { volume: 60, muted: false, solo: false },
+    ]);
+    expect(h.player.trackSoundfonts).toEqual({});
+    await h.player.selectTrack(3, false);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([122, 88, 60]);
+  });
+
+  it.each(["strings", "tuning"] as const)("resets the mix and bank when a reused track changes %s", async (field) => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({
+      mix: [{ volume: 42, muted: true, solo: true }],
+      trackSoundfonts: { 1: { name: "Bass", sf2Url: "bass.sf2", gain: 0.6, bank: 0, program: 33 } },
+    });
+    const replacement = score();
+    if (field === "strings") replacement.parts[0].strings = 5;
+    else replacement.parts[0].tuning![0] = 45;
+    await h.player.updateSong(replacement);
+    expect(h.player.mix).toEqual([{ volume: 125, muted: false, solo: false }]);
+    expect(h.player.trackSoundfonts).toEqual({});
+  });
+
+  it("preserves per-track settings through note edits, renaming and reordering", async () => {
+    const h = harness();
+    const original = ensemble();
+    await h.player.setSong(original);
+    await h.player.configure({
+      mix: h.player.mix.map((track, index) => ({
+        ...track,
+        volume: index === 0 ? 61 : track.volume,
+        muted: index === 0,
+        solo: index === 1,
+      })),
+      trackSoundfonts: {
+        1: { name: "Guitar", sf2Url: "guitar.sf2", gain: 0.6, bank: 0, program: 25 },
+        2: { name: "Bass", sf2Url: "bass.sf2", gain: 0.6, bank: 0, program: 33 },
+      },
+    });
+    const priorMix = structuredClone(h.player.mix);
+    const priorFonts = h.player.trackSoundfonts;
+    const edited = structuredClone(original);
+    edited.parts[0].measures[0].voices[0].beats[0].notes[0].fret = 5;
+    await h.player.updateSong(edited);
+    expect(h.player.mix).toEqual(priorMix);
+    expect(h.player.trackSoundfonts).toEqual(priorFonts);
+    const reordered = structuredClone(edited);
+    reordered.parts[0].name = "Renamed guitar";
+    reordered.parts.reverse();
+    await h.player.updateSong(reordered);
+    expect(h.player.mix).toEqual([...priorMix].reverse());
+    expect(h.player.trackSoundfonts).toEqual(priorFonts);
+    await h.player.selectTrack(2);
+    expect(h.player.mix).toEqual([
+      { volume: 85, muted: false, solo: false },
+      { volume: 125, muted: false, solo: true },
+      { volume: 61, muted: true, solo: false },
+    ]);
+  });
+
+  it("follows changed score gains while retaining manually adjusted volumes", async () => {
+    const h = harness();
+    const original = ensemble();
+    original.parts[0].midiVolume = 84;
+    original.parts[1].midiVolume = 92;
+    await h.player.setSong(original);
+    await h.player.configure({
+      mix: h.player.mix.map((track, index) => ({ ...track, volume: index === 0 ? 66 : track.volume })),
+    });
+    const edited = structuredClone(original);
+    edited.parts[0].midiVolume = 100;
+    edited.parts[1].midiVolume = 120;
+    edited.parts[2].midiVolume = 64;
+    await h.player.updateSong(edited);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([66, 120, 64]);
+    const automatic = structuredClone(edited);
+    delete automatic.parts[1].midiVolume;
+    await h.player.updateSong(automatic);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([66, 75, 64]);
+    await h.player.selectTrack(2);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([66, 125, 64]);
+  });
+
+  it("removes automatic instrument focus for the full ensemble while retaining explicit mix choices", async () => {
+    const h = harness();
+    const song = ensemble();
+    song.parts[0].midiVolume = 84;
+    await h.player.setSong(song);
+    await h.player.selectTrack(2);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([84, 125, 85]);
+    await h.player.configure({ mix: h.player.mix.map((track, index) => ({ ...track, volume: index === 1 ? 66 : track.volume, solo: index === 1 })) });
+    await h.player.configure({ countIn: true });
+    await h.player.play();
+    h.position(120000);
+    await h.player.selectTrack(2, false);
+    expect(h.player.playing).toBe(true);
+    expect(h.player.cursor).toBe(500);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 500, countIn: false });
+    expect(h.player.mix).toEqual([
+      { volume: 84, muted: false, solo: false },
+      { volume: 66, muted: false, solo: true },
+      { volume: 100, muted: false, solo: false },
+    ]);
+    await h.player.selectTrack(3, false);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([84, 66, 100]);
+  });
+
+  it("follows selected instrument gains while preserving explicit and manual mix ownership", async () => {
+    const h = harness();
+    await h.player.setSong(ensemble());
+    expect(h.player.mix.map((track) => track.volume)).toEqual([100, 75, 85]);
+    await h.player.selectTrack(2);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([75, 125, 85]);
+    await h.player.configure({
+      mix: h.player.mix.map((track, index) => ({
+        ...track,
+        volume: index === 0 ? 61 : track.volume,
+        muted: index === 1,
+        solo: index === 2,
+      })),
+    });
+    await h.player.selectTrack(3);
+    expect(h.player.mix).toEqual([
+      { volume: 61, muted: false, solo: false },
+      { volume: 75, muted: true, solo: false },
+      { volume: 100, muted: false, solo: true },
+    ]);
+    await h.player.selectTrack(1);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([61, 75, 85]);
+    const imported = ensemble();
+    imported.parts[0].midiVolume = 52.6;
+    imported.parts[0].volume = 99;
+    imported.parts[1].volume = 88.7;
+    await h.player.setSong(imported);
+    await h.player.selectTrack(2);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([53, 89, 85]);
+    const legacy = structuredClone(imported);
+    legacy.source = "legacy-external";
+    await h.player.setSong(legacy);
+    await h.player.selectTrack(2);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([53, 125, 85]);
+  });
+
+  it("sends focused bass gain to synthesis during playback without seeking or recounting", async () => {
+    const h = harness();
+    await h.player.setSong(ensemble());
+    await h.player.configure({ countIn: true });
+    await h.player.play();
+    h.position(120000);
+    await h.player.selectTrack(2);
+    expect(h.player.playing).toBe(true);
+    expect(h.player.cursor).toBe(500);
+    expect(h.starts()).toHaveLength(2);
+    expect(h.starts().at(-1)!.playback).toMatchObject({
+      position: 500,
+      countIn: false,
+    });
+    const preparation = h.requests
+      .filter((request) => request.type === "prepare")
+      .at(-1)!;
+    expect(preparation.configuration.mix.map((track) => track.volume)).toEqual([
+      75, 125, 85,
+    ]);
+    const requestCount = h.requests.length;
+    await h.player.selectTrack(2);
+    expect(h.requests).toHaveLength(requestCount);
+  });
+
+  it("keeps the latest selected track when an earlier live preparation is cancelled", async () => {
+    const h = harness();
+    await h.player.setSong(ensemble());
+    await h.player.play();
+    h.position(24000);
+    h.holdPreparation();
+    const first = h.player.selectTrack(2);
+    await flushMicrotasks();
+    expect(h.pending).toHaveLength(1);
+    const second = h.player.selectTrack(3);
+    await flushMicrotasks();
+    h.cancelPreparation();
+    await flushMicrotasks();
+    h.flushPreparation();
+    await Promise.all([first, second]);
+    expect(h.player.playing).toBe(true);
+    expect(h.player.mix.map((track) => track.volume)).toEqual([75, 75, 100]);
+    const preparation = h.requests
+      .filter((request) => request.type === "prepare")
+      .at(-1)!;
+    expect(preparation.configuration.mix).toEqual(h.player.mix);
+    expect(h.starts().at(-1)!.playback).toMatchObject({
+      position: 500,
+      countIn: false,
+    });
+  });
+
+  it("counts in explicit play but does not count again for a live mix, speed, soundfont change or seek", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({ countIn: true });
+    await h.player.play();
+    h.position(120000);
+    expect(h.player.cursor).toBe(500);
+    await h.player.configure({
+      mix: [{ volume: 70, muted: false, solo: false }],
+    });
+    expect(h.starts().at(-1)!.playback).toMatchObject({
+      position: 500,
+      countIn: false,
+    });
+    await h.player.configure({ speed: 150 });
+    await h.player.configure({
+      soundfont: { name: "Another", sf2Url: "another.sf2", gain: 0.6 },
+    });
+    await h.player.seek(750);
+    expect(
+      h
+        .starts()
+        .slice(1)
+        .every((request) => !request.playback.countIn),
+    ).toBe(true);
+    expect(h.starts().at(-1)!.playback.position).toBe(750);
+    h.player.pause();
+    await h.player.play();
+    expect(h.starts().at(-1)!.playback.countIn).toBe(true);
+  });
+
+  it("keeps playback requested through overlapping configuration while preparation is pending", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.play();
+    h.holdPreparation();
+    const first = h.player.configure({ speed: 150 });
+    await flushMicrotasks();
+    expect(h.pending).toHaveLength(1);
+    const second = h.player.configure({ metronome: true });
+    h.flushPreparation();
+    await Promise.all([first, second]);
+    expect(h.player.playing).toBe(true);
+    expect(h.starts().at(-1)!.playback).toMatchObject({
+      speed: 150,
+      metronome: true,
+    });
+  });
+
+  it("puts an out-of-range cursor at loop start in paused and playing states", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.seek(1500);
+    await h.player.configure({ loop: [500, 1000] });
+    expect(h.player.cursor).toBe(500);
+    await h.player.seek(1000);
+    expect(h.player.cursor).toBe(500);
+    await h.player.play();
+    await h.player.seek(1500);
+    expect(h.starts().at(-1)!.playback.position).toBe(500);
+  });
+
+  it("loops full selected bars including a rest and the final bar, then restores unrestricted playback", async () => {
+    const h = harness();
+    const song = ensemble();
+    for (const part of song.parts) {
+      part.measures.push({
+        signature: [4, 4],
+        voices: [{ beats: [{ type: 0, duration: [1, 1], notes: [] }] }],
+      }, structuredClone(part.measures[0]));
+    }
+    await h.player.setSong(song);
+    await h.player.configure({
+      mix: h.player.mix.map((track, index) => ({ ...track, muted: index === 1 })),
+    });
+    const mix = structuredClone(h.player.mix);
+    await h.player.seek(4500);
+    await h.player.playMeasureLoop(1, 2);
+    expect(h.player.playing).toBe(true);
+    expect(h.player.cursor).toBe(2000);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 2000, loop: [2000, 6000] });
+    expect(h.player.duration).toBe(6000);
+    expect(h.player.mix).toEqual(mix);
+    h.position(192000);
+    expect(h.player.cursor).toBe(2000);
+    h.position(204000);
+    expect(h.player.cursor).toBe(2250);
+
+    await h.player.configure({ loop: null });
+    expect(h.player.playing).toBe(true);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 2250, loop: null });
+    await h.player.seek(500);
+    expect(h.player.cursor).toBe(500);
+  });
+
+  it("uses the first consecutive occurrence of the selected measures in a repeat", async () => {
+    const h = harness();
+    const song = score();
+    const part = song.parts[0];
+    const bar = part.measures[0];
+    part.measures = [
+      { ...structuredClone(bar), repeatStart: true },
+      { ...structuredClone(bar), repeat: 2 },
+      structuredClone(bar),
+    ];
+    await h.player.setSong(song);
+    await h.player.playMeasureLoop(0, 1);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 0, loop: [0, 4000] });
+    await h.player.playMeasureLoop(1, 2);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 6000, loop: [6000, 10000] });
+  });
+
+  it("positions a comparison loop while paused and resumes it without another count-in", async () => {
+    const h = harness();
+    const song = score();
+    const part = song.parts[0];
+    part.measures.push(structuredClone(part.measures[0]));
+    await h.player.setSong(song);
+    await h.player.configure({ countIn: true });
+    await h.player.restoreMeasureLoop(1, 1, 0.25, false);
+    expect(h.player.position).toEqual({ cursor: 2500, loopStart: 2000, loopEnd: 4000 });
+    expect(h.player.playing).toBe(false);
+    expect(h.starts()).toEqual([]);
+
+    await h.player.restoreMeasureLoop(1, 1, 0.75, true);
+    expect(h.player.playing).toBe(true);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 3500, loop: [2000, 4000], countIn: false });
+  });
+
+  it("rejects incompatible alternate endings without interrupting the current loop", async () => {
+    const h = harness();
+    const song = score();
+    const part = song.parts[0];
+    const bar = part.measures[0];
+    part.measures = [
+      { ...structuredClone(bar), repeatStart: true },
+      { ...structuredClone(bar), repeat: 2, alternateEnding: [1] },
+      { ...structuredClone(bar), alternateEnding: [2] },
+      structuredClone(bar),
+    ];
+    await h.player.setSong(song);
+    await h.player.playMeasureLoop(2, 3);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ position: 6000, loop: [6000, 10000] });
+    await expect(h.player.playMeasureLoop(1, 2)).rejects.toThrow("无法连续播放");
+    expect(h.player.playing).toBe(true);
+    expect(h.starts()).toHaveLength(1);
+    expect(h.player.position).toMatchObject({ loopStart: 6000, loopEnd: 10000 });
+  });
+
+  it("clears the selected-measure loop when the score is replaced while retaining manual loop behavior", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.playMeasureLoop(0, 0);
+    await h.player.updateSong(score(), { session: 2 });
+    await h.player.synchronizeTimeline();
+    expect(h.player.playing).toBe(false);
+    expect(h.player.position).toMatchObject({ loopStart: 0, loopEnd: 0 });
+
+    await h.player.configure({ loop: [250, 1000] });
+    await h.player.updateSong(score(), { session: 3 });
+    await h.player.synchronizeTimeline();
+    expect(h.player.position).toMatchObject({ loopStart: 250, loopEnd: 1000 });
+  });
+
+  it("does not resume the selected passage if paused during audio preparation", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.holdPreparation();
+    const pending = h.player.playMeasureLoop(0, 0);
+    await flushMicrotasks();
+    expect(h.pending).toHaveLength(1);
+    h.player.pause();
+    h.flushPreparation();
+    await pending;
+    expect(h.player.playing).toBe(false);
+    expect(h.starts()).toHaveLength(0);
+  });
+
+  it("does not let a waiting prepare reacquire a worker after release", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.holdPreparation();
+    const first = h.player.prepareAudio();
+    await flushMicrotasks();
+    const second = h.player.prepareAudio();
+    await h.player.releaseAudio();
+    await Promise.all([first, second]);
+    expect(
+      h.requests.filter((request) => request.type === "compile"),
+    ).toHaveLength(1);
+    expect(h.endpoint.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("rejects later work on a failed worker rather than leaving it pending", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.failWorker();
+    await expect(h.player.prepareAudio()).rejects.toThrow("worker crashed");
+  });
+
+  it("cleans up an output when initial PCM production rejects", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.failRender();
+    await expect(h.player.play()).rejects.toThrow("render failed");
+    expect(h.player.playing).toBe(false);
+    expect(h.outputs[0].disconnect).toHaveBeenCalledOnce();
+    expect(h.outputs[0].port.close).toHaveBeenCalledOnce();
+    expect(h.outputs[0].port.onmessage).toBeNull();
+  });
+
+  it("does not restart playback when paused during a pending configuration", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.play();
+    h.holdPreparation();
+    const changing = h.player.configure({ speed: 150 });
+    await flushMicrotasks();
+    h.player.pause();
+    h.flushPreparation();
+    await changing;
+    expect(h.player.playing).toBe(false);
+    expect(h.starts()).toHaveLength(1);
+  });
+
+  it("ignores a processor failure from a replaced output node", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.play();
+    const previous = h.outputs[0];
+    await h.player.configure({ speed: 150 });
+    previous.onprocessorerror!();
+    expect(h.player.playing).toBe(true);
+  });
+});
+
+it("synchronizes an adopted document timeline without preparing banks or opening audio output", async () => {
+  const h = harness(), original = score();
+  original.parts[0].measures = Array.from({ length: 3 }, () => structuredClone(original.parts[0].measures[0]));
+  await h.player.setSong(original);
+  await h.player.seek(5000);
+  await h.player.configure({ loop: [1000, 5500], mix: [{ volume: 47, muted: true, solo: false }] });
+  h.requests.length = 0;
+  await h.player.updateSong(score(), { session: 2 });
+  await h.player.synchronizeTimeline();
+  expect(h.player.duration).toBe(2000);
+  expect(h.player.position).toEqual({ cursor: 2000, loopStart: 0, loopEnd: 0 });
+  expect(h.player.mix).toEqual([{ volume: 47, muted: true, solo: false }]);
+  expect(h.requests.filter(request => request.type === "compile")).toHaveLength(1);
+  expect(h.requests.some(request => request.type === "prepare" || request.type === "start")).toBe(false);
+  expect(h.outputs).toHaveLength(0);
+});

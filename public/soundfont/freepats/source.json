@@ -1,0 +1,69 @@
+{
+  "name": "FreePats individual instrument banks",
+  "loading": "Official small clean guitar and full finger/picked bass SF2 files, byte-identical to upstream; loaded on demand from local assets.",
+  "fonts": [
+    {
+      "name": "FSBS_Clean_Guitar",
+      "version": "2026-08-07",
+      "source": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html",
+      "license": "CC0-1.0",
+      "path": "soundfont/freepats/FSBS_Clean_Guitar.sf2",
+      "bytes": 10854982,
+      "sha256": "a58803acd8640a06a0a1a277a16ff4cd2610d9eab5fd6793741db4730c12f594",
+      "preset": {
+        "bank": 0,
+        "program": 0
+      },
+      "archive": {
+        "url": "https://github.com/freepats/electric-guitar-FSBS-clean/releases/download/2026-08-07/EGuitarFSBS-clean-bridge-small-SF2-20260807.7z",
+        "bytes": 6599454,
+        "sha256": "bcea7d4c92a1cc6a26e545a218b34e59037d4bab6cf0fce24396428e6934d69c",
+        "member": "EGuitarFSBS-clean bridge small SF2-20260807/EGuitarFSBS-clean bridge small 20260807.sf2"
+      },
+      "readme": "soundfont/freepats/FSBS_Clean_Guitar_README.txt",
+      "licenseFile": "soundfont/freepats/FSBS_Clean_Guitar_LICENSE.txt"
+    },
+    {
+      "name": "Finger_Bass_YR",
+      "version": "2019-09-30",
+      "source": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html",
+      "license": "CC0-1.0",
+      "path": "soundfont/freepats/Finger_Bass_YR.sf2",
+      "bytes": 4220300,
+      "sha256": "bd1332696f61c0cb254ce7f202fb6b945ff46ccb1dcdd62e345a50bde3afb165",
+      "preset": {
+        "bank": 0,
+        "program": 0
+      },
+      "archive": {
+        "url": "https://github.com/freepats/electric-bass-YR/releases/download/2019-09-30/FingerBassYR-SF2-20190930.7z",
+        "bytes": 2613000,
+        "sha256": "f5b5cfe04435a9e9037d1f97d515dc596535acf26637db9579d724cd757f179e",
+        "member": "FingerBassYR SF2-20190930/FingerBassYR 20190930.sf2"
+      },
+      "readme": "soundfont/freepats/Finger_Bass_YR_README.txt",
+      "licenseFile": "soundfont/freepats/Finger_Bass_YR_LICENSE.txt"
+    },
+    {
+      "name": "Picked_Bass_YR",
+      "version": "2019-09-30",
+      "source": "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html",
+      "license": "CC0-1.0",
+      "path": "soundfont/freepats/Picked_Bass_YR.sf2",
+      "bytes": 3527750,
+      "sha256": "b16f6666486f42c6c4bde19a62462f0cda8b0f1d0ce72ad8ec51a557118d03ae",
+      "preset": {
+        "bank": 0,
+        "program": 0
+      },
+      "archive": {
+        "url": "https://github.com/freepats/electric-bass-YR/releases/download/2019-09-30/PickedBassYR-SF2-20190930.7z",
+        "bytes": 2345077,
+        "sha256": "e6bff767c352cd27de2de8cfff326d0849a76bb38d876075eecd5ffd2dc5afd0",
+        "member": "PickedBassYR SF2-20190930/PickedBassYR 20190930.sf2"
+      },
+      "readme": "soundfont/freepats/Picked_Bass_YR_README.txt",
+      "licenseFile": "soundfont/freepats/Picked_Bass_YR_LICENSE.txt"
+    }
+  ]
+}
