@@ -218,6 +218,56 @@ describe('website entrance motion', () => {
     expect(link.hasAttribute('aria-current')).toBe(false);
   });
 
+  it('uses the native scroll timeline without subscribing to frame updates when supported', async () => {
+    vi.stubGlobal('CSS', { supports: (feature: string) => feature === 'animation-timeline: scroll(root block)' });
+    const request = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', request);
+    await renderHome(<header className="site-header">OpenMusic</header>);
+    window.dispatchEvent(new Event('scroll'));
+    expect(request).not.toHaveBeenCalled();
+    expect(container.querySelector('header')!.style.getPropertyValue('--home-scroll-progress')).toBe('');
+  });
+
+  it('selects the linked model on entry, history changes and repeated visits to the same fragment', async () => {
+    const originalUrl = window.location.href;
+    try {
+      window.history.replaceState(null, '', '#model-route-song');
+      await renderHome(<>
+        <a href="#models" data-model-route="model-route-score">LLM</a>
+        <input type="radio" name="model-route" id="model-route-score" defaultChecked />
+        <input type="radio" name="model-route" id="model-route-song" />
+      </>);
+      const score = container.querySelector<HTMLInputElement>('#model-route-score')!;
+      const song = container.querySelector<HTMLInputElement>('#model-route-song')!;
+      expect(container.querySelector('a')!.getAttribute('href')).toBe('#model-route-score');
+      expect(song.checked).toBe(true);
+
+      window.history.replaceState(null, '', '#model-route-score');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      expect(score.checked).toBe(true);
+
+      song.click();
+      expect(window.location.hash).toBe('#model-route-song');
+
+      window.history.replaceState(null, '', '#model-route-score');
+      container.querySelector('a')!.click();
+      expect(score.checked).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', originalUrl);
+    }
+  });
+
+  it('only opts into smooth anchors for pointer navigation within the page', async () => {
+    await renderHome(<a href="#models">Models</a>);
+    const home = container.querySelector('.homepage')!;
+    const link = container.querySelector('a')!;
+    expect(home.hasAttribute('data-smooth-anchors')).toBe(false);
+    await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+    expect(home.hasAttribute('data-smooth-anchors')).toBe(true);
+    await act(async () => { link.click(); });
+    expect(home.hasAttribute('data-smooth-anchors')).toBe(false);
+  });
+
   it('tracks page progress in one frame and clears it on reduced motion', async () => {
     const pending = new Map<number, FrameRequestCallback>();
     let frame = 0;

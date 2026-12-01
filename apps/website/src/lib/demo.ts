@@ -5,5 +5,6 @@ export const demo = {
   titleZh: audio.title.split(' / ')[0]!,
   audioUrl: '/audio/daybreak-drive.mp3',
   scoreUrl: '/scores/daybreak-drive.gp',
+  sleeveUrl: '/art/daybreak-bass.webp',
   coverUrl: '/art/daybreak-drive.webp',
 };

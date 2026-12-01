@@ -47,9 +47,11 @@ export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: Sit
         trigger.current?.focus();
       }}
     >
-      <summary className="site-language-trigger" ref={trigger} aria-label={`${label} · ${siteLanguageNames[locale]}`}>
+      <summary className="site-language-trigger" ref={trigger}>
         <Languages size={16} aria-hidden="true" />
-        <span lang={locale} translate="no">{siteLanguageNames[locale]}</span>
+        <span className="language-name" lang={locale} translate="no">{siteLanguageNames[locale]}</span>
+        <span className="language-short" lang={locale} translate="no">{locale === 'en' ? 'EN' : '中文'}</span>
+        <span className="sr-only"> · {label}</span>
         <ChevronDown size={13} className="site-language-chevron" aria-hidden="true" />
       </summary>
       <ul className="site-language-options" aria-label={label}>

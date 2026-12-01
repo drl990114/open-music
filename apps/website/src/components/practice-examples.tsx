@@ -1,20 +1,19 @@
-import { AudioLines, Guitar, Piano } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import styles from './practice-examples.module.css';
 import { CopyPracticePrompt } from './copy-practice-prompt';
 import type { SiteLocale } from '../lib/locale';
 
 const instruments = {
-  guitar: { icon: Guitar, tempo: 72, seconds: 27 },
-  bass: { icon: AudioLines, tempo: 80, seconds: 24 },
-  piano: { icon: Piano, tempo: 72, seconds: 27 },
+  guitar: 72,
+  bass: 80,
+  piano: 72,
 };
 
 const copy = {
   'zh-CN': {
-    title: '为正在学的乐器写一首练习曲。',
-    intro: '在桌面端选择「技能 → 多轨写谱」，只勾选要练的乐器，再粘贴提示词。拿到曲谱后，选中难点小节循环跟练。',
-    bars: '8 小节',
-    seconds: (value: number) => `约 ${value} 秒`,
-    labels: { copy: '复制提示词', copied: '已复制', failed: '无法自动复制，请手动选中上方提示词。' },
+    title: '从八小节练起。',
+    intro: '在「创作助手 → 技能 → 多轨写谱」中勾选乐器，粘贴提示词。生成后可循环练习难点小节。',
+    labels: { copy: '复制提示词', copied: '已复制', failed: '请使用系统复制命令复制上方提示词。' },
     exercises: {
       guitar: {
         title: '电吉他交替拨弦',
@@ -34,11 +33,9 @@ const copy = {
     },
   },
   en: {
-    title: 'Write a practice piece for your instrument.',
-    intro: 'On desktop, choose Skills → Compose a multitrack score, select just the instrument you play, and paste a prompt. Loop the tricky bars to practice along.',
-    bars: '8 bars',
-    seconds: (value: number) => `about ${value}s`,
-    labels: { copy: 'Copy prompt', copied: 'Copied', failed: 'Automatic copying is unavailable. Select the prompt above to copy it.' },
+    title: 'Eight bars for practice.',
+    intro: 'In Music assistant → Skills → Compose a multitrack score, select your instrument and paste a prompt. Loop tricky bars to practice.',
+    labels: { copy: 'Copy prompt', copied: 'Copied', failed: 'Use your system’s Copy command to copy the prompt above.' },
     exercises: {
       guitar: {
         title: 'Guitar alternate picking',
@@ -59,24 +56,47 @@ const copy = {
   },
 };
 
+type Instrument = keyof typeof instruments;
+
+function InstrumentStudy({ instrument }: { instrument: Instrument }) {
+  if (instrument === 'piano') {
+    return <div className={styles.study} data-instrument="piano" aria-hidden="true">
+      <div className={styles.keyboard}>
+        {['C', 'D', 'E', 'F', 'G', 'A', 'B'].map(note => <i key={note} data-note={note} />)}
+      </div>
+    </div>;
+  }
+
+  const strings = instrument === 'guitar' ? 6 : 4;
+  const positions = instrument === 'guitar' ? [[1, 1], [2, 1], [2, 2], [3, 2]] : [[0, 1], [2, 3], [0, 3]];
+  return <div className={styles.study} data-instrument={instrument} aria-hidden="true">
+    <div className={styles.fingerboard} style={{ '--strings': strings } as CSSProperties}>
+      {positions.map(([fret, string]) => <i key={`${fret}-${string}`} style={{ '--fret': fret, '--string': string } as CSSProperties} />)}
+    </div>
+  </div>;
+}
+
 export function PracticeExamples({ locale }: { locale: SiteLocale }) {
-  const { title, intro, bars, seconds, exercises, labels } = copy[locale];
+  const { title, intro, exercises, labels } = copy[locale];
 
   return <section id="practice" className="site-container site-section practice-section" aria-labelledby="practice-title">
     <div className="section-lead" data-reveal="0">
       <h2 id="practice-title">{title}</h2>
       <p>{intro}</p>
     </div>
-    <div className="features-grid">
+    <div className={styles.catalog}>
       {(['guitar', 'bass', 'piano'] as const).map((instrument, index) => {
-        const { icon: Icon, tempo, seconds: duration } = instruments[instrument];
+        const tempo = instruments[instrument];
+        const promptId = `practice-prompt-${instrument}`;
         const exercise = exercises[instrument];
-        return <article className="feature-card practice-card" key={instrument} data-reveal={index * 50}>
-          <span className="feature-icon"><Icon size={22} aria-hidden="true" /></span>
-          <h3>{exercise.title}</h3>
-          <p className="practice-measures">{[exercise.difficulty, bars, `${tempo} BPM`, seconds(duration)].join(' · ')}</p>
-          <blockquote>{exercise.prompt}</blockquote>
-          <CopyPracticePrompt title={exercise.title} prompt={exercise.prompt} labels={labels} />
+        return <article className={styles.exercise} key={instrument} data-reveal={index * 45}>
+          <InstrumentStudy instrument={instrument} />
+          <div className={styles.name}>
+            <h3>{exercise.title}</h3>
+            <p><span>{exercise.difficulty}</span><span>{tempo} BPM</span></p>
+          </div>
+          <blockquote id={promptId} className={styles.prompt}>{exercise.prompt}</blockquote>
+          <CopyPracticePrompt promptId={promptId} title={exercise.title} prompt={exercise.prompt} labels={labels} />
         </article>;
       })}
     </div>

@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { LoaderCircle, Pause, Play } from 'lucide-react';
+import { LoaderCircle, Pause, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { demo } from '../lib/demo';
 import type { SiteLocale } from '../lib/locale';
@@ -12,10 +12,14 @@ const copy = {
   'zh-CN': {
     title: demo.titleZh,
     genre: '摇滚器乐',
-    tracks: (count: number) => `${count} 条音轨`,
-    description: '拨片贝斯开场，两把电吉他、鼓组和风琴随后加入。试听使用桌面端的内置曲谱和默认实录音源。',
+    tracks: '音轨',
+    bars: '小节',
+    description: '内置示范曲由拨片贝斯开场，两把电吉他、鼓组和风琴随后加入。',
     play: '播放示范曲',
+    downloadAudio: '下载试听音频',
+    replay: '重新播放示范曲',
     pause: '暂停示范曲',
+    release: '松开即可跳转',
     progress: '试听进度',
     elapsed: (current: string, total: string) => `${current}，共 ${total}`,
     unavailable: '试听暂时不可用',
@@ -31,10 +35,14 @@ const copy = {
   en: {
     title: demo.title.split(' / ')[1] ?? demo.title,
     genre: 'Instrumental rock',
-    tracks: (count: number) => count === 1 ? '1 track' : `${count} tracks`,
-    description: 'Picked bass opens the track before two electric guitars, drums, and organ join in. The preview uses the desktop app’s built-in score and default soundfont with recorded instrument samples.',
+    tracks: 'Tracks',
+    bars: 'Bars',
+    description: 'The built-in demo opens with picked bass, then adds two guitars, drums, and organ.',
     play: 'Play demo',
+    downloadAudio: 'Download demo audio',
+    replay: 'Replay demo',
     pause: 'Pause demo',
+    release: 'Release to seek',
     progress: 'Playback position',
     elapsed: (current: string, total: string) => `${current} of ${total}`,
     unavailable: 'Demo unavailable',
@@ -62,26 +70,40 @@ function formatTime(seconds: number) {
   return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`;
 }
 
+function progressPercent(time: number, duration: number) {
+  return `${Math.min(100, Math.max(0, time / duration * 100))}%`;
+}
+
+const seekSeconds: Record<string, number> = {
+  ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -10, PageUp: 10,
+};
+
 export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   const text = copy[locale];
   const statusId = useId();
   const audioRef = useRef<HTMLAudioElement>(null);
-  const equalizerRef = useRef<HTMLDivElement>(null);
+  const deckRef = useRef<HTMLDivElement>(null);
+  const equalizerRef = useRef<HTMLSpanElement>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const scrubPointer = useRef<number | null>(null);
   const requestRef = useRef(0);
   const pendingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [playbackActive, setPlaybackActive] = useState(false);
   const [pending, setPending] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [duration, setDuration] = useState(demo.duration);
   const [canSeek, setCanSeek] = useState(false);
   const [error, setError] = useState<'playbackError' | 'loadError' | null>(null);
   const buffering = pending || (playing && !playbackActive);
-  const progress = Math.min(100, Math.max(0, currentTime / duration * 100));
+  const position = scrubTime ?? currentTime;
+  const atEnd = currentTime >= duration;
   const playbackStatus = error ? text.unavailable
+    : scrubTime !== null ? text.release
     : buffering ? text.loading
       : playbackActive ? text.playing
-        : currentTime >= duration ? text.ended
+        : atEnd ? text.ended
           : currentTime > 0 ? text.paused
             : text.ready;
 
@@ -96,25 +118,53 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
 
   useEffect(() => {
     const equalizer = equalizerRef.current;
-    if (!equalizer) return;
+    const deck = deckRef.current;
+    const timeline = timelineRef.current;
+    const audio = audioRef.current;
+    if (!equalizer || !deck || !timeline || !audio) return;
+    const animatedElements = [deck, equalizer, timeline];
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let frame: number | undefined;
+
+    // Native timeupdate drives the accessible control and timestamp. Between those
+    // events only the visible, decorative playhead needs frame-rate updates.
+    const paintProgress = () => {
+      if (scrubPointer.current === null && Number.isFinite(audio.duration) && audio.duration > 0) {
+        timeline.style.setProperty('--sample-progress', progressPercent(audio.currentTime, audio.duration));
+      }
+      frame = requestAnimationFrame(paintProgress);
+    };
 
     const updateVisibility = () => {
-      equalizer.dataset.pageVisible = String(!document.hidden);
+      animatedElements.forEach(element => { element.dataset.pageVisible = String(!document.hidden); });
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      if (playbackActive && !document.hidden && !reduced?.matches && timeline.dataset.inView === 'true') {
+        paintProgress();
+      }
     };
 
-    updateVisibility();
     document.addEventListener('visibilitychange', updateVisibility);
-    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
-      if (entry) equalizer.dataset.inView = String(entry.isIntersecting);
+    reduced?.addEventListener('change', updateVisibility);
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target instanceof HTMLElement) entry.target.dataset.inView = String(entry.isIntersecting);
+      }
+      updateVisibility();
     });
-    if (observer) observer.observe(equalizer);
-    else equalizer.dataset.inView = 'true';
+    animatedElements.forEach(element => {
+      if (observer) observer.observe(element);
+      else element.dataset.inView = 'true';
+    });
+    updateVisibility();
 
     return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', updateVisibility);
+      reduced?.removeEventListener('change', updateVisibility);
       observer?.disconnect();
     };
-  }, []);
+  }, [playbackActive]);
 
   function settlePlayback() {
     pendingRef.current = false;
@@ -125,7 +175,8 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (!audio.paused || pendingRef.current) {
+    // WebKit can report ended before it marks the element paused or emits ended.
+    if ((!audio.paused && !audio.ended) || pendingRef.current) {
       requestRef.current += 1;
       settlePlayback();
       audio.pause();
@@ -171,69 +222,128 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
     setCurrentTime(nextTime);
   }
 
+  function cancelScrub(pointerId: number) {
+    if (scrubPointer.current !== pointerId) return;
+    scrubPointer.current = null;
+    setScrubTime(null);
+    setCurrentTime(audioRef.current?.currentTime ?? 0);
+  }
+
   return (
     <div id="sample-player" className="sample-player" data-playback={playbackActive ? 'playing' : buffering ? 'loading' : 'paused'}>
-      <div className="sample-art" aria-hidden="true">
-        <div className="sample-vinyl" />
-        <div className="sample-sleeve">
-          <Image src={demo.coverUrl} alt="" fill unoptimized />
-        </div>
-        <div className="sample-equalizer" ref={equalizerRef} data-playing={playbackActive}>
-          <i /><i /><i /><i />
+      <div className="sample-exhibit" aria-hidden="true">
+        <div
+          className="sample-deck"
+          ref={deckRef}
+          data-cued={currentTime > 0 && !atEnd && !error}
+          style={{ '--sample-tonearm-angle': `${31 + 19 * Math.min(1, currentTime / duration)}deg` } as CSSProperties}
+        >
+          <div className="sample-platter">
+            <Image src="/art/vinyl-label.webp" alt="" fill sizes="(max-width: 760px) 66vw, 36vw" className="sample-record" />
+            <div className="sample-disc-label">
+              <Image src={demo.sleeveUrl} alt="" fill sizes="(max-width: 760px) 22vw, 12vw" />
+            </div>
+            <span className="sample-spindle" />
+          </div>
+          <span className="sample-arm-base" />
+          <span className="sample-tonearm"><i className="sample-arm-tube" /><i className="sample-cartridge" /></span>
         </div>
       </div>
       <div className="sample-content">
-        <p className="sample-meta">{text.genre} <span aria-hidden="true">·</span> {text.tracks(demo.tracks)} <span aria-hidden="true">·</span> {demo.tempo} BPM</p>
+        <p className="sample-meta">{text.genre}</p>
         <h3 className="sample-title">{text.title}</h3>
         <p className="sample-description">{text.description}</p>
+        <dl className="sample-specs">
+          <div><dt>BPM</dt><dd>{demo.tempo}</dd></div>
+          <div><dt>{text.tracks}</dt><dd>{demo.tracks}</dd></div>
+          <div><dt>{text.bars}</dt><dd>{demo.measures}</dd></div>
+        </dl>
         <div className="sample-controls">
           <Button
             className="sample-play-button"
             variant="default"
             data-sample-toggle=""
             data-sample-playing={playing || pending}
-            aria-label={playing || pending ? text.pause : text.play}
+            aria-label={playing || pending ? text.pause : atEnd && !error ? text.replay : text.play}
             aria-describedby={statusId}
             aria-busy={buffering}
             onClick={() => void togglePlayback()}
           >
             <span className="sample-play-icon" data-loading={buffering}>
-              {buffering ? <LoaderCircle size={22} aria-hidden="true" /> : playing ? <Pause size={21} fill="currentColor" aria-hidden="true" /> : <Play size={21} fill="currentColor" aria-hidden="true" />}
+              {buffering ? <LoaderCircle size={22} aria-hidden="true" /> : playing ? <Pause size={21} fill="currentColor" aria-hidden="true" /> : atEnd && !error ? <RotateCcw size={21} aria-hidden="true" /> : <Play size={21} fill="currentColor" aria-hidden="true" />}
             </span>
           </Button>
-          <div className="sample-timeline" style={{ '--sample-progress': `${progress}%` } as CSSProperties}>
+          <div
+            ref={timelineRef}
+            className="sample-timeline"
+            style={{ '--sample-progress': progressPercent(position, duration) } as CSSProperties}
+            onPointerMove={event => {
+              if (event.pointerType !== 'mouse' || !canSeek) return;
+              const timeline = event.currentTarget;
+              const bounds = timeline.getBoundingClientRect();
+              const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+              timeline.style.setProperty('--sample-hover', `${fraction * 100}%`);
+              timeline.dataset.previewTime = formatTime(fraction * duration);
+            }}
+            onPointerLeave={event => { delete event.currentTarget.dataset.previewTime; }}
+          >
             <Waveform />
             <input
               className="sample-progress"
               aria-label={text.progress}
-              aria-valuetext={text.elapsed(formatTime(currentTime), formatTime(duration))}
+              aria-valuetext={text.elapsed(formatTime(position), formatTime(duration))}
               type="range"
               min={0}
               max={duration}
-              step={0.1}
-              value={Math.min(currentTime, duration)}
+              step="any"
+              value={Math.min(position, duration)}
               disabled={!canSeek}
-              onKeyDown={(event) => {
-                if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-                event.preventDefault();
-                const direction = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
-                seek((audioRef.current?.currentTime ?? currentTime) + direction * 5);
+              onPointerDown={event => {
+                if (!event.isPrimary || event.button !== 0) return;
+                // Let the native range capture its thumb. Capturing the input
+                // itself prevents WebKit from tracking subsequent drag moves.
+                scrubPointer.current = event.pointerId;
+                setScrubTime(event.currentTarget.valueAsNumber);
               }}
-              onChange={event => seek(Number(event.currentTarget.value))}
+              onPointerUp={event => {
+                if (scrubPointer.current !== event.pointerId) return;
+                scrubPointer.current = null;
+                setScrubTime(null);
+                seek(event.currentTarget.valueAsNumber);
+              }}
+              onPointerCancel={event => cancelScrub(event.pointerId)}
+              onLostPointerCapture={event => cancelScrub(event.pointerId)}
+              onKeyDown={(event) => {
+                const seconds = seekSeconds[event.key];
+                if (seconds === undefined) return;
+                event.preventDefault();
+                seek((audioRef.current?.currentTime ?? currentTime) + seconds);
+              }}
+              onChange={event => {
+                if (scrubPointer.current === null) seek(event.currentTarget.valueAsNumber);
+                else setScrubTime(event.currentTarget.valueAsNumber);
+              }}
             />
           </div>
-          <span className="sample-time">{formatTime(currentTime)} / {formatTime(duration)}</span>
         </div>
-        <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true" />{playbackStatus}</p>
+        <div className="sample-transport-meta">
+          <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true">
+            <span className="sample-equalizer" ref={equalizerRef} data-playing={playbackActive} aria-hidden="true"><i /><i /><i /><i /></span>{playbackStatus}
+          </p>
+          <span className="sample-time">{formatTime(position)} / {formatTime(duration)}</span>
+        </div>
         {error ? <p className="sample-error" role="alert">{text[error]} {text.retry}</p> : null}
+        <noscript><style>{'.sample-controls, .sample-transport-meta { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
         <audio
+          className="sample-native-audio"
+          controls
           ref={registerAudio}
           src={demo.audioUrl}
           preload="metadata"
           onLoadedMetadata={event => updateDuration(event.currentTarget)}
           onDurationChange={event => updateDuration(event.currentTarget)}
           onEmptied={() => setCanSeek(false)}
-          onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime ?? 0)}
+          onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
           onPlay={() => setPlaying(true)}
           onPlaying={() => setPlaybackActive(true)}
           onWaiting={() => setPlaybackActive(false)}
@@ -257,12 +367,15 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
           onError={() => {
             requestRef.current += 1;
             settlePlayback();
+            scrubPointer.current = null;
+            setScrubTime(null);
             setPlaying(false);
             setPlaybackActive(false);
             setCanSeek(false);
             setError('loadError');
           }}
         />
+        <noscript><a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a></noscript>
       </div>
     </div>
   );

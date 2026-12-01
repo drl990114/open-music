@@ -5,6 +5,20 @@ import { useEffect, useRef, type ReactNode } from 'react';
 const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const interactive = 'a[href], button, summary, input, select, textarea, [tabindex], audio[controls]';
 
+function selectLinkedModel(hash: string) {
+  if (hash !== '#model-route-score' && hash !== '#model-route-song') return;
+  const choice = document.getElementById(hash.slice(1));
+  if (choice instanceof HTMLInputElement) choice.checked = true;
+}
+
+function reflectModelChoice(event: Event) {
+  const choice = event.target;
+  if (choice instanceof HTMLInputElement && choice.name === 'model-route') {
+    // Keep the selected panel when sharing the page or switching language.
+    window.history.replaceState(window.history.state, '', `#${choice.id}`);
+  }
+}
+
 function observeNavigation(root: HTMLElement) {
   const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.main-nav a[href^="#"]'));
   const initialLocations = links.map(link => link.getAttribute('aria-current'));
@@ -75,6 +89,8 @@ function observeNavigation(root: HTMLElement) {
 }
 
 function trackPageProgress(root: HTMLElement, header: HTMLElement) {
+  // Browsers with scroll timelines paint the indicator directly from scroll position.
+  if (typeof CSS !== 'undefined' && CSS.supports('animation-timeline: scroll(root block)')) return;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let frame: number | undefined;
 
@@ -183,17 +199,42 @@ export function HomeMotion({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!rootRef.current) return;
     const root = rootRef.current;
+    // Both links lead to the readable model chooser before JavaScript is ready.
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('a[data-model-route]')) {
+      link.setAttribute('href', `#${link.dataset.modelRoute}`);
+    }
+    const selectFromLocation = () => selectLinkedModel(window.location.hash);
+    selectFromLocation();
+    window.addEventListener('hashchange', selectFromLocation);
+    root.addEventListener('change', reflectModelChoice);
     const header = root.querySelector<HTMLElement>('.site-header');
     const stopProgress = header ? trackPageProgress(root, header) : undefined;
     const canObserve = typeof IntersectionObserver === 'function';
     const stopNavigation = canObserve ? observeNavigation(root) : undefined;
     const stopReveals = canObserve ? observeReveals(root, seen.current) : undefined;
     return () => {
+      window.removeEventListener('hashchange', selectFromLocation);
+      root.removeEventListener('change', reflectModelChoice);
       stopProgress?.();
       stopNavigation?.();
       stopReveals?.();
     };
   }, [children]);
 
-  return <div ref={rootRef} className="homepage" id="top">{children}</div>;
+  return (
+    <div
+      ref={rootRef}
+      className="homepage"
+      id="top"
+      onClick={event => {
+        if (!(event.target instanceof Element) || event.defaultPrevented) return;
+        const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+        if (!anchor || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        // Clicking the current fragment again does not emit hashchange.
+        selectLinkedModel(anchor.hash);
+        // Initial fragment loads and keyboard navigation should land immediately.
+        event.currentTarget.toggleAttribute('data-smooth-anchors', event.detail > 0);
+      }}
+    >{children}</div>
+  );
 }

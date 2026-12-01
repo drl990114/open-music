@@ -51,8 +51,9 @@ const copy = {
     },
     visual: {
       heading: '标志与封面',
-      description: `OpenMusic 的标志名为 Legato。首页的黑胶插图和《${demo.titleZh}》的封面由 ImageGen 生成。`,
+      description: `OpenMusic 的标志名为 Legato。首页唱片封套上的四弦电贝斯图像、黑胶插图和《${demo.titleZh}》的原始封面均由 ImageGen 生成。`,
       brand: 'Legato 标志',
+      sleeve: '首页唱片封套',
     },
     type: {
       heading: '字体、图标与组件',
@@ -80,8 +81,9 @@ const copy = {
     },
     visual: {
       heading: 'Logo and artwork',
-      description: `Legato is the OpenMusic logo. The vinyl illustration and the cover for “${demoTitleEn}” were generated with ImageGen.`,
+      description: `Legato is the OpenMusic logo. The four-string electric bass artwork on the homepage sleeve, the vinyl illustration, and the original cover for “${demoTitleEn}” were generated with ImageGen.`,
       brand: 'Legato logo',
+      sleeve: 'Homepage record sleeve',
     },
     type: {
       heading: 'Fonts, icons, and components',
@@ -100,7 +102,7 @@ export function CreditsPage({ locale, languageSwitch }: { locale: SiteLocale; la
       <header className={styles.header}>
         <Link href={homePath} className="brand" aria-label={strings.home}>
           <Image src="/openmusic.svg" alt="" width={38} height={38} />
-          <span>OpenMusic<span className="brand-period">.</span></span>
+          <span>OpenMusic</span>
         </Link>
         {languageSwitch}
       </header>
@@ -112,9 +114,11 @@ export function CreditsPage({ locale, languageSwitch }: { locale: SiteLocale; la
 
         <div className={styles.sections}>
           <section className={styles.section} aria-labelledby="music-resources">
-            <div className={styles.sectionLabel} aria-hidden="true"><Music2 size={20} strokeWidth={1.5} /></div>
-            <div className={styles.sectionBody}>
+            <div className={styles.sectionLabel}>
+              <Music2 size={20} strokeWidth={1.5} aria-hidden="true" />
               <h2 id="music-resources">{strings.music.heading}</h2>
+            </div>
+            <div className={styles.sectionBody}>
               <p>{strings.music.description}</p>
               <p>{strings.music.soundfont}</p>
               <p>{strings.music.attribution}</p>
@@ -143,21 +147,35 @@ export function CreditsPage({ locale, languageSwitch }: { locale: SiteLocale; la
           </section>
 
           <section className={styles.section} aria-labelledby="visual-resources">
-            <div className={styles.sectionLabel} aria-hidden="true"><Palette size={20} strokeWidth={1.5} /></div>
-            <div className={styles.sectionBody}>
+            <div className={styles.sectionLabel}>
+              <Palette size={20} strokeWidth={1.5} aria-hidden="true" />
               <h2 id="visual-resources">{strings.visual.heading}</h2>
+            </div>
+            <div className={styles.sectionBody}>
               <p>{strings.visual.description}</p>
-              <div className={styles.brandNote}>
-                <Image src="/openmusic.svg" alt="" width={48} height={48} />
-                <span>OpenMusic<small>{strings.visual.brand}</small></span>
+              <div className={styles.artwork}>
+                <figure>
+                  <Image src="/openmusic.svg" alt="" width={56} height={56} />
+                  <figcaption>{strings.visual.brand}</figcaption>
+                </figure>
+                <figure>
+                  <Image src={demo.sleeveUrl} alt="" width={56} height={56} sizes="56px" />
+                  <figcaption>{strings.visual.sleeve}</figcaption>
+                </figure>
+                <figure>
+                  <Image src={demo.coverUrl} alt="" width={56} height={56} sizes="56px" />
+                  <figcaption>{locale === 'en' ? 'Original demo cover' : '示范曲原始封面'}</figcaption>
+                </figure>
               </div>
             </div>
           </section>
 
           <section className={styles.section} aria-labelledby="open-source-resources">
-            <div className={styles.sectionLabel} aria-hidden="true"><Type size={20} strokeWidth={1.5} /></div>
-            <div className={styles.sectionBody}>
+            <div className={styles.sectionLabel}>
+              <Type size={20} strokeWidth={1.5} aria-hidden="true" />
               <h2 id="open-source-resources">{strings.type.heading}</h2>
+            </div>
+            <div className={styles.sectionBody}>
               <div className={styles.resources}>
                 {resources.map(({ label, href }, index) => (
                   <a href={href} key={label} target="_blank" rel="noreferrer">

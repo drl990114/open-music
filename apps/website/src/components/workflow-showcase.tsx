@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ArrowDown, AudioLines, Check, FileMusic, Guitar, Layers3, Music2, Sparkles } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
@@ -28,27 +28,27 @@ const copy = {
     assistant: '创作助手',
     attachment: '吉他 · 第 2–3 小节',
     overview: '创作流程概览',
-    scrollCue: '向下滚动，查看下一步',
+    scrollCue: '向下看选段修改',
     workflow: '曲谱创作流程',
     steps: {
       compose: {
         title: '灵感成谱',
         tab: '灵感成谱',
-        description: '写下想听见的声音，让 AI 生成一份多轨候选曲谱。试听并采用后，即可继续编辑。',
-        prompt: '写一段适合夜晚的器乐。吉他保留空间，让贝斯慢慢带起节奏。',
+        description: '描述想听的音乐，试听模型起草的多轨曲谱，满意后采用。',
+        prompt: '写一段深夜器乐。吉他留白，让贝斯带起节奏。',
         result: '吉他和贝斯已写入候选曲谱，可以试听，满意后再采用。',
       },
       edit: {
         title: '选段修改',
         tab: '选段修改',
-        description: '拖选谱面或按音轨和小节添加片段。发送前可以移除不需要的片段，模型只修改剩下的范围。',
+        description: '这里选中了吉他的第 2–3 小节。模型只会改写选段。',
         prompt: '减少这两小节的吉他音符，给旋律多留些空间。',
-        result: '已为第 2–3 小节生成一版修改，其他小节保持原样。',
+        result: '候选谱在第 2–3 小节各留出两处休止。',
       },
       compare: {
         title: '比较与采用',
         tab: '比较与采用',
-        description: '在这里切换原版和候选，看看音符的变化。在桌面端，点击修改片段即可循环试听，并在同一段里切换两个版本。',
+        description: '切换原版和候选，看看第 2–3 小节增加的休止。桌面端还可循环试听这一段。',
         prompt: '第 2–3 小节少了几个音，看看旋律的留白。',
         result: '采用候选后，原版仍可在版本历史中找回。',
       },
@@ -69,27 +69,27 @@ const copy = {
     assistant: 'Music assistant',
     attachment: 'Guitar · Bars 2–3',
     overview: 'Composition workflow overview',
-    scrollCue: 'Scroll for the next step',
+    scrollCue: 'Scroll to revise a passage',
     workflow: 'Composition workflow',
     steps: {
       compose: {
         title: 'An idea becomes a score',
         tab: 'Compose',
-        description: 'Describe what you want to hear. AI creates a multitrack candidate score. Listen and apply it to start editing.',
-        prompt: 'Write a late-night instrumental. Give the guitar room to breathe and let the bass ease into the groove.',
+        description: 'Describe the music, listen to the multitrack draft, then apply it when it sounds right.',
+        prompt: 'Write a late-night instrumental. Keep the guitar sparse and let the bass carry the groove.',
         result: 'The candidate score has guitar and bass parts. Listen before applying it.',
       },
       edit: {
         title: 'Revise selected bars',
         tab: 'Revise',
-        description: 'Select a range on the score or add it by track and bar number. Remove any passages you no longer want to change before you send.',
+        description: 'Here, bars 2–3 of the guitar part are selected. The model revises just those bars.',
         prompt: 'Remove a few guitar notes from these two bars so the melody has more room.',
-        result: 'A revision is ready for bars 2–3. The other bars are unchanged.',
+        result: 'The candidate leaves two rests in each of bars 2–3.',
       },
       compare: {
         title: 'Compare and apply',
         tab: 'Compare',
-        description: 'Switch between the original and candidate here to see which notes changed. In the desktop app, choose a changed passage to loop it across both versions.',
+        description: 'Switch versions to see the new rests in bars 2–3. In the desktop app, loop the same passage to hear the difference.',
         prompt: 'A few fewer notes in bars 2–3 leave more space in the melody.',
         result: 'After applying the candidate, you can still find the original in version history.',
       },
@@ -109,9 +109,10 @@ const bars = [
   { chord: 'D', before: [1, 2, 4, 3], after: [1, 2, 4, 3] },
 ];
 
-function ScoreIllustration({ selected, revision }: { selected: boolean; revision: Revision }) {
+function ScoreIllustration({ selected, revision, active }: { selected: boolean; revision: Revision; active: boolean }) {
+  if (!active) return <svg className={styles.notation} viewBox="0 0 568 128" aria-hidden="true" />;
   return (
-    <svg className={styles.notation} viewBox="0 0 568 128" aria-hidden="true">
+    <svg className={styles.notation} data-revision={revision} viewBox="0 0 568 128" aria-hidden="true">
       {selected && <rect x="172" y="7" width="262" height="102" rx="4" className={styles.highlight} />}
       {[47, 56, 65, 74, 83].map(y => <line className={styles.staff} key={y} x1="10" y1={y} x2="558" y2={y} />)}
       {[10, 172, 303, 434, 558].map(x => <line className={styles.staff} key={x} x1={x} y1="47" x2={x} y2="83" />)}
@@ -120,15 +121,15 @@ function ScoreIllustration({ selected, revision }: { selected: boolean; revision
       {bars.map(({ chord, before, after }, barIndex) => {
         const xOffset = 78 + barIndex * 131;
         return (
-          <g key={chord}>
+          <g key={chord} className={barIndex === 1 || barIndex === 2 ? styles.changedBar : undefined}>
             <text x={xOffset} y="29" className={styles.chord}>{chord}</text>
             <text x={xOffset} y="121" className={styles.barNumber}>{barIndex + 1}</text>
-            {(revision === 'candidate' ? after : before).map((pitch, noteIndex) => {
+            <g key={revision} className={styles.notes}>{(revision === 'candidate' ? after : before).map((pitch, noteIndex) => {
               const x = xOffset + noteIndex * 22;
               if (pitch === null) return <path key={noteIndex} d="M-2 55 3 61-2 67Q6 71 0 76" transform={`translate(${x} 0)`} />;
               const y = 83 - pitch * 4.5;
               return <g key={noteIndex} transform={`translate(${x} ${y})`}><ellipse rx="5.1" ry="3.4" transform="rotate(-22)" /><path d="M 4.5 -1 V -26" /></g>;
-            })}
+            })}</g>
           </g>
         );
       })}
@@ -136,9 +137,10 @@ function ScoreIllustration({ selected, revision }: { selected: boolean; revision
   );
 }
 
-function StudioPanel({ step, text, animate, revision, onRevision }: {
+function StudioPanel({ step, text, active, animate, revision, onRevision }: {
   step: StepId;
   text: WorkflowCopy;
+  active: boolean;
   animate: boolean;
   revision: Revision;
   onRevision: (revision: Revision) => void;
@@ -167,8 +169,11 @@ function StudioPanel({ step, text, animate, revision, onRevision }: {
             )}
           </div>
           <div className={styles.paper}>
-            <div className={styles.paperHeader}><strong>{scoreRevision === 'candidate' ? text.projectCandidate : text.project}</strong><span>♩ = 96</span></div>
-            <ScoreIllustration selected={editing || comparing} revision={scoreRevision} />
+            <div className={styles.paperHeader}>
+              <strong data-long-title={comparing ? text.projectCandidate : undefined}><span>{scoreRevision === 'candidate' ? text.projectCandidate : text.project}</span></strong>
+              <span>♩ = 96</span>
+            </div>
+            <ScoreIllustration selected={editing || comparing} revision={scoreRevision} active={active} />
           </div>
           <div className={styles.tracks} role="group" aria-label={text.tracks}>
             <span><Guitar size={14} aria-hidden="true" />{text.lead}</span>
@@ -192,7 +197,8 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
   const [{ active, animate }, setActive] = useState({ active: 0, animate: false });
   const [revision, setRevision] = useState<Revision>('candidate');
   const showcase = useRef<HTMLDivElement>(null);
-  const rail = useRef<HTMLOListElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const recordManualStep = useRef<((step: number) => void) | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const tabId = (index: number) => `${id}-tab-${steps[index]!.id}`;
   const panelId = (index: number) => `${id}-panel-${steps[index]!.id}`;
@@ -206,31 +212,80 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
     const media = window.matchMedia(storyMedia);
     const markers = Array.from(chapters.children);
     let frame: number | undefined;
-    let scrollChapter: number | undefined;
+    let readingStep: number | undefined;
+    let manualStep: number | undefined;
+    let pendingStep: number | undefined;
+    let lastScrollTime = -Infinity;
+    let holdThroughScroll = false;
+    // Independent scroll gestures can be distinguished even without scrollend.
+    const gestureGap = 160;
+
+    const measure = () => {
+      const bounds = chapters.getBoundingClientRect();
+      if (bounds.top >= window.innerHeight || bounds.bottom <= 0) return;
+      const readingLine = Math.min(320, window.innerHeight * .3);
+      return markers.reduce((active, marker, index) => marker.getBoundingClientRect().top <= readingLine ? index : active, 0);
+    };
 
     const update = () => {
       frame = undefined;
-      const bounds = chapters.getBoundingClientRect();
-      const readingLine = Math.min(320, window.innerHeight * .3);
-      if (bounds.top >= window.innerHeight || bounds.bottom <= 0) return;
-      const next = markers.reduce((active, marker, index) => marker.getBoundingClientRect().top <= readingLine ? index : active, 0);
-      if (next === scrollChapter) return;
-      scrollChapter = next;
-
-      // Scroll may advance the story while reading, but never hide a focused
-      // comparison control or change the selected keyboard tab under focus.
-      const hasPanelFocus = panel.querySelector('[role=tabpanel]:not([hidden])')?.contains(document.activeElement);
+      const next = measure();
+      if (next === undefined) return;
+      const previous = readingStep;
+      readingStep = next;
+      if (holdThroughScroll) return;
+      if (previous !== next) {
+        // If the visitor jumped ahead, scrolling forward must never send them
+        // backwards. Resume when the scroll position catches up or reverses.
+        if (manualStep !== undefined && previous !== undefined &&
+          ((next > previous && next < manualStep) || (next < previous && next > manualStep))) {
+          pendingStep = undefined;
+          return;
+        }
+        pendingStep = next;
+      }
+      if (pendingStep === undefined) return;
+      const hasPanelFocus = panel.querySelector('[role=tabpanel]:not([inert])')?.contains(document.activeElement);
       if (hasPanelFocus || panel.querySelector('[role=tab]:focus-visible')) return;
-      setActive(previous => previous.active === next ? previous : { active: next, animate: true });
+      const step = pendingStep;
+      manualStep = undefined;
+      pendingStep = undefined;
+      setActive(current => current.active === step ? current : { active: step, animate: true });
     };
 
-    const schedule = () => {
+    function schedule() {
       if (media.matches && frame === undefined) frame = window.requestAnimationFrame(update);
+    }
+
+    const onScroll = () => {
+      if (!media.matches) return;
+      const now = performance.now();
+      if (now - lastScrollTime > gestureGap) holdThroughScroll = false;
+      lastScrollTime = now;
+      schedule();
+    };
+    const onScrollEnd = () => {
+      if (holdThroughScroll) readingStep = measure();
+      holdThroughScroll = false;
+      lastScrollTime = -Infinity;
+    };
+    recordManualStep.current = step => {
+      if (!media.matches) return;
+      readingStep = measure();
+      manualStep = step;
+      pendingStep = undefined;
+      // A click during an ongoing scroll takes effect immediately and survives
+      // the rest of that gesture, including its already scheduled frame.
+      holdThroughScroll = performance.now() - lastScrollTime < gestureGap;
     };
 
     const syncMode = () => {
       container.toggleAttribute('data-scroll-story', media.matches);
-      scrollChapter = undefined;
+      readingStep = undefined;
+      manualStep = undefined;
+      pendingStep = undefined;
+      lastScrollTime = -Infinity;
+      holdThroughScroll = false;
       if (frame !== undefined) window.cancelAnimationFrame(frame);
       frame = undefined;
       schedule();
@@ -238,16 +293,26 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
 
     syncMode();
     media.addEventListener('change', syncMode);
-    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', onScrollEnd);
     window.addEventListener('resize', schedule);
+    panel.addEventListener('focusout', schedule);
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame);
       media.removeEventListener('change', syncMode);
-      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', onScrollEnd);
       window.removeEventListener('resize', schedule);
+      panel.removeEventListener('focusout', schedule);
+      recordManualStep.current = null;
       container.removeAttribute('data-scroll-story');
     };
   }, []);
+
+  function selectStep(step: number, animate: boolean) {
+    recordManualStep.current?.(step);
+    setActive(current => current.active === step ? current : { active: step, animate });
+  }
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = steps.length;
@@ -259,53 +324,81 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    setActive({ active: next, animate: false });
+    selectStep(next, false);
     document.getElementById(tabId(next))?.focus();
   }
 
+  const { id: currentId, icon: CurrentIcon } = steps[active]!;
+  const currentStep = text.steps[currentId];
+
   return (
     <div className={styles.showcase} ref={showcase}>
-      <ol className={styles.chapters} ref={rail} aria-label={text.overview}>
-        {steps.map(({ id, icon: Icon }, index) => (
-          <li key={id} className={styles.chapter} aria-current={active === index ? 'step' : undefined}>
-            <div className={styles.chapterCopy}>
-              <span className={styles.chapterIcon}><Icon size={18} aria-hidden="true" /></span>
-              <h3>{text.steps[id].title}</h3>
-              <p>{text.steps[id].description}</p>
-              {index === 0 && <span className={styles.scrollCue}><ArrowDown size={14} aria-hidden="true" />{text.scrollCue}</span>}
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className={styles.stage} ref={stage}>
-        <div className={styles.tabs} role="tablist" aria-label={text.workflow}>
-          {steps.map(({ id, icon: Icon }, index) => (
-            <Button
-              key={id}
-              id={tabId(index)}
-              variant="ghost"
-              className={styles.tab}
-              role="tab"
-              aria-selected={active === index}
-              aria-controls={panelId(index)}
-              tabIndex={active === index ? 0 : -1}
-              onClick={event => { if (active !== index) setActive({ active: index, animate: event.detail > 0 }); }}
-              onKeyDown={event => navigate(event, index)}
-            >
-              <Icon size={17} aria-hidden="true" />
-              {text.steps[id].tab}
-            </Button>
+      <div ref={rail} className={styles.markers} aria-hidden="true" data-story-markers="">
+        {steps.map(step => <div key={step.id} />)}
+      </div>
+      <div className={styles.exhibit}>
+        <aside className={styles.narrative} aria-label={text.overview}>
+          <div key={currentId} className={styles.chapterCopy} data-animate={animate || undefined}>
+            <span className={styles.chapterIcon}><CurrentIcon size={20} aria-hidden="true" /></span>
+            <h3>{currentStep.title}</h3>
+            <p>{currentStep.description}</p>
+            {active === 0 && <span className={styles.scrollCue}><ArrowDown size={14} aria-hidden="true" />{text.scrollCue}</span>}
+          </div>
+        </aside>
+        <div className={styles.stage} ref={stage}>
+          <div className={styles.tabs} role="tablist" aria-label={text.workflow} style={{ '--active-step': active } as CSSProperties}>
+            {steps.map(({ id, icon: Icon }, index) => (
+              <Button
+                key={id}
+                id={tabId(index)}
+                variant="ghost"
+                className={styles.tab}
+                role="tab"
+                aria-selected={active === index}
+                aria-controls={panelId(index)}
+                tabIndex={active === index ? 0 : -1}
+                onClick={event => selectStep(index, event.detail > 0)}
+                onKeyDown={event => navigate(event, index)}
+              >
+                <Icon size={17} aria-hidden="true" />
+                {text.steps[id].tab}
+              </Button>
+            ))}
+          </div>
+          <div className={styles.panels}>
+            {steps.map((step, index) => (
+              <div
+                key={step.id}
+                id={panelId(index)}
+                role="tabpanel"
+                aria-labelledby={tabId(index)}
+                tabIndex={active === index ? 0 : -1}
+                inert={active !== index}
+                className={styles.panel}
+              >
+                <p className={styles.description}>{text.steps[step.id].description}</p>
+                <StudioPanel step={step.id} text={text} active={active === index} animate={active === index && animate} revision={revision} onRevision={setRevision} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <noscript>
+        <div className={styles.staticSteps}>
+          {steps.map(({ id: step }, index) => (
+            <details key={step} name={id} open={index === 0}>
+              <summary>{text.steps[step].title}</summary>
+              <p>{text.steps[step].description}</p>
+              {step === 'compare' && (['original', 'candidate'] as const).map(version => (
+                <details key={version} name={`${id}-versions`}>
+                  <summary>{text[version]}</summary>
+                  <ScoreIllustration selected revision={version} active />
+                </details>
+              ))}
+            </details>
           ))}
         </div>
-        {steps.map((step, index) => (
-          <div key={step.id} id={panelId(index)} role="tabpanel" aria-labelledby={tabId(index)} tabIndex={0} hidden={active !== index}>
-            {active === index && <>
-              <p className={styles.description}>{text.steps[step.id].description}</p>
-              <StudioPanel step={step.id} text={text} animate={animate} revision={revision} onRevision={setRevision} />
-            </>}
-          </div>
-        ))}
-      </div>
+      </noscript>
     </div>
   );
 }

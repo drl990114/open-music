@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { HomePage } from '../apps/website/src/components/home-page';
 import { getWebsiteLinks } from '../apps/website/src/lib/site';
 
 describe('website public destinations', () => {
-  it('does not publish private repository fallbacks when configuration is absent', () => {
+  it.each(['zh-CN', 'en'] as const)('uses GitHub as the header action on the %s homepage', (locale) => {
+    const html = renderToStaticMarkup(createElement(HomePage, { locale }));
+    const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(header).toContain('href="https://github.com/drl990114/open-music"');
+    expect(header).toContain('>GitHub ');
+    expect(header).not.toContain('href="#download"');
+  });
+
+  it('leaves optional destinations unconfigured by default', () => {
     expect(getWebsiteLinks({})).toEqual({
       download: null, source: null, guide: null, feedback: null,
     });

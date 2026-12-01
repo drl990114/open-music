@@ -26,7 +26,7 @@ function tabs() {
 }
 
 function visiblePanel() {
-  return container.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!;
+  return container.querySelector<HTMLElement>('[role="tabpanel"]:not([inert])')!;
 }
 
 async function key(button: HTMLButtonElement, name: string) {
@@ -36,12 +36,16 @@ async function key(button: HTMLButtonElement, name: string) {
 it('switches through the workflow with arrows, Home and End and preserves tab focus', async () => {
   const [compose, edit, compare] = tabs();
   compose!.focus();
-  expect(visiblePanel().textContent).toContain('写下想听见的声音');
+  expect(visiblePanel().textContent).toContain('试听模型起草的多轨曲谱');
   await key(compose!, 'ArrowRight');
   expect(document.activeElement).toBe(edit);
   expect(edit?.getAttribute('aria-selected')).toBe('true');
   expect(visiblePanel().textContent).toContain('吉他 · 第 2–3 小节');
   expect(visiblePanel().id).toBe(edit?.getAttribute('aria-controls'));
+  const inactive = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"][inert]')];
+  expect(inactive).toHaveLength(2);
+  expect(inactive.map(panel => panel.tabIndex)).toEqual([-1, -1]);
+  expect(inactive.every(panel => panel.querySelector('ellipse') === null)).toBe(true);
   expect(visiblePanel().querySelector('[data-animate]')).toBeNull();
   await key(edit!, 'End');
   expect(document.activeElement).toBe(compare);
@@ -91,25 +95,43 @@ it('follows scroll chapters in both directions without replacing focused control
   });
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => { frames.delete(frame); });
   await act(async () => root.render(<WorkflowShowcase key="desktop" />));
-  const rail = container.querySelector('ol')!;
+  const rail = container.querySelector('[data-story-markers]')!;
   vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue({ top: 80, bottom: 900 } as DOMRect);
   const markers = Array.from(rail.children);
-  async function scrollTo(index: number) {
-    markers.forEach((marker, chapter) => {
-      vi.spyOn(marker, 'getBoundingClientRect').mockReturnValue({ top: 80 + (chapter - index) * 400 } as DOMRect);
-    });
+  async function flushFrame() {
     await act(async () => {
-      window.dispatchEvent(new Event('scroll'));
       for (const [frame, callback] of frames) {
         frames.delete(frame);
         callback(0);
       }
     });
   }
+  async function scrollTo(index: number) {
+    markers.forEach((marker, chapter) => {
+      vi.spyOn(marker, 'getBoundingClientRect').mockReturnValue({ top: 80 + (chapter - index) * 400 } as DOMRect);
+    });
+    window.dispatchEvent(new Event('scroll'));
+    await flushFrame();
+    window.dispatchEvent(new Event('scrollend'));
+  }
 
+  await scrollTo(0);
+  // A manual choice during momentum survives that gesture, even if it crosses another marker.
+  window.dispatchEvent(new Event('scroll'));
+  await act(async () => tabs()[1]!.click());
+  await scrollTo(2);
+  expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true');
+  await scrollTo(0);
+  expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+
+  await act(async () => tabs()[2]!.click());
+  expect(container.querySelector('aside h3')?.textContent).toBe('比较与采用');
+  await scrollTo(1);
+  expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
+  await scrollTo(2);
   await scrollTo(1);
   expect(visiblePanel().textContent).toContain('吉他 · 第 2–3 小节');
-  expect(markers[1]?.getAttribute('aria-current')).toBe('step');
+  expect(container.querySelector('aside h3')?.textContent).toBe('选段修改');
   await scrollTo(2);
   const original = visiblePanel().querySelector<HTMLButtonElement>('[aria-pressed=false]')!;
   original.focus();
@@ -119,8 +141,10 @@ it('follows scroll chapters in both directions without replacing focused control
   expect(visiblePanel().querySelectorAll('ellipse')).toHaveLength(16);
 
   original.blur();
+  await flushFrame();
+  expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true');
   await scrollTo(0);
-  expect(visiblePanel().textContent).toContain('写下想听见的声音');
+  expect(visiblePanel().textContent).toContain('试听模型起草的多轨曲谱');
   await scrollTo(2);
   expect(visiblePanel().querySelectorAll('ellipse')).toHaveLength(16);
 
@@ -130,5 +154,5 @@ it('follows scroll chapters in both directions without replacing focused control
   await scrollTo(0);
   expect(visiblePanel().querySelectorAll('ellipse')).toHaveLength(16);
   await act(async () => tabs()[0]!.click());
-  expect(visiblePanel().textContent).toContain('写下想听见的声音');
+  expect(visiblePanel().textContent).toContain('试听模型起草的多轨曲谱');
 });

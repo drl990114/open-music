@@ -153,6 +153,81 @@ describe('website sample playback', () => {
     expect(audio.currentTime).toBe(2);
     await act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(audio.currentTime).toBe(0);
+    await act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })));
+    expect(audio.currentTime).toBe(10);
+    await act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true })));
+    expect(audio.currentTime).toBe(0);
+  });
+
+  it('previews a pointer drag without seeking the audio until release, and restores a canceled drag', async () => {
+    const input = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    input.setPointerCapture = vi.fn();
+    const pointer = (type: string) => act(async () => {
+      const event = Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId: 3, isPrimary: true });
+      input.dispatchEvent(event);
+    });
+    const preview = (time: number) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(time));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await mediaEvent('loadedmetadata');
+    audio.currentTime = 2;
+    await pointer('pointerdown');
+    expect(input.setPointerCapture).not.toHaveBeenCalled();
+    await preview(18.25);
+    await preview(30.5);
+    await mediaEvent('timeupdate');
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('松开即可跳转');
+    const deck = container.querySelector<HTMLElement>('.sample-deck')!;
+    expect(deck.dataset.cued).toBe('true');
+    expect(parseFloat(deck.style.getPropertyValue('--sample-tonearm-angle'))).toBeCloseTo(31 + 19 * 2 / demo.duration);
+    expect(input.valueAsNumber).toBe(30.5);
+    expect(audio.currentTime).toBe(2);
+    await pointer('pointerup');
+    expect(audio.currentTime).toBe(30.5);
+    await pointer('pointerdown');
+    await preview(74.3);
+    await pointer('pointercancel');
+    expect(input.valueAsNumber).toBe(30.5);
+    expect(audio.currentTime).toBe(30.5);
+  });
+
+  it('only samples the media clock per frame while the timeline is visible and motion is enabled', async () => {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    let notifyVisibility: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+    const motion = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', () => motion);
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callbacks.set(++frameId, callback);
+      return frameId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (frame: number) => callbacks.delete(frame));
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof notifyVisibility) { notifyVisibility = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    await clickPlay();
+    await mediaEvent('playing');
+    const timeline = container.querySelector<HTMLElement>('.sample-timeline')!;
+    notifyVisibility!([{ target: timeline, isIntersecting: true }]);
+    expect(callbacks.size).toBe(1);
+    const [id, callback] = [...callbacks.entries()][0]!;
+    callbacks.delete(id);
+    audio.currentTime = 4.125;
+    callback(30);
+    expect(parseFloat(timeline.style.getPropertyValue('--sample-progress'))).toBeCloseTo(4.125 / demo.duration * 100);
+    notifyVisibility!([{ target: timeline, isIntersecting: false }]);
+    expect(callbacks.size).toBe(0);
+    motion.matches = true;
+    notifyVisibility!([{ target: timeline, isIntersecting: true }]);
+    expect(callbacks.size).toBe(0);
+    motion.matches = false;
+    motion.dispatchEvent(new Event('change'));
+    expect(callbacks.size).toBe(1);
+    await clickPlay();
+    expect(callbacks.size).toBe(0);
   });
 
   it('reads metadata that became available before the player attached its handlers', async () => {
@@ -203,9 +278,21 @@ describe('website sample playback', () => {
     ended = true;
     audio.currentTime = demo.duration;
     await mediaEvent('ended');
-    expect(button().getAttribute('aria-label')).toBe('播放示范曲');
+    expect(button().getAttribute('aria-label')).toBe('重新播放示范曲');
     await clickPlay();
     expect(audio.currentTime).toBe(0);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('replays with one click when the media reaches its end before WebKit delivers the pause event', async () => {
+    await clickPlay();
+    await mediaEvent('playing');
+    ended = true;
+    audio.currentTime = demo.duration;
+    expect(audio.paused).toBe(false);
+    await clickPlay();
+    expect(audio.currentTime).toBe(0);
+    expect(audio.pause).not.toHaveBeenCalled();
     expect(audio.play).toHaveBeenCalledTimes(2);
   });
 
