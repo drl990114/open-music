@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { Check, ChevronDown, Languages } from 'lucide-react';
-import { siteLanguageNames, sitePath, type SiteLocale, type SitePage } from '../lib/locale';
+import { siteEntryPath, siteLanguageNames, type SiteLocale, type SitePage } from '../lib/locale';
 
 const locales = ['zh-CN', 'en'] as const;
 
@@ -21,9 +21,10 @@ export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: Sit
   }, []);
 
   function keepLocation(event: MouseEvent<HTMLAnchorElement>) {
-    const { search, hash } = window.location;
     const link = event.currentTarget;
-    link.href = `${link.pathname}${search}${hash}`;
+    const params = new URLSearchParams(window.location.search);
+    params.set('lang', link.hreflang);
+    link.href = `${link.pathname}?${params}${window.location.hash}`;
   }
 
   return (
@@ -57,24 +58,19 @@ export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: Sit
       <ul className="site-language-options" aria-label={label}>
         {locales.map(target => (
           <li key={target}>
-            {target === locale ? (
-              <span className="site-language-option" aria-current="true" lang={target} translate="no">
-                {siteLanguageNames[target]} <Check size={16} aria-hidden="true" />
-              </span>
-            ) : (
-              <a
-                className="site-language-option"
-                href={sitePath(target, page)}
-                hrefLang={target}
-                lang={target}
-                translate="no"
-                onClick={keepLocation}
-                onAuxClick={keepLocation}
-                onContextMenu={keepLocation}
-              >
-                {siteLanguageNames[target]}
-              </a>
-            )}
+            <a
+              className="site-language-option"
+              href={`${siteEntryPath(page)}?lang=${target}`}
+              hrefLang={target}
+              lang={target}
+              aria-current={target === locale || undefined}
+              translate="no"
+              onClick={keepLocation}
+              onAuxClick={keepLocation}
+              onContextMenu={keepLocation}
+            >
+              {siteLanguageNames[target]} {target === locale && <Check size={16} aria-hidden="true" />}
+            </a>
           </li>
         ))}
       </ul>

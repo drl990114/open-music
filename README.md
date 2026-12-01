@@ -4,7 +4,7 @@
 
 OpenMusic is a local-first music workspace for macOS, Windows, and Linux. Write multitrack scores with a model you choose, revise a few bars at a time, and practice with playback. Scores, conversations, and version history are saved on your device.
 
-[Website and audio demo](https://openmusic-mauve.vercel.app/en) · [Changelog (Chinese)](./CHANGELOG.md)
+[Website and audio demo](https://www.open-music.art/en) · [Changelog (Chinese)](./CHANGELOG.md)
 
 ## Features
 

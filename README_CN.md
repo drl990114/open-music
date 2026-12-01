@@ -4,7 +4,7 @@
 
 OpenMusic 是一款面向 macOS、Windows 和 Linux 的本地优先音乐工作台。用自己选的模型写多轨曲谱，按小节改谱，也能跟着谱面练习。曲谱、对话和版本历史都保存在本机。
 
-[官网与试听](https://openmusic-mauve.vercel.app/) · [更新日志](./CHANGELOG.md)
+[官网与试听](https://www.open-music.art/zh) · [更新日志](./CHANGELOG.md)
 
 ## 主要功能
 

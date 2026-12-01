@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { metadata as englishCredits } from '../apps/website/src/app/en/credits/page';
+import { metadata as englishHome } from '../apps/website/src/app/en/page';
+import { metadata as chineseCredits } from '../apps/website/src/app/zh/credits/page';
+import { metadata as chineseHome } from '../apps/website/src/app/zh/page';
 import { HomePage } from '../apps/website/src/components/home-page';
 import { getWebsiteLinks } from '../apps/website/src/lib/site';
+
+describe('localized website metadata', () => {
+  it.each([
+    { canonical: '/zh', metadata: chineseHome, entry: '/' },
+    { canonical: '/en', metadata: englishHome, entry: '/' },
+    { canonical: '/zh/credits', metadata: chineseCredits, entry: '/credits' },
+    { canonical: '/en/credits', metadata: englishCredits, entry: '/credits' },
+  ])('points $canonical to its translated page and language negotiation entry', ({ canonical, metadata, entry }) => {
+    const suffix = entry === '/' ? '' : entry;
+    expect(metadata.metadataBase?.toString()).toBe('https://www.open-music.art/');
+    expect(metadata.alternates).toEqual({
+      canonical,
+      languages: { 'zh-CN': `/zh${suffix}`, en: `/en${suffix}`, 'x-default': entry },
+    });
+  });
+});
 
 describe('website public destinations', () => {
   it.each(['zh-CN', 'en'] as const)('uses GitHub as the header action on the %s homepage', (locale) => {

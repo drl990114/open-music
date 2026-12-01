@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { sitePath, type SiteLocale, type SitePage } from './locale';
+import { siteEntryPath, sitePath, type SiteLocale, type SitePage } from './locale';
 
 const homeMetadata = {
   'zh-CN': {
@@ -16,12 +16,13 @@ export function pageMetadata(locale: SiteLocale, page: SitePage = 'home', copy =
   return {
     ...copy,
     applicationName: 'OpenMusic',
+    metadataBase: new URL('https://www.open-music.art/'),
     alternates: {
       canonical: sitePath(locale, page),
       languages: {
         'zh-CN': sitePath('zh-CN', page),
         en: sitePath('en', page),
-        'x-default': sitePath('zh-CN', page),
+        'x-default': siteEntryPath(page),
       },
     },
     openGraph: {
