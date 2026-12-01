@@ -25,7 +25,7 @@ describe('website language entry points', () => {
   ])('negotiates %s on the first visit', (language, path) => {
     const response = home(request('/', language));
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe(origin + path);
+    expect(response.headers.get('location')).toBe(path);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(response.headers.get('vary')).toMatch(/Accept-Language, Cookie/i);
     expect(response.headers.has('set-cookie')).toBe(false);
@@ -33,20 +33,26 @@ describe('website language entry points', () => {
 
   it('remembers an explicit selection and follows it on a later visit with another browser language', () => {
     const selected = credits(request('/credits?tag=one&lang=en&tag=two', 'zh-CN', 'openmusic-locale=zh-CN'));
-    expect(selected.headers.get('location')).toBe(origin + '/en/credits?tag=one&tag=two');
+    expect(selected.headers.get('location')).toBe('/en/credits?tag=one&tag=two');
     const cookie = selected.cookies.get('openmusic-locale');
     expect(cookie).toMatchObject({ value: 'en', path: '/', secure: true, httpOnly: true, sameSite: 'lax', maxAge: 31536000 });
     const returning = home(request('/', 'zh-CN', `${cookie!.name}=${cookie!.value}`));
-    expect(returning.headers.get('location')).toBe(origin + '/en');
+    expect(returning.headers.get('location')).toBe('/en');
     expect(returning.headers.has('set-cookie')).toBe(false);
+  });
+
+  it('keeps a localized redirect on the browser origin when the server uses a different hostname', () => {
+    const response = credits(new NextRequest('http://localhost:3106/credits?lang=en'));
+    const target = new URL(response.headers.get('location')!, 'http://127.0.0.1:3106/credits');
+    expect(target.href).toBe('http://127.0.0.1:3106/en/credits');
   });
 
   it('keeps old credits links usable and ignores invalid preferences', () => {
     const response = credits(request('/credits?lang=bogus&ref=music', 'en-GB', 'openmusic-locale=invalid'));
-    expect(response.headers.get('location')).toBe(origin + '/en/credits?ref=music');
+    expect(response.headers.get('location')).toBe('/en/credits?ref=music');
     expect(response.headers.has('set-cookie')).toBe(false);
     const chinese = home(request('/?lang=zh-CN', 'en-US', 'openmusic-locale=en'));
-    expect(chinese.headers.get('location')).toBe(origin + '/zh');
+    expect(chinese.headers.get('location')).toBe('/zh');
     expect(chinese.cookies.get('openmusic-locale')?.value).toBe('zh-CN');
   });
 });

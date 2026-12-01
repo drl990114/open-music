@@ -33,9 +33,14 @@ export function redirectToSiteLocale(request: NextRequest, page: SitePage) {
   destination.pathname = sitePath(locale, page);
   destination.searchParams.delete('lang');
 
-  const response = NextResponse.redirect(destination, {
+  // Keep the browser on the host where its language preference was saved.
+  const response = new NextResponse(null, {
     status: 307,
-    headers: { 'Cache-Control': 'private, no-store', Vary: 'Accept-Language, Cookie' },
+    headers: {
+      Location: destination.pathname + destination.search,
+      'Cache-Control': 'private, no-store',
+      Vary: 'Accept-Language, Cookie',
+    },
   });
   if (selection) {
     response.cookies.set(preferenceCookie, selection, {
