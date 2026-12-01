@@ -2,13 +2,14 @@ import { EventEmitter } from 'node:events';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
-const installs = [
-  { platform: 'linux', appImage: '', expectedUpdater: 'DebUpdater' },
-  { platform: 'linux', appImage: '/mock/OpenMusic.AppImage', expectedUpdater: 'AppImageUpdater' },
-];
-if (process.platform !== 'linux') installs.push({ platform: process.platform, appImage: '', expectedUpdater: 'autoUpdater' });
+const installs = process.platform === 'linux'
+  ? [
+      { appImage: '', expectedUpdater: 'DebUpdater' },
+      { appImage: '/mock/OpenMusic.AppImage', expectedUpdater: 'AppImageUpdater' },
+    ]
+  : [{ appImage: '', expectedUpdater: 'autoUpdater' }];
 
-it.each(installs)('routes $expectedUpdater through renderer saving and recovers after installer failure', async ({ platform, appImage, expectedUpdater }) => {
+it.each(installs)('routes $expectedUpdater through renderer saving and recovers after installer failure', async ({ appImage, expectedUpdater }) => {
   const root = resolve('/mock-update');
   const webContents = Object.assign(new EventEmitter(), { send: vi.fn(), setWindowOpenHandler: vi.fn() });
   const window = Object.assign(new EventEmitter(), { webContents, isDestroyed: () => false, loadURL: vi.fn(async () => {}), show: vi.fn() });
@@ -56,9 +57,7 @@ it.each(installs)('routes $expectedUpdater through renderer saving and recovers 
   vi.stubEnv('APPIMAGE', appImage);
   vi.stubEnv('PORTABLE_EXECUTABLE_DIR', '');
   const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   Object.defineProperty(process, 'resourcesPath', { configurable: true, value: root });
-  Object.defineProperty(process, 'platform', { ...originalPlatform, value: platform });
   try {
     await import('../apps/desktop/src/main/index');
     await vi.waitFor(() => expect(window.loadURL).toHaveBeenCalledOnce());
@@ -107,7 +106,6 @@ it.each(installs)('routes $expectedUpdater through renderer saving and recovers 
     app.emit('will-quit'); expect(clearKeys).toHaveBeenCalledOnce();
   } finally {
     app.emit('will-quit'); window.emit('closed'); vi.unstubAllEnvs();
-    Object.defineProperty(process, 'platform', originalPlatform);
     if (resourcesPath) Object.defineProperty(process, 'resourcesPath', resourcesPath);
     else Reflect.deleteProperty(process, 'resourcesPath');
     for (const name of ['electron', 'electron-updater', 'node:fs/promises', '../apps/desktop/src/main/backend-client', '../apps/desktop/src/main/vault', '../apps/desktop/src/main/window-chrome']) vi.doUnmock(name);
