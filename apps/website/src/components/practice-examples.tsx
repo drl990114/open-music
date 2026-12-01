@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { ChevronDown } from 'lucide-react';
 import styles from './practice-examples.module.css';
 import { CopyPracticePrompt } from './copy-practice-prompt';
 import type { SiteLocale } from '../lib/locale';
@@ -12,7 +13,8 @@ const instruments = {
 const copy = {
   'zh-CN': {
     title: '从八小节练起。',
-    intro: '在「创作助手 → 技能 → 多轨写谱」中勾选乐器，粘贴提示词。生成后可循环练习难点小节。',
+    intro: '选一项练习，复制提示词。在桌面端的「创作助手 → 技能 → 多轨写谱」中勾选对应乐器，再粘贴生成。',
+    promptLabel: '写谱提示词',
     labels: { copy: '复制提示词', copied: '已复制', failed: '请使用系统复制命令复制上方提示词。' },
     exercises: {
       guitar: {
@@ -34,7 +36,8 @@ const copy = {
   },
   en: {
     title: 'Eight bars for practice.',
-    intro: 'In Music assistant → Skills → Compose a multitrack score, select your instrument and paste a prompt. Loop tricky bars to practice.',
+    intro: 'Choose a study and copy its prompt. In the desktop app, open Music assistant → Skills → Compose a multitrack score, select the instrument, and paste.',
+    promptLabel: 'Score prompt',
     labels: { copy: 'Copy prompt', copied: 'Copied', failed: 'Use your system’s Copy command to copy the prompt above.' },
     exercises: {
       guitar: {
@@ -60,24 +63,24 @@ type Instrument = keyof typeof instruments;
 
 function InstrumentStudy({ instrument }: { instrument: Instrument }) {
   if (instrument === 'piano') {
-    return <div className={styles.study} data-instrument="piano" aria-hidden="true">
-      <div className={styles.keyboard}>
+    return <span className={styles.study} data-instrument="piano" aria-hidden="true">
+      <span className={styles.keyboard}>
         {['C', 'D', 'E', 'F', 'G', 'A', 'B'].map(note => <i key={note} data-note={note} />)}
-      </div>
-    </div>;
+      </span>
+    </span>;
   }
 
   const strings = instrument === 'guitar' ? 6 : 4;
   const positions = instrument === 'guitar' ? [[1, 1], [2, 1], [2, 2], [3, 2]] : [[0, 1], [2, 3], [0, 3]];
-  return <div className={styles.study} data-instrument={instrument} aria-hidden="true">
-    <div className={styles.fingerboard} style={{ '--strings': strings } as CSSProperties}>
+  return <span className={styles.study} data-instrument={instrument} aria-hidden="true">
+    <span className={styles.fingerboard} style={{ '--strings': strings } as CSSProperties}>
       {positions.map(([fret, string]) => <i key={`${fret}-${string}`} style={{ '--fret': fret, '--string': string } as CSSProperties} />)}
-    </div>
-  </div>;
+    </span>
+  </span>;
 }
 
 export function PracticeExamples({ locale }: { locale: SiteLocale }) {
-  const { title, intro, exercises, labels } = copy[locale];
+  const { title, intro, exercises, labels, promptLabel } = copy[locale];
 
   return <section id="practice" className="site-container site-section practice-section" aria-labelledby="practice-title">
     <div className="section-lead" data-reveal="0">
@@ -89,15 +92,23 @@ export function PracticeExamples({ locale }: { locale: SiteLocale }) {
         const tempo = instruments[instrument];
         const promptId = `practice-prompt-${instrument}`;
         const exercise = exercises[instrument];
-        return <article className={styles.exercise} key={instrument} data-reveal={index * 45}>
-          <InstrumentStudy instrument={instrument} />
-          <div className={styles.name}>
-            <h3>{exercise.title}</h3>
-            <p><span>{exercise.difficulty}</span><span>{tempo} BPM</span></p>
+        return <details className={styles.exercise} key={instrument} name="openmusic-practice-study" open={index === 0}>
+          <summary>
+            <h3 className={styles.summary}>
+              <InstrumentStudy instrument={instrument} />
+              <span className={styles.name}>{exercise.title}</span>
+              <span className={styles.parameters}><span>{exercise.difficulty}</span><span>{tempo} BPM</span></span>
+              <ChevronDown className={styles.chevron} size={20} aria-hidden="true" />
+            </h3>
+          </summary>
+          <div className={styles.sheet}>
+            <div className={styles.promptGroup}>
+              <span className={styles.promptLabel}>{promptLabel}</span>
+              <p id={promptId} className={styles.prompt}>{exercise.prompt}</p>
+            </div>
+            <CopyPracticePrompt promptId={promptId} title={exercise.title} prompt={exercise.prompt} labels={labels} />
           </div>
-          <blockquote id={promptId} className={styles.prompt}>{exercise.prompt}</blockquote>
-          <CopyPracticePrompt promptId={promptId} title={exercise.title} prompt={exercise.prompt} labels={labels} />
-        </article>;
+        </details>;
       })}
     </div>
   </section>;

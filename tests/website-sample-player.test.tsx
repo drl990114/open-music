@@ -85,8 +85,53 @@ describe('website sample playback', () => {
     expect(button().getAttribute('aria-label')).toBe('播放示范曲');
   });
 
-  it('animates only for actual playback and keeps buffered playback active when fetching stalls', async () => {
-    const equalizer = container.querySelector<HTMLElement>('.sample-equalizer')!;
+  it('toggles looping on the same full audio track without starting or rewinding it', async () => {
+    const loop = container.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    audio.currentTime = 23;
+    expect(loop.getAttribute('aria-label')).toBe('循环播放全曲');
+    expect(audio.loop).toBe(false);
+    await act(async () => loop.click());
+    expect(audio.loop).toBe(true);
+    expect(loop.getAttribute('aria-pressed')).toBe('true');
+    expect(audio.currentTime).toBe(23);
+    expect(audio.play).not.toHaveBeenCalled();
+    await act(async () => loop.click());
+    expect(audio.loop).toBe(false);
+    expect(loop.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('applies the selected playback speed, retains it on reload, and follows native rate changes', async () => {
+    const speed = container.querySelector('select')!;
+    expect([...speed.options].map(option => option.value)).toEqual(['0.75', '1', '1.25', '1.5']);
+    expect(speed.value).toBe('1');
+    await act(async () => {
+      speed.value = '0.75';
+      speed.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(audio.playbackRate).toBe(0.75);
+    expect(audio.defaultPlaybackRate).toBe(0.75);
+    expect(audio.play).not.toHaveBeenCalled();
+    audio.playbackRate = 1.25;
+    await mediaEvent('ratechange');
+    expect(speed.value).toBe('1.25');
+    await act(async () => root.render(<SamplePlayer locale="en" />));
+    expect(speed.getAttribute('aria-label')).toBe('Playback speed');
+    expect(speed.value).toBe('1.25');
+    expect(container.querySelector('button[aria-pressed]')?.getAttribute('aria-label')).toBe('Loop full track');
+  });
+
+  it('moves to exact boundaries with Home and End without changing playback state', async () => {
+    await mediaEvent('loadedmetadata');
+    const progress = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    for (const [key, position] of [['End', demo.duration], ['Home', 0]] as const) {
+      await act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+      expect(audio.currentTime).toBe(position);
+    }
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it('lights the signal only for actual playback and keeps buffered playback active when fetching stalls', async () => {
+    const signal = container.querySelector<HTMLElement>('.sample-signal')!;
     let resolvePlayback!: () => void;
     vi.mocked(audio.play).mockImplementationOnce(() => new Promise<void>(resolve => {
       resolvePlayback = resolve;
@@ -94,30 +139,32 @@ describe('website sample playback', () => {
 
     await clickPlay();
     expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(button().textContent).toBe('取消');
+    expect(button().getAttribute('aria-label')).toBe('取消加载示范曲');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('正在加载音频…');
     expect(container.querySelector('.sample-play-icon')?.getAttribute('data-loading')).toBe('true');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
 
     paused = false;
     await mediaEvent('play');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
     await mediaEvent('playing');
     await act(async () => resolvePlayback());
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('正在播放');
 
     Object.defineProperty(audio, 'readyState', { configurable: true, value: HTMLMediaElement.HAVE_FUTURE_DATA });
     await mediaEvent('stalled');
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
 
     await mediaEvent('waiting');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
     expect(button().getAttribute('aria-busy')).toBe('true');
     await mediaEvent('playing');
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
 
     await clickPlay();
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
   });
 
   it('enables seeking after metadata and reflects native time updates', async () => {
@@ -267,6 +314,9 @@ describe('website sample playback', () => {
     Object.defineProperty(audio, 'duration', { configurable: true, value: demo.duration });
     await mediaEvent('loadedmetadata');
     expect(progress.disabled).toBe(false);
+    Object.defineProperty(audio, 'duration', { configurable: true, value: Infinity });
+    await mediaEvent('durationchange');
+    expect(progress.disabled).toBe(true);
     await mediaEvent('error');
     expect(progress.disabled).toBe(true);
     expect(container.querySelector('[role="status"]')?.textContent).toBe('试听暂时不可用');
@@ -300,9 +350,11 @@ describe('website sample playback', () => {
     vi.mocked(audio.play).mockRejectedValueOnce(new Error('network unavailable'));
     await clickPlay();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('重试');
+    expect(container.querySelector('.sample-error a[download]')?.getAttribute('href')).toBe(demo.audioUrl);
     expect(button().getAttribute('aria-label')).toBe('播放示范曲');
     await clickPlay();
     expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('.sample-error a')).toBeNull();
     paused = true;
     Object.defineProperty(audio, 'error', { configurable: true, value: { code: 2 } });
     await mediaEvent('error');

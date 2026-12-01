@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { LoaderCircle, Pause, Play, RotateCcw } from 'lucide-react';
+import { ChevronDown, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { demo } from '../lib/demo';
 import type { SiteLocale } from '../lib/locale';
@@ -16,6 +16,15 @@ const copy = {
     bars: '小节',
     description: '内置示范曲由拨片贝斯开场，两把电吉他、鼓组和风琴随后加入。',
     play: '播放示范曲',
+    playKey: '播放',
+    pauseKey: '暂停',
+    replayKey: '重播',
+    cancelKey: '取消',
+    cancel: '取消加载示范曲',
+    loop: '循环',
+    loopTrack: '循环播放全曲',
+    speed: '速度',
+    playbackSpeed: '播放速度',
     downloadAudio: '下载试听音频',
     replay: '重新播放示范曲',
     pause: '暂停示范曲',
@@ -27,7 +36,7 @@ const copy = {
     playing: '正在播放',
     ended: '播放结束',
     paused: '已暂停',
-    ready: '可以试听全曲',
+    ready: '就绪',
     playbackError: '无法播放试听音频。',
     loadError: '无法加载试听音频。',
     retry: '点播放按钮重试。',
@@ -39,6 +48,15 @@ const copy = {
     bars: 'Bars',
     description: 'The built-in demo opens with picked bass, then adds two guitars, drums, and organ.',
     play: 'Play demo',
+    playKey: 'Play',
+    pauseKey: 'Pause',
+    replayKey: 'Replay',
+    cancelKey: 'Cancel',
+    cancel: 'Cancel loading demo',
+    loop: 'Loop',
+    loopTrack: 'Loop full track',
+    speed: 'Speed',
+    playbackSpeed: 'Playback speed',
     downloadAudio: 'Download demo audio',
     replay: 'Replay demo',
     pause: 'Pause demo',
@@ -50,7 +68,7 @@ const copy = {
     playing: 'Playing',
     ended: 'Playback finished',
     paused: 'Paused',
-    ready: 'Play the full track',
+    ready: 'Ready',
     playbackError: 'The demo audio could not play.',
     loadError: 'The demo audio could not load.',
     retry: 'Press play to retry.',
@@ -77,13 +95,13 @@ function progressPercent(time: number, duration: number) {
 const seekSeconds: Record<string, number> = {
   ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -10, PageUp: 10,
 };
+const playbackSpeeds = [0.75, 1, 1.25, 1.5];
 
 export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   const text = copy[locale];
   const statusId = useId();
   const audioRef = useRef<HTMLAudioElement>(null);
   const deckRef = useRef<HTMLDivElement>(null);
-  const equalizerRef = useRef<HTMLSpanElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const scrubPointer = useRef<number | null>(null);
   const requestRef = useRef(0);
@@ -95,6 +113,8 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [duration, setDuration] = useState(demo.duration);
   const [canSeek, setCanSeek] = useState(false);
+  const [loop, setLoop] = useState(false);
+  const [speed, setSpeed] = useState(1);
   const [error, setError] = useState<'playbackError' | 'loadError' | null>(null);
   const buffering = pending || (playing && !playbackActive);
   const position = scrubTime ?? currentTime;
@@ -117,12 +137,11 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   }, []);
 
   useEffect(() => {
-    const equalizer = equalizerRef.current;
     const deck = deckRef.current;
     const timeline = timelineRef.current;
     const audio = audioRef.current;
-    if (!equalizer || !deck || !timeline || !audio) return;
-    const animatedElements = [deck, equalizer, timeline];
+    if (!deck || !timeline || !audio) return;
+    const animatedElements = [deck, timeline];
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let frame: number | undefined;
 
@@ -203,9 +222,10 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
 
   const updateDuration = useCallback((audio: HTMLAudioElement) => {
     const audioDuration = audio.duration;
-    if (audioDuration && audioDuration > 0 && Number.isFinite(audioDuration)) {
+    const valid = audioDuration > 0 && Number.isFinite(audioDuration);
+    setCanSeek(valid);
+    if (valid) {
       setDuration(audioDuration);
-      setCanSeek(true);
     }
   }, []);
   const registerAudio = useCallback((audio: HTMLAudioElement | null) => {
@@ -258,13 +278,15 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
           <div><dt>{text.tracks}</dt><dd>{demo.tracks}</dd></div>
           <div><dt>{text.bars}</dt><dd>{demo.measures}</dd></div>
         </dl>
+      </div>
+      <div className="sample-console">
         <div className="sample-controls">
           <Button
             className="sample-play-button"
             variant="default"
             data-sample-toggle=""
             data-sample-playing={playing || pending}
-            aria-label={playing || pending ? text.pause : atEnd && !error ? text.replay : text.play}
+            aria-label={pending ? text.cancel : playing ? text.pause : atEnd && !error ? text.replay : text.play}
             aria-describedby={statusId}
             aria-busy={buffering}
             onClick={() => void togglePlayback()}
@@ -272,7 +294,37 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             <span className="sample-play-icon" data-loading={buffering}>
               {buffering ? <LoaderCircle size={22} aria-hidden="true" /> : playing ? <Pause size={21} fill="currentColor" aria-hidden="true" /> : atEnd && !error ? <RotateCcw size={21} aria-hidden="true" /> : <Play size={21} fill="currentColor" aria-hidden="true" />}
             </span>
+            {pending ? text.cancelKey : playing ? text.pauseKey : atEnd && !error ? text.replayKey : text.playKey}
           </Button>
+          <Button className="sample-loop" variant="ghost" aria-pressed={loop} aria-label={text.loopTrack} onClick={() => setLoop(!loop)}>
+            <Repeat2 size={17} aria-hidden="true" />{text.loop}
+          </Button>
+          <label className="sample-rate">
+            <span>{text.speed}</span>
+            <select
+              aria-label={text.playbackSpeed}
+              value={speed}
+              onChange={event => {
+                const audio = audioRef.current;
+                if (!audio) return;
+                const rate = Number(event.currentTarget.value);
+                audio.defaultPlaybackRate = rate;
+                audio.playbackRate = rate;
+                setSpeed(rate);
+              }}
+            >
+              {playbackSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+            </select>
+            <ChevronDown size={12} aria-hidden="true" />
+          </label>
+        </div>
+        <div className="sample-monitor">
+          <div className="sample-transport-meta">
+            <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true">
+              <span className="sample-signal" data-playing={playbackActive} aria-hidden="true" />{playbackStatus}
+            </p>
+            <span className="sample-time"><strong>{formatTime(position)}</strong> / {formatTime(duration)}</span>
+          </div>
           <div
             ref={timelineRef}
             className="sample-timeline"
@@ -281,6 +333,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
               if (event.pointerType !== 'mouse' || !canSeek) return;
               const timeline = event.currentTarget;
               const bounds = timeline.getBoundingClientRect();
+              if (!bounds.width) return;
               const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
               timeline.style.setProperty('--sample-hover', `${fraction * 100}%`);
               timeline.dataset.previewTime = formatTime(fraction * duration);
@@ -314,6 +367,11 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
               onPointerCancel={event => cancelScrub(event.pointerId)}
               onLostPointerCapture={event => cancelScrub(event.pointerId)}
               onKeyDown={(event) => {
+                if (event.key === 'Home' || event.key === 'End') {
+                  event.preventDefault();
+                  seek(event.key === 'Home' ? 0 : duration);
+                  return;
+                }
                 const seconds = seekSeconds[event.key];
                 if (seconds === undefined) return;
                 event.preventDefault();
@@ -326,20 +384,19 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             />
           </div>
         </div>
-        <div className="sample-transport-meta">
-          <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true">
-            <span className="sample-equalizer" ref={equalizerRef} data-playing={playbackActive} aria-hidden="true"><i /><i /><i /><i /></span>{playbackStatus}
-          </p>
-          <span className="sample-time">{formatTime(position)} / {formatTime(duration)}</span>
-        </div>
-        {error ? <p className="sample-error" role="alert">{text[error]} {text.retry}</p> : null}
-        <noscript><style>{'.sample-controls, .sample-transport-meta { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
+        {error && <div className="sample-error">
+          <p role="alert">{text[error]} {text.retry}</p>
+          <a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a>
+        </div>}
+        <noscript><style>{'.sample-console .sample-controls, .sample-console .sample-monitor { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
         <audio
           className="sample-native-audio"
           controls
           ref={registerAudio}
           src={demo.audioUrl}
           preload="metadata"
+          loop={loop}
+          onRateChange={event => setSpeed(event.currentTarget.playbackRate)}
           onLoadedMetadata={event => updateDuration(event.currentTarget)}
           onDurationChange={event => updateDuration(event.currentTarget)}
           onEmptied={() => setCanSeek(false)}

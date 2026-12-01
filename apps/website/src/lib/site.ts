@@ -29,7 +29,7 @@ function publicHttpsUrl(value: string | undefined): string | null {
 
 export function getWebsiteLinks(env: WebsiteLinkEnvironment) {
   return {
-    download: publicHttpsUrl(env.WEBSITE_DOWNLOAD_URL),
+    download: publicHttpsUrl(env.WEBSITE_DOWNLOAD_URL) ?? `${githubRepositoryUrl}/releases/latest`,
     source: publicHttpsUrl(env.WEBSITE_SOURCE_URL),
     guide: publicHttpsUrl(env.WEBSITE_GUIDE_URL),
     feedback: publicHttpsUrl(env.WEBSITE_FEEDBACK_URL),

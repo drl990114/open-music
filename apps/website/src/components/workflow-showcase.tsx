@@ -18,8 +18,12 @@ const copy = {
     projectCandidate: '夜行草稿 · 候选',
     demo: '流程演示',
     lead: '主音吉他',
+    part: '吉他分谱',
     bass: '贝斯',
-    tracks: '编制',
+    tracks: '四小节分轨总览',
+    bars: '小节',
+    scoreDescription: '主音吉他谱，四小节，4/4 拍。',
+    comparison: { original: '第 2–3 小节 · 8 个音符', candidate: '第 2–3 小节 · 4 个音符，4 处休止' },
     compare: '比较曲谱版本',
     original: '原版',
     candidate: '候选',
@@ -59,8 +63,12 @@ const copy = {
     projectCandidate: 'Night Drive · Candidate',
     demo: 'Workflow demo',
     lead: 'Lead guitar',
+    part: 'Guitar part',
     bass: 'Bass',
-    tracks: 'Instrumentation',
+    tracks: 'Four-bar track overview',
+    bars: 'Bars',
+    scoreDescription: 'Four bars of lead guitar in 4/4.',
+    comparison: { original: 'Bars 2–3 · 8 notes', candidate: 'Bars 2–3 · 4 notes, 4 rests' },
     compare: 'Compare score versions',
     original: 'Original',
     candidate: 'Candidate',
@@ -110,31 +118,56 @@ const bars = [
 ];
 
 function ScoreIllustration({ selected, revision, active }: { selected: boolean; revision: Revision; active: boolean }) {
-  if (!active) return <svg className={styles.notation} viewBox="0 0 568 128" aria-hidden="true" />;
-  return (
-    <svg className={styles.notation} data-revision={revision} viewBox="0 0 568 128" aria-hidden="true">
-      {selected && <rect x="172" y="7" width="262" height="102" rx="4" className={styles.highlight} />}
-      {[47, 56, 65, 74, 83].map(y => <line className={styles.staff} key={y} x1="10" y1={y} x2="558" y2={y} />)}
-      {[10, 172, 303, 434, 558].map(x => <line className={styles.staff} key={x} x1={x} y1="47" x2={x} y2="83" />)}
-      <text x="16" y="85" className={styles.clef}>𝄞</text>
-      <text x="48" y="62" className={styles.signature}>4<tspan x="48" y="79">4</tspan></text>
-      {bars.map(({ chord, before, after }, barIndex) => {
-        const xOffset = 78 + barIndex * 131;
-        return (
-          <g key={chord} className={barIndex === 1 || barIndex === 2 ? styles.changedBar : undefined}>
-            <text x={xOffset} y="29" className={styles.chord}>{chord}</text>
-            <text x={xOffset} y="121" className={styles.barNumber}>{barIndex + 1}</text>
-            <g key={revision} className={styles.notes}>{(revision === 'candidate' ? after : before).map((pitch, noteIndex) => {
-              const x = xOffset + noteIndex * 22;
-              if (pitch === null) return <path key={noteIndex} d="M-2 55 3 61-2 67Q6 71 0 76" transform={`translate(${x} 0)`} />;
-              const y = 83 - pitch * 4.5;
-              return <g key={noteIndex} transform={`translate(${x} ${y})`}><ellipse rx="5.1" ry="3.4" transform="rotate(-22)" /><path d="M 4.5 -1 V -26" /></g>;
-            })}</g>
+  return <div className={styles.notation} data-revision={revision} aria-hidden="true">
+    {bars.map(({ chord, before, after }, index) => {
+      const highlighted = selected && (index === 1 || index === 2);
+      const notes = revision === 'candidate' ? after : before;
+      return <svg key={chord} viewBox="0 0 150 98" className={styles.measure} data-selected={highlighted || undefined}>
+        {active && <>
+          <text x="8" y="15" className={styles.barNumber}>{index + 1}</text>
+          <text x="24" y="18" className={styles.chord}>{chord}</text>
+          {[40, 48, 56, 64, 72].map(y => <line className={styles.staff} key={y} x1="0" y1={y} x2="150" y2={y} />)}
+          <line className={styles.barline} x1={index === 3 ? 144 : 149} x2={index === 3 ? 144 : 149} y1="40" y2="72" />
+          {index === 3 && <line className={styles.endline} x1="149" x2="149" y1="40" y2="72" />}
+          {index === 0 && <>
+            <text x="1" y="73" className={styles.clef}>𝄞</text>
+            <text x="24" y="55" className={styles.signature}>4<tspan x="24" y="69">4</tspan></text>
+          </>}
+          {index === 2 && <text x="1" y="73" className={styles.repeatClef}>𝄞</text>}
+          <g className={styles.notes} key={revision}>
+            {notes.map((pitch, beat) => {
+              const x = index === 0 ? 53 + beat * 26 : 31 + beat * 32;
+              if (pitch === null) return <path key={beat} data-rest="" className={styles.rest} d="M-2 42 3 48-2 54 3 60Q-6 55-2 67Q-11 56-3 55L-7 51 0 46Z" transform={`translate(${x} 0)`} />;
+              const y = 72 - pitch * 4;
+              return <g key={beat} transform={`translate(${x} ${y})`}>
+                <ellipse rx="5.2" ry="3.6" transform="rotate(-23)" /><path d="M4.6 -1 V-25" className={styles.stem} />
+              </g>;
+            })}
           </g>
-        );
-      })}
-    </svg>
-  );
+        </>}
+      </svg>;
+    })}
+  </div>;
+}
+
+function TrackOverview({ text, selected, revision }: { text: WorkflowCopy; selected: boolean; revision: Revision }) {
+  return <div className={styles.tracks} role="group" aria-label={text.tracks}>
+    <div className={styles.ruler} aria-hidden="true">
+      <span>{text.bars}</span>
+      {bars.map((bar, index) => <span key={bar.chord}>{index + 1}</span>)}
+    </div>
+    {(['lead', 'bass'] as const).map(part => {
+      const Icon = part === 'lead' ? Guitar : AudioLines;
+      return <div key={part} className={styles.track} data-part={part}>
+        <span className={styles.trackName}><Icon size={13} aria-hidden="true" />{text[part]}</span>
+        {bars.map((bar, index) => <div key={bar.chord} className={styles.clip} aria-hidden="true"
+          data-selected={selected && part === 'lead' && (index === 1 || index === 2) || undefined}>
+          {(part === 'bass' ? [1, 1, 2, 1] : revision === 'candidate' ? bar.after : bar.before).map((pitch, beat) =>
+            <i key={beat} style={{ '--pitch': pitch ?? 0 } as CSSProperties} data-rest={pitch === null || undefined} />)}
+        </div>)}
+      </div>;
+    })}
+  </div>;
 }
 
 function StudioPanel({ step, text, active, animate, revision, onRevision }: {
@@ -157,8 +190,9 @@ function StudioPanel({ step, text, active, animate, revision, onRevision }: {
       </div>
       <div className={styles.canvas} data-animate={animate || undefined}>
         <div className={styles.score}>
+          <TrackOverview text={text} selected={editing || comparing} revision={scoreRevision} />
           <div className={styles.toolbar}>
-            <span><Guitar size={16} aria-hidden="true" />{text.lead}</span>
+            <span><FileMusic size={16} aria-hidden="true" />{text.part}</span>
             {comparing ? (
               <div className={styles.revisions} role="group" aria-label={text.compare}>
                 <Button size="sm" variant="ghost" aria-pressed={revision === 'original'} onClick={() => onRevision('original')}>{text.original}</Button>
@@ -169,15 +203,13 @@ function StudioPanel({ step, text, active, animate, revision, onRevision }: {
             )}
           </div>
           <div className={styles.paper}>
+            <span className="sr-only">{text.scoreDescription} {editing || comparing ? text.selected : ''}</span>
             <div className={styles.paperHeader}>
               <strong data-long-title={comparing ? text.projectCandidate : undefined}><span>{scoreRevision === 'candidate' ? text.projectCandidate : text.project}</span></strong>
               <span>♩ = 96</span>
             </div>
             <ScoreIllustration selected={editing || comparing} revision={scoreRevision} active={active} />
-          </div>
-          <div className={styles.tracks} role="group" aria-label={text.tracks}>
-            <span><Guitar size={14} aria-hidden="true" />{text.lead}</span>
-            <span><AudioLines size={14} aria-hidden="true" />{text.bass}</span>
+            {comparing && <p className={styles.comparisonNote} role="status">{text.comparison[scoreRevision]}</p>}
           </div>
         </div>
         <div className={styles.assistant}>

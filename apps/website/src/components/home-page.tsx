@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowDownRight, ArrowDownToLine, ArrowUp, ArrowUpRight, AudioLines, ChevronDown, FileMusic, FolderOpen, GitBranch } from 'lucide-react';
+import { ArrowDownRight, ArrowDownToLine, ArrowUp, ArrowUpRight, ChevronDown, FileMusic, FolderOpen, GitBranch } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { HeroListenLink } from './hero-listen-link';
 import { HeroSleeve } from './hero-sleeve';
@@ -54,27 +54,28 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
 
       <main id="main" tabIndex={-1}>
         <section className="site-hero" aria-labelledby="hero-title">
-          <div className="site-container hero-inner">
+          <div className="hero-inner">
             <div className="hero-copy">
-              <p className="site-kicker hero-kicker" data-hero-enter="0"><AudioLines size={19} strokeWidth={1.8} aria-hidden="true" />{copy.kicker}</p>
+              <p className="site-kicker hero-kicker" data-hero-enter="0">{copy.kicker}</p>
               <h1 id="hero-title" data-hero-enter="1"><span>{copy.title[0]}</span>{locale === 'en' ? ' ' : null}<span>{copy.title[1]}</span></h1>
-              <nav className="hero-models" aria-label={copy.models} data-hero-enter="2">
-                <a href="#models" data-model-route="model-route-score" className="connection-link" data-motion-link>
-                  <span><strong translate="no">LLM</strong> <span>{copy.scoreModel}</span></span>
-                  <ArrowDownRight size={15} aria-hidden="true" />
-                </a>
-                <a href="#models" data-model-route="model-route-song" className="connection-link" data-motion-link>
-                  <span><strong translate="no">YuE2-Turbo</strong> <span>{copy.songModel}</span></span>
-                  <ArrowDownRight size={15} aria-hidden="true" />
-                </a>
-              </nav>
+              <p className="hero-intro" data-hero-enter="2">{copy.introduction}</p>
               <div className="hero-actions" data-hero-enter="3">
                 <HeroListenLink locale={locale} />
-                <a className="hero-workflow-link" href="#workflow" data-motion-link>{copy.explore} <ArrowDownRight size={14} aria-hidden="true" /></a>
+                <a className="hero-download-link" href={siteLinks.download} data-motion-link>{copy.desktop} <ArrowUpRight size={16} aria-hidden="true" /></a>
               </div>
             </div>
             <HeroSleeve locale={locale} />
           </div>
+          <nav className="model-strip" aria-label={copy.models}>
+            <div className="site-container hero-models">
+              <a href="#models" data-model-route="model-route-score" className="connection-link" data-motion-link>
+                <span><strong translate="no">LLM</strong><span>{copy.scoreModel}</span></span><ArrowDownRight size={17} aria-hidden="true" />
+              </a>
+              <a href="#models" data-model-route="model-route-song" className="connection-link" data-motion-link>
+                <span><strong translate="no">YuE2-Turbo</strong><span>{copy.songModel}</span></span><ArrowDownRight size={17} aria-hidden="true" />
+              </a>
+            </div>
+          </nav>
         </section>
 
         <section id="listen" className="site-container site-section listen-section" aria-labelledby="listen-title">
@@ -85,6 +86,9 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
             </a>
           </div>
           <div data-reveal="55"><SamplePlayer locale={locale} /></div>
+          <div className="listen-foot">
+            <Link href={`${sitePath(locale, 'credits')}#sample-resources`}>{copy.sampleCredits} <ArrowUpRight size={14} aria-hidden="true" /></Link>
+          </div>
         </section>
 
         <section id="workflow" className="site-container site-section workflow-section" aria-labelledby="workflow-title">
@@ -133,13 +137,8 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
             </div>
             <div className="download-links">
               <Button asChild variant="default" className="site-cta site-cta-download">
-                {siteLinks.download ? (
-                  <a href={siteLinks.download} target="_blank" rel="noreferrer">{copy.download} <ArrowDownToLine size={18} aria-hidden="true" /></a>
-                ) : (
-                  <a href={`${githubRepositoryUrl}/blob/main/${locale === 'en' ? 'README.md#get-started' : 'README_CN.md#快速上手'}`} target="_blank" rel="noreferrer">{copy.runFromSource} <ArrowUpRight size={16} aria-hidden="true" /></a>
-                )}
+                <a href={siteLinks.download}>{copy.download} <ArrowDownToLine size={18} aria-hidden="true" /></a>
               </Button>
-              {siteLinks.download ? null : <p className="download-status">{copy.downloadUnavailable}</p>}
               {siteLinks.source ? <a className="site-text-link" href={siteLinks.source} target="_blank" rel="noreferrer" data-motion-link>{copy.viewSource} <ArrowUpRight size={16} aria-hidden="true" /></a> : null}
             </div>
           </div>

@@ -6,7 +6,7 @@ import { metadata as englishHome } from '../apps/website/src/app/en/page';
 import { metadata as chineseCredits } from '../apps/website/src/app/zh/credits/page';
 import { metadata as chineseHome } from '../apps/website/src/app/zh/page';
 import { HomePage } from '../apps/website/src/components/home-page';
-import { getWebsiteLinks } from '../apps/website/src/lib/site';
+import { getWebsiteLinks, githubRepositoryUrl } from '../apps/website/src/lib/site';
 
 describe('localized website metadata', () => {
   it.each([
@@ -25,6 +25,7 @@ describe('localized website metadata', () => {
 });
 
 describe('website public destinations', () => {
+  const officialRelease = `${githubRepositoryUrl}/releases/latest`;
   it.each(['zh-CN', 'en'] as const)('uses GitHub as the header action on the %s homepage', (locale) => {
     const html = renderToStaticMarkup(createElement(HomePage, { locale }));
     const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? '';
@@ -33,9 +34,9 @@ describe('website public destinations', () => {
     expect(header).not.toContain('href="#download"');
   });
 
-  it('leaves optional destinations unconfigured by default', () => {
+  it('links to the official release when the download mirror is unconfigured', () => {
     expect(getWebsiteLinks({})).toEqual({
-      download: null, source: null, guide: null, feedback: null,
+      download: officialRelease, source: null, guide: null, feedback: null,
     });
   });
 
@@ -45,11 +46,11 @@ describe('website public destinations', () => {
     'https://user:password@example.com', 'https://user@example.com',
     'https://localhost', 'https://music.local', 'https://music.internal',
     'https://127.0.0.1/downloads', 'https://[::1]/downloads',
-  ])('omits invalid or nonpublic destination %j', (value) => {
-    expect(getWebsiteLinks({ WEBSITE_DOWNLOAD_URL: value }).download).toBeNull();
+  ])('falls back to the official release for invalid download destination %j', (value) => {
+    expect(getWebsiteLinks({ WEBSITE_DOWNLOAD_URL: value }).download).toBe(officialRelease);
   });
 
-  it('uses only explicitly configured HTTPS destinations', () => {
+  it('accepts configured public HTTPS destinations', () => {
     expect(getWebsiteLinks({
       WEBSITE_DOWNLOAD_URL: '  https://downloads.example.com/releases  ',
       WEBSITE_SOURCE_URL: 'https://github.com/example/public-music',
@@ -68,7 +69,7 @@ describe('website public destinations', () => {
       WEBSITE_DOWNLOAD_URL: 'javascript:alert(1)',
       WEBSITE_GUIDE_URL: 'https://docs.example.com',
     })).toEqual({
-      download: null, source: null, guide: 'https://docs.example.com/', feedback: null,
+      download: officialRelease, source: null, guide: 'https://docs.example.com/', feedback: null,
     });
   });
 });
