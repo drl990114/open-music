@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.0.2
+
+- **应用内更新**。OpenMusic 会自动检查 GitHub 上的新稳定版，也可在设置中手动检查。Windows 安装版、Linux AppImage 和 Debian 包支持在应用内下载更新，保存作品后重启安装。macOS 版发现更新后可打开发布页下载。
+- **从 0.0.1 升级**。请从 [GitHub Releases](https://github.com/drl990114/open-music/releases/latest) 手动安装一次 0.0.2，此后应用即可检查后续版本。
+
 ## 0.0.1
 
 OpenMusic 首个公开版本，支持 macOS、Windows 和 Linux。

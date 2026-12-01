@@ -1,6 +1,9 @@
 import { EventEmitter } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppUpdates, updatePolicy, type UpdateBackend } from '../apps/desktop/src/main/app-updates';
+import { AppUpdates, detectLinuxUpdatePackage, updatePolicy, type UpdateBackend } from '../apps/desktop/src/main/app-updates';
 import type { AppUpdateState } from '../apps/desktop/src/shared/contracts';
 
 const configuration = { repository: 'example/releases', macSigned: true };
@@ -39,12 +42,27 @@ describe('update policy', () => {
       h.service.dispose();
     }
   });
-  it('enables installation only for signed macOS, NSIS, and AppImage packages', () => {
+  it('enables installation only for signed macOS, NSIS, AppImage, and Debian packages', () => {
     expect(updatePolicy({ ...policy, platform: 'darwin' }).mode).toBe('automatic');
     expect(updatePolicy({ ...policy, platform: 'darwin', configuration: { repository: 'example/releases', macSigned: false } })).toMatchObject({ mode: 'manual', reason: 'unsigned-mac' });
     expect(updatePolicy({ ...policy, platform: 'linux' })).toMatchObject({ mode: 'manual', reason: 'unsupported-package' });
-    expect(updatePolicy({ ...policy, platform: 'linux', appImage: true }).mode).toBe('automatic');
+    expect(updatePolicy({ ...policy, platform: 'linux', linuxPackage: 'appimage' }).mode).toBe('automatic');
+    expect(updatePolicy({ ...policy, platform: 'linux', linuxPackage: 'deb' }).mode).toBe('automatic');
     expect(updatePolicy({ ...policy, portable: true }).mode).toBe('manual');
+  });
+  it('recognizes only marked Debian packages and gives the running AppImage precedence', async () => {
+    const resources = await mkdtemp(join(tmpdir(), 'openmusic-update-resources-'));
+    try {
+      expect(await detectLinuxUpdatePackage(resources)).toBeUndefined();
+      const marker = join(resources, 'package-type');
+      await writeFile(marker, 'rpm');
+      expect(await detectLinuxUpdatePackage(resources)).toBeUndefined();
+      await writeFile(marker, 'deb\n');
+      expect(await detectLinuxUpdatePackage(resources)).toBe('deb');
+      expect(await detectLinuxUpdatePackage(resources, '/OpenMusic.AppImage')).toBe('appimage');
+    } finally {
+      await rm(resources, { recursive: true, force: true });
+    }
   });
   it('allows manual builds to discover a version and open only the configured GitHub page', async () => {
     const h = harness({ platform: 'darwin', configuration: { repository: 'example/releases', macSigned: false } });

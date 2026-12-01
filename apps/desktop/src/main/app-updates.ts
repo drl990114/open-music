@@ -1,14 +1,25 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { AppUpdater } from 'electron-updater';
 import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
 import type { AppUpdateState } from '../shared/contracts';
 import { safeError } from './security';
 
 export type UpdateBackend = Pick<AppUpdater, 'on' | 'removeListener' | 'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowPrerelease' | 'allowDowngrade' | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>;
+type LinuxUpdatePackage = 'appimage' | 'deb';
+
+export async function detectLinuxUpdatePackage(resourcesPath: string, appImage?: string): Promise<LinuxUpdatePackage | undefined> {
+  // Linux targets share a staging directory, so an AppImage can contain the deb marker.
+  if (appImage) return 'appimage';
+  const marker = await readFile(join(resourcesPath, 'package-type'), 'utf8').catch(() => '');
+  return marker.trim() === 'deb' ? 'deb' : undefined;
+}
+
 interface UpdateOptions {
   currentVersion: string;
   packaged: boolean;
   platform: string;
-  appImage?: boolean;
+  linuxPackage?: LinuxUpdatePackage;
   portable?: boolean;
   configuration?: unknown;
   loadUpdater(): Promise<UpdateBackend>;
@@ -18,7 +29,7 @@ interface UpdateOptions {
   openExternal(url: string): Promise<void>;
 }
 
-export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'packaged' | 'platform' | 'appImage' | 'portable' | 'configuration'>): AppUpdateState {
+export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'packaged' | 'platform' | 'linuxPackage' | 'portable' | 'configuration'>): AppUpdateState {
   const base = { currentVersion: options.currentVersion, revision: 0 };
   if (!options.packaged) return { ...base, phase: 'disabled', mode: 'disabled', reason: 'development' };
   const config = options.configuration;
@@ -30,7 +41,7 @@ export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'pa
   const common = { ...base, releasesUrl, phase: 'idle' as const };
   if (options.platform === 'darwin' && (!('macSigned' in config) || config.macSigned !== true))
     return { ...common, mode: 'manual', reason: 'unsigned-mac' };
-  if ((options.platform === 'linux' && !options.appImage) || options.portable || !['darwin', 'win32', 'linux'].includes(options.platform))
+  if ((options.platform === 'linux' && !options.linuxPackage) || options.portable || !['darwin', 'win32', 'linux'].includes(options.platform))
     return { ...common, mode: 'manual', reason: 'unsupported-package' };
   return { ...common, mode: 'automatic' };
 }

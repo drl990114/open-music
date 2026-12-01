@@ -4,7 +4,7 @@
 
 ## 触发
 
-工作流随代码提交到源码 GitHub 仓库后生效。未配置自动更新时，使用该仓库自己的 `GITHUB_TOKEN` 发布到源码仓库。自动更新可发布到独立的公开仓库，配置见下文；源码仓库可以保持私有。源码地址和打包首页从 `GITHUB_REPOSITORY` 获取。
+公开源码仓库默认使用自己的 `GITHUB_TOKEN`，把安装包和应用内更新清单发布到同一 GitHub Release。也可以指定独立的公开更新仓库。私有源码仓库未指定公开更新仓库时，生成供手动下载的发行包。
 
 先确定要发布的版本并更新根包与 lockfile。审阅并提交版本改动后，再创建和推送标签。以下以准备发布 `0.1.1` 为例。 [更新日志](../CHANGELOG.md)
 
@@ -41,11 +41,11 @@ Release job 等待全部构建成功，先创建 draft、上传所有文件并�
 
 使用现有 `electron-builder 26` 与 `electron-updater 6` 的 GitHub provider。GitHub 托管安装包和更新清单，无需自建更新 API；不要把 Release 网页 URL 当作 `setFeedURL`，也不要自行抓取网页或覆盖应用文件。
 
-在源码仓库的 Settings → Secrets and variables → Actions 配置：
+OpenMusic 默认从 `drl990114/open-music` 的 GitHub Releases 检查更新。需要使用独立更新仓库时，在源码仓库的 Settings → Secrets and variables → Actions 配置以下值。
 
 | 配置 | 含义 |
 | --- | --- |
-| Variable `UPDATE_REPOSITORY` | 公开更新仓库，格式 `owner/repository`。留空保持手动发布，不启用应用内更新。 |
+| Variable `UPDATE_REPOSITORY` | 指定公开更新仓库，格式 `owner/repository`。留空时，公开源码仓库使用自身，私有或内部仓库保留手动发布。 |
 | Secret `UPDATE_RELEASE_TOKEN` | 仅当更新仓库与源码仓库不同时需要；令牌对目标仓库有 Contents read/write 权限。源码读取继续使用源仓库 `GITHUB_TOKEN`。 |
 
 私有源码仓库应另建一个仅存发布产物的 **public** 仓库并初始化 README，使默认分支已有提交。不要为了客户端更新把访问令牌打包进应用。发布脚本会核实目标仓库公开；客户端只包含更新仓库地址及 macOS 签名能力标记。跨仓库目标 tag 可由 GitHub 在目标默认分支创建，它与私有源码 commit 不相同；草稿正文记录源仓库和 commit，上传前后都重新核实源码 tag。已有目标 Release 若不匹配源 commit，会停止而不是替换。
@@ -58,7 +58,9 @@ CI 继续使用 `electron-builder --publish never`，此参数只禁止 builder 
 
 两个 macOS job 会生成同名 `latest-mac.yml`，收集脚本验证版本、目标文件名、SHA-512 和文件大小后合并 `files[]`，保留 arm64/x64 两套安装包。其他重复文件、缺失清单或差分文件、错误版本或校验和均阻止公开。`vX.Y.Z-beta.1` / `rc.1` 使用 `beta*.yml` / `rc*.yml` 并发布为 Prerelease，不写稳定版 `latest*.yml`。当前客户端统一检查稳定版 `latest` 通道，不接收预发布或降级；预览版也可以发现后续更高版本的正式发布。
 
-Windows NSIS 和 Linux AppImage 支持应用内下载安装；macOS 自动安装需要 Developer ID 签名的应用与 ZIP，ad-hoc 签名版本应使用 Release 页面手动下载安装。Debian 包保留手动安装入口。启动十秒后自动检查，随后每四小时检查一次；下载和重启均由用户选择。重启沿用正常退出流程：先保存作品和草稿，再停止后台任务；进行中的生成记为可恢复的中断，不保证完成整首创作。保存失败或用户取消时不启动安装。首次启用更新的版本需要手动安装；不含更新器的旧版本无法自行发现这一功能。
+Windows NSIS、Linux AppImage 和官方 Debian 包支持应用内下载安装。Debian 安装时由系统包管理器确认权限。macOS 自动安装需要 Developer ID 签名的应用和对应架构的 ZIP。仅使用 ad-hoc 签名的 Mac 会提示新版本，用户从发布页下载安装。应用启动十秒后检查，随后每四小时检查一次。用户可以在设置中主动检查、下载并选择保存后重启。重启前先保存作品和草稿，再停止后台任务。保存失败或用户取消时会保留当前会话。
+
+已经发布的 `v0.0.1` 安装包缺少包内更新配置。该版本的用户需要从 GitHub Releases 手动安装首个启用更新的版本，之后才能在应用内收到后续稳定版更新。
 
 首次远端发布仍需检查实际 assets 和签名，并用两个真实安装版本完成一次升级验收。单测验证的是资产处理和状态流程，不能证明 GitHub 网络、系统签名或安装器已经可用。
 

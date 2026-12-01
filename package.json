@@ -1,6 +1,6 @@
 {
   "name": "openmusic",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "description": "A local AI music workspace with your own model API",

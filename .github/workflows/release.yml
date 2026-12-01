@@ -13,10 +13,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Leave empty for manual releases to this source repository.
-  UPDATE_REPOSITORY: ${{ vars.UPDATE_REPOSITORY }}
-
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -30,6 +26,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       sha: ${{ steps.version.outputs.sha }}
+      update_repository: ${{ steps.version.outputs.update_repository || vars.UPDATE_REPOSITORY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +42,8 @@ jobs:
         run: node scripts/release.mjs validate
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          UPDATE_REPOSITORY: ${{ vars.UPDATE_REPOSITORY }}
 
   quality:
     needs: version
@@ -79,6 +78,7 @@ jobs:
       RELEASE_TAG: ${{ needs.version.outputs.tag }}
       RELEASE_PLATFORM: ${{ matrix.platform }}
       RELEASE_ARCH: ${{ matrix.arch }}
+      UPDATE_REPOSITORY: ${{ needs.version.outputs.update_repository }}
       BUILDER_CONFIG: .cache/openmusic-builder.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +146,7 @@ jobs:
       contents: write
     env:
       RELEASE_TAG: ${{ needs.version.outputs.tag }}
+      UPDATE_REPOSITORY: ${{ needs.version.outputs.update_repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

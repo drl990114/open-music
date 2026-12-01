@@ -18,7 +18,7 @@ import { exportDestination, exportDialogOptions, saveArtifactCopy, saveWavWithCr
 import { defaultProjectsDirectory, readSettings, SettingsStore } from './settings';
 import type { ProjectsDirectoryState } from '../backend/store';
 import { ProjectFileOperations, trashProjectDirectory } from './project-files';
-import { AppUpdates } from './app-updates';
+import { AppUpdates, detectLinuxUpdatePackage } from './app-updates';
 import { configureDevelopmentDataRoot } from './dev-data-root';
 import { applicationMenu } from './application-menu';
 import { localizeDiagnostic, translatorFor } from '../shared/localization';
@@ -276,11 +276,19 @@ async function bootstrap() {
   backend = createBackend();
   await backend.start();
   const manifest = app.isPackaged ? JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8')) : undefined;
+  const linuxPackage = manifest?.openMusicUpdates && process.platform === 'linux'
+    ? await detectLinuxUpdatePackage(process.resourcesPath, process.env.APPIMAGE)
+    : undefined;
   updates = new AppUpdates({
     currentVersion: app.getVersion(), packaged: app.isPackaged, platform: process.platform,
-    appImage: !!process.env.APPIMAGE, portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
+    linuxPackage, portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
     configuration: manifest?.openMusicUpdates,
-    loadUpdater: async () => (await import('electron-updater')).default.autoUpdater,
+    loadUpdater: async () => {
+      const updater = (await import('electron-updater')).default;
+      if (linuxPackage === 'appimage') return new updater.AppImageUpdater();
+      if (linuxPackage === 'deb') return new updater.DebUpdater();
+      return updater.autoUpdater;
+    },
     emit: state => emit({ seq: 0, type: 'update', payload: state }),
     install: action => requestQuit(action), installationFailed: recoverAfterFailedInstall,
     openExternal: url => shell.openExternal(url),

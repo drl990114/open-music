@@ -64,9 +64,38 @@ describe('release identity and builder metadata', () => {
     const env = { RELEASE_TAG: tag, GITHUB_REPOSITORY: valid.repository, GITHUB_OUTPUT: githubOutput, BUILDER_CONFIG: join(f.root, 'builder.json'), WIN_SIGNING_ENABLED: 'true' };
     await main(['prepare'], { cwd: f.root, env, readGitCommit });
     expect(readGitCommit.mock.calls).toEqual([[f.root, 'HEAD'], [f.root, `refs/tags/${tag}`]]);
-    expect(await readFile(githubOutput, 'utf8')).toBe(`tag=${tag}\nversion=1.2.3-rc.1\nprerelease=true\nsha=${sha}\n`);
+    expect(await readFile(githubOutput, 'utf8')).toBe(`tag=${tag}\nversion=1.2.3-rc.1\nprerelease=true\nsha=${sha}\nupdate_repository=\n`);
     expect(JSON.parse(await readFile(env.BUILDER_CONFIG, 'utf8'))).toMatchObject({ mac: { forceCodeSigning: false }, win: { forceCodeSigning: true }, electronVersion, electronDownload: { force: false, checksums: electronChecksums } });
     await expect(main(['validate'], { cwd: f.root, env, readGitCommit: (_cwd, ref) => ref === 'HEAD' ? sha : 'b'.repeat(40) })).rejects.toThrow('does not point to HEAD');
+  });
+  it.each([
+    { visibility: 'public', override: '', expected: valid.repository },
+    { visibility: 'private', override: '', expected: '' },
+    { visibility: 'internal', override: '', expected: '' },
+    { visibility: undefined, override: '', expected: '' },
+    { visibility: 'public', override: 'other/releases', expected: 'other/releases' },
+    { visibility: 'private', override: 'other/releases', expected: 'other/releases' },
+  ])('selects the packaged feed from visibility=$visibility and override="$override"', async ({ visibility, override, expected }) => {
+    const f = await fixture();
+    await releaseProject(f.root);
+    const base = { RELEASE_TAG: tag, GITHUB_REPOSITORY: valid.repository };
+    const git = { cwd: f.root, readGitCommit: () => sha };
+    const outputs = join(f.root, 'outputs');
+    await main(['validate'], { ...git, env: { ...base, REPOSITORY_VISIBILITY: visibility, UPDATE_REPOSITORY: override, GITHUB_OUTPUT: outputs } });
+    const updateRepository = (await readFile(outputs, 'utf8')).match(/^update_repository=(.*)$/m)?.[1];
+    expect(updateRepository).toBe(expected);
+
+    const builder = join(f.root, 'builder.json');
+    await main(['prepare'], { ...git, env: { ...base, UPDATE_REPOSITORY: updateRepository, BUILDER_CONFIG: builder } });
+    const config = JSON.parse(await readFile(builder, 'utf8'));
+    if (expected) {
+      const [owner, repo] = expected.split('/');
+      expect(config.publish).toEqual({ provider: 'github', owner, repo, channel: 'rc' });
+      expect(config.extraMetadata.openMusicUpdates.repository).toBe(expected);
+    } else {
+      expect(config.publish).toBeUndefined();
+      expect(config.extraMetadata.openMusicUpdates).toBeUndefined();
+    }
   });
   it('uses the locked npm checksum table instead of inherited download settings without disabling SHA-256 validation', async () => {
     const f = await fixture();

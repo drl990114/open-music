@@ -2,7 +2,13 @@ import { EventEmitter } from 'node:events';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
-it('routes update IPC through renderer saving, preserves cancelled edits, and recovers the backend after installer failure', async () => {
+const installs = [
+  { platform: 'linux', appImage: '', expectedUpdater: 'DebUpdater' },
+  { platform: 'linux', appImage: '/mock/OpenMusic.AppImage', expectedUpdater: 'AppImageUpdater' },
+];
+if (process.platform !== 'linux') installs.push({ platform: process.platform, appImage: '', expectedUpdater: 'autoUpdater' });
+
+it.each(installs)('routes $expectedUpdater through renderer saving and recovers after installer failure', async ({ platform, appImage, expectedUpdater }) => {
   const root = resolve('/mock-update');
   const webContents = Object.assign(new EventEmitter(), { send: vi.fn(), setWindowOpenHandler: vi.fn() });
   const window = Object.assign(new EventEmitter(), { webContents, isDestroyed: () => false, loadURL: vi.fn(async () => {}), show: vi.fn() });
@@ -28,10 +34,16 @@ it('routes update IPC through renderer saving, preserves cancelled edits, and re
     session: { defaultSession: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), webRequest: { onHeadersReceived: vi.fn() } } },
     Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
   }));
-  vi.doMock('electron-updater', () => ({ default: { autoUpdater: updater } }));
+  const selectUpdater = vi.fn((_name: string) => updater);
+  vi.doMock('electron-updater', () => ({ default: {
+    get autoUpdater() { return selectUpdater('autoUpdater'); },
+    AppImageUpdater: class { constructor() { return selectUpdater('AppImageUpdater'); } },
+    DebUpdater: class { constructor() { return selectUpdater('DebUpdater'); } },
+  } }));
   vi.doMock('node:fs/promises', () => ({
     mkdir: vi.fn(async () => {}), stat: vi.fn(),
     readFile: vi.fn(async (path: string) => {
+      if (path === join(root, 'package-type')) return 'deb';
       if (path.endsWith('music-service.json')) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
       return JSON.stringify(path.endsWith('package.json')
         ? { openMusicUpdates: { repository: 'example/public-releases', macSigned: true } }
@@ -41,11 +53,12 @@ it('routes update IPC through renderer saving, preserves cancelled edits, and re
   vi.doMock('../apps/desktop/src/main/backend-client', () => ({ BackendClient: class { start = backendStart; close = backendClose; invoke = vi.fn(async () => []); } }));
   vi.doMock('../apps/desktop/src/main/vault', () => ({ atomicWrite: vi.fn(), ProviderVault: class { load = vi.fn(async () => {}); clearSessionKeys = clearKeys; } }));
   vi.doMock('../apps/desktop/src/main/window-chrome', () => ({ attachWindowChrome: () => ({ updateTheme: vi.fn() }), windowChromeOptions: () => ({}), readWindowState: vi.fn() }));
-  // Linux CI exercises the same automatic path as the shipped AppImage.
-  vi.stubEnv('APPIMAGE', '/mock/OpenMusic.AppImage');
+  vi.stubEnv('APPIMAGE', appImage);
   vi.stubEnv('PORTABLE_EXECUTABLE_DIR', '');
   const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
   Object.defineProperty(process, 'resourcesPath', { configurable: true, value: root });
+  Object.defineProperty(process, 'platform', { ...originalPlatform, value: platform });
   try {
     await import('../apps/desktop/src/main/index');
     await vi.waitFor(() => expect(window.loadURL).toHaveBeenCalledOnce());
@@ -53,6 +66,7 @@ it('routes update IPC through renderer saving, preserves cancelled edits, and re
     const command = (method: string) => invoke(trusted, method);
     await expect(invoke({ ...trusted, sender: {} }, 'updates.install')).rejects.toThrow('不允许');
     expect(await command('updates.check')).toMatchObject({ phase: 'available' });
+    expect(selectUpdater).toHaveBeenCalledExactlyOnceWith(expectedUpdater);
     expect(await command('updates.download')).toMatchObject({ phase: 'downloaded' });
     const requests = () => webContents.send.mock.calls.filter(([channel]) => channel === 'openmusic:flush-request');
     const reply = (ok: boolean, reason?: string) => ipcMain.emit('openmusic:flush-response', { sender: webContents }, requests().at(-1)![1], ok, reason);
@@ -93,6 +107,7 @@ it('routes update IPC through renderer saving, preserves cancelled edits, and re
     app.emit('will-quit'); expect(clearKeys).toHaveBeenCalledOnce();
   } finally {
     app.emit('will-quit'); window.emit('closed'); vi.unstubAllEnvs();
+    Object.defineProperty(process, 'platform', originalPlatform);
     if (resourcesPath) Object.defineProperty(process, 'resourcesPath', resourcesPath);
     else Reflect.deleteProperty(process, 'resourcesPath');
     for (const name of ['electron', 'electron-updater', 'node:fs/promises', '../apps/desktop/src/main/backend-client', '../apps/desktop/src/main/vault', '../apps/desktop/src/main/window-chrome']) vi.doUnmock(name);

@@ -300,6 +300,16 @@ async function updateFixture(releaseTag = tag) {
 describe('public release-only repository publishing', () => {
   const sourceRepository = { owner: 'private-owner', repo: 'source' };
 
+  it('publishes a complete stable feed in the public source repository with its own client', async () => {
+    const f = await updateFixture(), mock = mockGithub();
+    await publishRelease({ ...f.input, github: mock.github });
+    expect(mock.repos.get).toHaveBeenCalledWith(repository);
+    expect(mock.repos.getCommit).toHaveBeenCalledWith({ ...repository, ref: `refs/tags/${tag}` });
+    expect(mock.assets.map(asset => asset.name).sort()).toEqual([...f.names, 'SHA256SUMS'].sort());
+    expect(mock.assets.map(asset => asset.name)).toEqual(expect.arrayContaining(['latest.yml', 'latest-mac.yml', 'latest-linux.yml']));
+    expect(mock.repos.updateRelease).toHaveBeenCalledWith(expect.objectContaining({ draft: false, prerelease: false, make_latest: 'legacy' }));
+  });
+
   it('checks source tags with the source client while allowing GitHub to create a missing destination tag', async () => {
     const f = await updateFixture(), target = mockGithub(), source = mockGithub();
     target.repos.getCommit.mockRejectedValue(new Error('Source SHA is absent in release-only repository'));

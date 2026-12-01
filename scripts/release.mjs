@@ -122,7 +122,6 @@ export async function prepareBuilderConfig({ repository, updateRepository, tag, 
     },
     linux: { ...build.linux, maintainer: 'OpenMusic contributors' },
   };
-  // Only an explicitly configured public release repository enables updates.
   // Never inherit feed credentials or stale release destinations from build config.
   delete config.publish;
   delete config.extraMetadata.openMusicUpdates;
@@ -277,13 +276,14 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     throw new Error('Usage: node scripts/release.mjs <validate|prepare|stage|collect>');
   // Validate even for staging/collection before using the tag in a filename.
   const release = parseReleaseTag(env.RELEASE_TAG);
-  if (env.UPDATE_REPOSITORY) validateRepository(env.UPDATE_REPOSITORY);
+  const updateRepository = env.UPDATE_REPOSITORY || (env.REPOSITORY_VISIBILITY === 'public' ? env.GITHUB_REPOSITORY : undefined);
+  if (updateRepository) validateRepository(updateRepository);
   if (command === 'stage') return stageReleaseAssets({
-    tag: release.tag, platform: env.RELEASE_PLATFORM, arch: env.RELEASE_ARCH, updateRepository: env.UPDATE_REPOSITORY,
+    tag: release.tag, platform: env.RELEASE_PLATFORM, arch: env.RELEASE_ARCH, updateRepository,
     releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory: resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets'),
   });
   if (command === 'collect') return collectReleaseAssets({
-    tag: release.tag, updateRepository: env.UPDATE_REPOSITORY, releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory: resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets'),
+    tag: release.tag, updateRepository, releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory: resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets'),
   });
   const [manifest, lock] = await Promise.all(['package.json', 'package-lock.json'].map(async name => JSON.parse(await readFile(join(cwd, name), 'utf8'))));
   const metadata = validateReleaseMetadata({
@@ -292,11 +292,11 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     sha: readGitCommit(cwd, 'HEAD'), tagSha: readGitCommit(cwd, `refs/tags/${release.tag}`),
   });
   if (command === 'prepare') await prepareBuilderConfig({
-    repository: metadata.repository, updateRepository: env.UPDATE_REPOSITORY, tag: release.tag, build: manifest.build, outputPath: env.BUILDER_CONFIG ? resolve(cwd, env.BUILDER_CONFIG) : undefined,
+    repository: metadata.repository, updateRepository, tag: release.tag, build: manifest.build, outputPath: env.BUILDER_CONFIG ? resolve(cwd, env.BUILDER_CONFIG) : undefined,
     electron: await lockedElectron(cwd, manifest, lock),
     signingEnabled: env.MAC_SIGNING_ENABLED === 'true', notarizationEnabled: env.MAC_NOTARIZATION_ENABLED === 'true', windowsSigningEnabled: env.WIN_SIGNING_ENABLED === 'true',
   });
-  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `tag=${metadata.tag}\nversion=${metadata.version}\nprerelease=${metadata.prerelease}\nsha=${metadata.sha}\n`);
+  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `tag=${metadata.tag}\nversion=${metadata.version}\nprerelease=${metadata.prerelease}\nsha=${metadata.sha}\nupdate_repository=${updateRepository || ''}\n`);
   return metadata;
 }
 
