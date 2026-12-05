@@ -1,0 +1,21 @@
+Eight bars for practice — OpenMusic
+
+String Crossing, The Return and Passing Light are original eight-bar exercise scores.
+The recordings were rendered in OpenMusic from the corresponding downloadable Guitar
+Pro files, using the desktop recorded-instrument bank, trimmed to the eight-bar boundary with a short release fade, gain-adjusted and encoded
+as MP3. The score-file SHA-256 is embedded in each MP3's comment.
+
+String Crossing — FreePats FSBS Clean Guitar, CC0 1.0.
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html
+
+The Return — Finger Bass YR, Andrea Biasior, distributed by FreePats, CC0 1.0.
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Passing Light — Yamaha Disklavier Pro piano multisamples for OLPC, recorded by
+Dr. Mikhail Krishtal and his team at Zenph Studios. The YDP Grand Piano soundfont
+and modifications of the source recordings were produced by Roberto for FreePats.
+Licensed under Creative Commons Attribution 3.0. The instrument was mapped to the
+GM piano in OpenMusic and played in a two-hand arrangement for this recording.
+https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+https://creativecommons.org/licenses/by/3.0/

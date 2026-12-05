@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WorkflowShowcase } from '../apps/website/src/components/workflow-showcase';
 
@@ -18,7 +19,49 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  window.history.replaceState(null, '', window.location.pathname);
   vi.unstubAllGlobals();
+});
+
+it('opens the comparison from a shared fragment, its repeated link and browser history', async () => {
+  let frame: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1; });
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  window.history.replaceState(null, '', '#workflow-compare');
+  await act(async () => root.render(<WorkflowShowcase key="direct" />));
+  await act(async () => frame!(0));
+  expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(tabs()[2]);
+  expect(visiblePanel().querySelector('[data-audition]')?.getAttribute('data-audition')).toBe('idle');
+  await key(tabs()[2]!, 'Home');
+
+  const link = document.createElement('a');
+  link.href = '#workflow-compare';
+  container.prepend(link);
+  await act(async () => link.click());
+  await act(async () => frame!(0));
+  expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
+
+  window.history.replaceState(null, '', '#workflow');
+  await act(async () => window.dispatchEvent(new HashChangeEvent('hashchange')));
+  expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+});
+
+it('links directly to both native audio excerpts and their annotated scores without scripting', () => {
+  const html = renderToStaticMarkup(<WorkflowShowcase locale="en" />);
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const target = doc.getElementById('workflow-compare')!;
+  const recordings = [...target.querySelectorAll('noscript audio[controls]')];
+  expect(recordings.map(audio => audio.getAttribute('aria-label'))).toEqual(['Original', 'Candidate']);
+  for (const recording of recordings) {
+    const take = recording.parentElement!;
+    const [losslessLoop, fullTake] = [...recording.querySelectorAll('source')];
+    expect(losslessLoop?.type).toBe('audio/flac');
+    expect(losslessLoop?.getAttribute('src')).toMatch(/-loop\.flac$/);
+    expect(fullTake?.getAttribute('src')).toMatch(/\.wav#t=2\.5,7\.5$/);
+    expect(take.querySelector('a')?.getAttribute('href')).toBe(losslessLoop?.getAttribute('src'));
+    expect(take.querySelectorAll('details [data-changed-beat]')).toHaveLength(4);
+  }
 });
 
 function tabs() {
@@ -68,12 +111,15 @@ it('shows the difference between the original notes and candidate without editin
   expect(bassClip.querySelector('[data-selected]')).toBeNull();
   expect(revisions.map(button => button.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   expect(panel.querySelectorAll('ellipse')).toHaveLength(12);
+  const changes = () => [...panel.querySelectorAll('[data-changed-beat]')].map(beat => beat.getAttribute('data-changed-beat'));
+  expect(changes()).toEqual(['2', '4', '2', '4']);
   expect(guitarClip.querySelectorAll('[data-rest]')).toHaveLength(4);
   expect([...panel.querySelectorAll('[data-revision] svg')].map(measure => measure.querySelectorAll('[data-rest]').length)).toEqual([0, 2, 2, 0]);
   expect(panel.querySelector('[role="status"]')?.textContent).toContain('4 处休止');
   await act(async () => revisions[0]!.click());
   expect(revisions.map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   expect(panel.querySelectorAll('ellipse')).toHaveLength(16);
+  expect(changes()).toEqual(['2', '4', '2', '4']);
   expect(guitarClip.querySelector('[data-rest]')).toBeNull();
   expect(panel.querySelector('[role="status"]')?.textContent).toContain('8 个音符');
   await act(async () => revisions[1]!.click());
@@ -164,4 +210,64 @@ it('follows scroll chapters in both directions without replacing focused control
   expect(visiblePanel().querySelectorAll('ellipse')).toHaveLength(16);
   await act(async () => tabs()[0]!.click());
   expect(visiblePanel().textContent).toContain('试听模型起草的多轨曲谱');
+});
+
+it('discards a cancelled audition while its recordings load, then plays the current take on retry', async () => {
+  let observeVisibility!: (entries: { isIntersecting: boolean }[]) => void;
+  const observePanel = vi.fn();
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: typeof observeVisibility) { observeVisibility = callback; }
+    observe = observePanel;
+    disconnect() {}
+  });
+  const starts: ReturnType<typeof vi.fn>[] = [];
+  const gains: ReturnType<typeof vi.fn>[] = [];
+  const decode = vi.fn().mockResolvedValue({ duration: 10 });
+  const close = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 0;
+    resume = vi.fn().mockResolvedValue(undefined);
+    close = close;
+    decodeAudioData = decode;
+    createGain() {
+      const setTargetAtTime = vi.fn();
+      gains.push(setTargetAtTime);
+      return { gain: { setTargetAtTime, cancelScheduledValues: vi.fn() }, connect: vi.fn() };
+    }
+    createBufferSource() {
+      const start = vi.fn();
+      starts.push(start);
+      return { start, stop: vi.fn(), connect: (gain: GainNode) => gain };
+    }
+  });
+  let finish!: () => void;
+  const wait = new Promise<void>(resolve => { finish = resolve; });
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    await wait;
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+  }));
+  await act(async () => tabs()[2]!.click());
+  const playback = visiblePanel().querySelector<HTMLButtonElement>('[data-audition]')!;
+  await act(async () => playback.click());
+  expect(playback.dataset.audition).toBe('loading');
+  await act(async () => playback.click());
+  expect(signals).toHaveLength(2);
+  expect(signals.every(signal => signal.aborted)).toBe(true);
+  await act(async () => finish());
+  expect(playback.dataset.audition).toBe('idle');
+  expect(starts).toHaveLength(0);
+  await act(async () => visiblePanel().querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
+  await act(async () => playback.click());
+  expect(playback.dataset.audition).toBe('playing');
+  expect(starts).toHaveLength(2);
+  expect(gains[0]).toHaveBeenCalledWith(1, .015, .004);
+  expect(observePanel).toHaveBeenCalledWith(visiblePanel());
+  await act(async () => observeVisibility([{ isIntersecting: true }]));
+  expect(playback.dataset.audition).toBe('playing');
+  await act(async () => observeVisibility([{ isIntersecting: false }]));
+  expect(playback.dataset.audition).toBe('idle');
+  await act(async () => tabs()[0]!.click());
+  expect(close).toHaveBeenCalledTimes(2);
 });

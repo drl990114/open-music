@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
+import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { metadata as englishCredits } from '../apps/website/src/app/en/credits/page';
 import { metadata as englishHome } from '../apps/website/src/app/en/page';
@@ -26,12 +27,26 @@ describe('localized website metadata', () => {
 
 describe('website public destinations', () => {
   const officialRelease = `${githubRepositoryUrl}/releases/latest`;
-  it.each(['zh-CN', 'en'] as const)('uses GitHub as the header action on the %s homepage', (locale) => {
+  it.each(['zh-CN', 'en'] as const)('names the %s album link with its visible action and cue time', locale => {
     const html = renderToStaticMarkup(createElement(HomePage, { locale }));
-    const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? '';
-    expect(header).toContain('href="https://github.com/drl990114/open-music"');
-    expect(header).toContain('>GitHub ');
-    expect(header).not.toContain('href="#download"');
+    const document = new JSDOM(html).window.document;
+    const cover = document.querySelector('.record-audition')!;
+    const name = cover.getAttribute('aria-label') ?? cover.textContent;
+    expect(name).toContain(locale === 'en' ? 'Play bass from' : '听贝斯');
+    expect(name).toContain('0:49');
+    expect(name).toContain(locale === 'en' ? 'Daybreak Drive' : '破晓脉冲');
+    expect(cover.getAttribute('href')).toBe('/audio/daybreak-drive.mp3#t=49.412');
+  });
+
+  it.each(['zh-CN', 'en'] as const)('links to GitHub, desktop downloads and the listening comparison on the %s homepage', (locale) => {
+    const html = renderToStaticMarkup(createElement(HomePage, { locale }));
+    const document = new JSDOM(html).window.document;
+    expect(document.querySelector('.site-header-actions a')?.getAttribute('href')).toBe(githubRepositoryUrl);
+    expect(document.querySelector('.main-nav a[href="#download"]')).not.toBeNull();
+    expect(document.querySelector('#download')).not.toBeNull();
+    for (const entry of ['.hero-actions', '.listen-foot']) {
+      expect(document.querySelector(`${entry} a[href="#workflow-compare"]`)).not.toBeNull();
+    }
   });
 
   it('links to the official release when the download mirror is unconfigured', () => {

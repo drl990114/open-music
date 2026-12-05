@@ -1,0 +1,240 @@
+OpenMusic · Stairwell Dust / Last Train by the Water Tower
+
+The full recordings and listening excerpts are MP3. The two-bar score studies are FLAC. All audio was rendered from the accompanying Guitar Pro scores.
+
+OpenMusic WAV soundfont credits
+These credits cover the soundfonts selected for this render. The score and mix determine which samples are audible.
+
+Recorded GM 1.0.1
+Soundfont SHA-256: 46f93b2d840c833e071a56d122e71a0a41b37337425186bc4dcde42de166ef8d
+OpenMusic selects instrument zones, remaps the specialist presets to General MIDI and retains MuseScore samples as fallback zones. Selected samples were gain-adjusted and encoded as Vorbis for SF3. The published bank also updates display metadata. The score renderer mixes the samples into this recording.
+
+MuseScore General HQ 0.2.1 — MIT / PD / CC0
+https://packages.debian.org/sid/musescore-general-soundfont
+YDP Concert Grand (bank 0, program 0) — CC-BY-3.0
+https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+https://creativecommons.org/licenses/by/3.0/
+Spanish Nylon (bank 0, program 24) — CC0-1.0
+https://freepats.zenvoid.org/Guitar/acoustic-guitar.html
+https://creativecommons.org/publicdomain/zero/1.0/
+FSBS Distortion (bank 0, program 30) — CC0-1.0
+https://freepats.zenvoid.org/ElectricGuitar/distorted-electric-guitar.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Concert Harp (bank 0, program 46) — CC0-1.0
+https://freepats.zenvoid.org/OrchestralStrings/harp.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Concert Clarinet (bank 0, program 71) — CC0-1.0
+https://freepats.zenvoid.org/Reed/clarinet.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Wooden Recorder (bank 0, program 74) — CC0-1.0
+https://freepats.zenvoid.org/Wind/recorder.html
+https://creativecommons.org/publicdomain/zero/1.0/
+Muldjord GM Studio (bank 128, program 0) — CC-BY-4.0
+https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html
+https://creativecommons.org/licenses/by/4.0/
+FSBS Clean Guitar (bank 0, program 27) — CC0-1.0
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html
+https://creativecommons.org/publicdomain/zero/1.0/
+YR Finger Bass (bank 0, program 33) — CC0-1.0
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html
+https://creativecommons.org/publicdomain/zero/1.0/
+YR Picked Bass (bank 0, program 34) — CC0-1.0
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html
+https://creativecommons.org/publicdomain/zero/1.0/
+
+MuseScore General HQ and Fluid R3 copyright and license
+This package was debianised by Thorsten Glaser <tg@mirbsd.de> on
+Mon, 05 Mar 2018 02:28:13 +0100.
+
+MuseScore_General_HQ was downloaded via a shared hyperlink from:
+https://drive.google.com/file/d/1jYQzQph0713z1ZP0swFmfAKn9neWX0z0/view?usp=sharing&ts=61550214
+
+The original distribution was a PKZIP archive, repacked for Debian.
+During repacking, the precompiled *.sf3 file was excluded, and the
+FAT filesystem-originating executable bits were dropped from all files.
+
+Licence:
+
+MuseScore_General_HQ SoundFont (MIT, parts PD or CC0):
+
+MuseScore Drumline (MDL) samples (CC0) by S. Christian Collins & Amir Oosman
+Splendid Grand piano from AKAI S5000 (verified Public Domain)
+
+Marching Cymbals: open crash samples from Versilian Community Sample Library
+https://github.com/sgossner/VCSL (CC0) by Sam Gossner
+
+Ensemble strings from Versilian Studios Chamber Orchestra (VSCO) 2.1.1
+Community Edition (CC0) by Sam Gossner, Simon Dalzell, Elan Hickler/Soundemote
+
+Adaptation for MuseScore_General Copyright © 2018-2021 S. Christian Collins
+Debian packaging, Metronome/documentation © 2018-2021 mirabilos <m@mirbsd.org>
+
+Fluid (R3) Mono GM soundfont (MIT):
+
+Mono version Copyright © 2014-2017 Michael Cowgill
+Temple Blocks instrument Copyright © 2002 Ethan Winer
+Drumline Cymbals Copyright © 2016 Michael Schorsch
+
+(Original Stereo version) Fluid (R3) GM SoundFont (MIT):
+
+Copyright © 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
+Inclusion into Debian derivatives © 2008 Toby Smithe
+
+Fluid was constructed in part from samples found in the public
+domain that I [Frank Wen] edited/cleaned/remixed/programmed and
+largely from recordings of my own and in conjunction with the
+people below who helped along the way: Suren M. Seron,
+Scott Hanan, Steve Aupperle, Chris Gillman, Alex Taubr,
+Chris Prola, Andrew Klenk, Winfried Hubbe, Dylan, Tim, Gort,
+Uros Katic, Ethan Winer (http://www.ethanwiner.com)
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+YDP Grand Piano source and attribution
+Grand piano soundfont (Yamaha Disklavier Pro)
+---------------------------------------------
+
+Release 2016-08-04
+
+The grand piano YDP soundfont is free. It is built from the Zenph Studios
+Yamaha Disklavier Pro Piano Multisamples for OLPC. The soundfont and
+modifications to the original sound samples are produced by
+roberto@zenvoid.org for the FreePats project and published under a Creative
+Commons Attribution 3.0 license.
+
+  http://creativecommons.org/licenses/by/3.0/
+
+Zenph Studios Yamaha Disklavier Pro Piano Multisamples for OLPC
+
+  A collection of Grand Piano samples played by a Yamaha Disklavier Pro.
+  Performed by computer and specifically recorded for OLPC by Dr. Mikhail
+  Krishtal, Director of Music Research and Production, and his team at Zenph
+  Studios. They are included in the OLPC sound sample library.
+
+  How is it being done: "The Disklavier Pro has an internal
+  electronically-controlled mechanism that allows it to play sounds with very
+  precise specifications. It has its own file format known as XP MIDI, an
+  extension of standard midi. I [Mikhail Krishtal] prepare the files for it to
+  play -- in this case, representing notes of different registers, durations,
+  and dynamic levels."
+
+  Produced by Zenph Studios in Chapel Hill, North Carolina. The main studio
+  location is in Raleigh, North Carolina. http://zenph.com/
+
+Samples from the OLPC sound sample library
+
+  This huge collection of new and original samples have been donated to Dr.
+  Richard Boulanger @ cSounds.com specifically to support the OLPC developers,
+  students, XO users, and computer and electronic musicians everywhere. They
+  are FREE and are offered under a CC-BY license.
+
+    http://wiki.laptop.org/go/Sound_samples
+    http://csounds.com/boulanger
+
+  Creative Commons Attribution 3.0
+  http://creativecommons.org/licenses/by/3.0/
+
+MuldjordKit source and attribution
+MuldjordKit (FreePats version)
+------------------------------
+
+Version 2020-10-18
+
+This version of MuldjordKit has been assembled by roberto@zenvoid.org for the FreePats project. It doesn't contain the same features of the original DrumGizmo kit, this is a stereo kit (2 channels) whereas the original provides 16 channels that can be selectively mixed to create many different sound renderings.
+
+The original MuldjordKit for DrumGuizmo is made by Lars Muldjord. Published under the terms of the Creative Commons Attribution 4.0 International License:
+http://creativecommons.org/licenses/by/4.0/
+
+The original README is included below, please notice that some information may not be applicable to this derivative version.
+
+----------------------
+
+
+Author: Lars Muldjord
+Homepage: www.muldjord.com, www.drumgizmo.org
+Version: 3.0, released August 7th 2018
+
+MuldjordKit3 is the newest version of the Muldjord kit. The recordings stem from a drum kit recording session I did back in 2009 where I played drums for the now defunct band Sepulchrum (www.sepulchrum.net).
+Whenever I record drums for anything I always do samples of each drum, if I need them to patch things up later on in the mixing stages. It turns out that I was so thorough with this process, that I could turn it into a fully fledged DrumGizmo kit. And MuldjordKit was born!
+
+The kit contains the following components (Left / right placements as seen by the drummer):
+
+ * 2 kickdrums
+ * 3 hanging toms
+ * 1 floor tom
+ * 1 snare
+ * 1 hihat
+ * 2 crash cymbals
+ * 2 ride cymbals
+ * 1 china cymbal
+
+This should be considered a metal or rock kit.
+
+=====License=====
+The MuldjordKit drumkit source files are released under the Creative Commons Attribution 4.0 International License. (http://creativecommons.org/licenses/by/4.0/)
+
+=====Recording setup=====
+====Microphone setup====
+ * Close mic: Snare top: Shure Sm57
+ * Close mic: Snare bottom: Shure Sm57
+ * Close mic: Tom1: AKG C516 ML
+ * Close mic: Tom2: AKG C516 ML
+ * Close mic: Tom3: AKG C516 ML
+ * Close mic: FTom4: AKG C516 ML
+ * Close mic: Kick drum left inside barrel: AKG D112 + DDrum trigger
+ * Close mic: Kick drum right inside barrel: AKG D112 + DDrum trigger
+ * Close mic: Ride cymbal left: Shure Sm57
+ * Close mic: Ride cymbal right: Shure Sm57
+ * Close mic: Hihat: Shure Sm57
+ * Overhead left: Rode Nt5
+ * Overhead right: Rode Nt5
+ * Ambience: Focusing on entire kit placed a little further back in the room to the left: t.bone Rb500
+ * Ambience: Focusing on entire kit placed a little further back in the room to the right: t.bone Rb500
+ * Also DDrum triggers on both kick drums mixed onto one mono channel
+
+====Channel setup====
+All microphones are connected to its own channel when loading the kit in DrumGizmo. 16 channels total. Remember to pan the relevant channels to give you a better stereo effect.
+
+ * Ch 1: Ambience left
+ * Ch 2: Ambience right
+ * Ch 3: Hihat
+ * Ch 4: Kickdrum left
+ * Ch 5: Kickdrum right
+ * Ch 6: Overhead left
+ * Ch 7: Overhead right
+ * Ch 8: Ride left
+ * Ch 9: Ride right
+ * Ch 10: Snare bottom
+ * Ch 11: Snare top
+ * Ch 12: Rack tom 1
+ * Ch 13: Rack tom 2
+ * Ch 14: Rack tom 3
+ * Ch 15: Floor tom
+ * Ch 16: Kick drum trigger signals
+
+=====Other notes=====
+There are phasing issues between the snare top and bottom microphones, so remember to phase reverse one of them.
+
+Enjoy the kit!
+// Lars Muldjord
+www.muldjord.com
+www.drumgizmo.org

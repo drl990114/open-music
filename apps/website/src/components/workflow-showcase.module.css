@@ -57,6 +57,8 @@
   color: var(--demo-caption);
   font-size: .875rem;
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .showcase .tab[aria-selected='true'] { color: var(--demo-accent); }
 .showcase :is(.tab, [role='tabpanel']):focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 3px; }
@@ -144,9 +146,7 @@
 }
 
 .paperHeader { display: flex; justify-content: space-between; align-items: baseline; gap: 7px; padding-block-end: 10px; border-bottom: 1px solid #d8cebd; }
-.paperHeader strong { display: grid; min-width: 0; font: 580 clamp(1.25rem, 2.2vw, 2rem)/1.1 var(--font-editorial); letter-spacing: -.04em; }
-.paperHeader strong > span, .paperHeader strong::after { grid-area: 1 / 1; }
-.paperHeader strong[data-long-title]::after { visibility: hidden; content: attr(data-long-title); }
+.paperHeader strong { min-width: 0; font: 580 clamp(1.25rem, 2.2vw, 2rem)/1.1 var(--font-editorial); letter-spacing: -.04em; }
 .paperHeader > span { color: #595145; font: 600 .75rem/1.5 ui-monospace, monospace; white-space: nowrap; }
 
 /* Four equal measures form one system. Narrow score paper folds at the third measure. */
@@ -157,18 +157,22 @@
 .staff { stroke: #968979; stroke-width: .85; }
 .barline, .endline { stroke: #443c34; stroke-width: 1; }
 .endline { stroke-width: 2.8; }
-.clef, .repeatClef { font: 43px Georgia, 'Times New Roman', serif; }
-.repeatClef { display: none; }
+.clef, .repeatClef, .compareClef { font: 43px Georgia, 'Times New Roman', serif; }
+.repeatClef, .compareClef { display: none; }
 .signature { font: bold 16px Georgia, 'Times New Roman', serif; }
 .chord { font: 600 15px var(--font-editorial); }
 .barNumber { fill: #655849; font: 9px var(--font-mono); }
 .stem { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.beatMark rect { fill: #b6462819; stroke: #99573c; stroke-width: .7; stroke-dasharray: 2 2; }
+.beatMark text { fill: #883b23; font: 650 10px var(--font-mono); }
 .rest { fill: var(--demo-accent); }
 .comparisonNote { margin-block-start: 6px; color: #71402d; font: 550 .75rem/1.55 var(--font-sans); }
 
 @container (max-width: 430px) {
   .notation { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
   .repeatClef { display: block; }
+  .score[data-comparing] .measure:not([data-selected]), .score[data-comparing] .repeatClef { display: none; }
+  .score[data-comparing] .compareClef { display: block; }
 }
 
 .tracks { border: 1px solid #ffffff24; font: 500 .72rem/1.25 var(--font-sans); }
@@ -276,13 +280,20 @@
 }
 
 @media (max-width: 760px) {
+  .panels, .panel { display: block; }
+  .panel[inert] { display: none; }
   .tabs { width: 100%; }
   .score { padding: 15px; }
+  .score[data-comparing] .tracks { display: none; }
   .assistant { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px 16px; }
   .assistantTitle { grid-column: 1 / -1; grid-row: 1; }
   .prompt { grid-column: 1; grid-row: 2; }
   .result { grid-column: 2; grid-row: 2; }
   .attachment { grid-column: 1; }
+}
+
+@media (min-width: 761px) {
+  .score[data-comparing] .tracks { margin-bottom: 14px; }
 }
 
 @media (max-width: 440px) {
@@ -292,10 +303,18 @@
   .assistant { display: flex; flex-direction: column; align-items: start; gap: 10px; }
 }
 
+@media (max-width: 22em) {
+  .showcase .tab svg { display: none; }
+}
+
 @media (forced-colors: active) {
   .showcase .tab[aria-selected='true'], .revisions button[aria-pressed='true'] { border: 1px solid Highlight; color: LinkText; }
   .measure[data-selected], .clip[data-selected] { outline: 1px solid Highlight; }
-  .clip i { background: CanvasText; }
+  .measure, .measure[data-selected] { forced-color-adjust: none; background: Canvas; color: CanvasText; box-shadow: none; }
+  .staff, .barline, .endline { stroke: CanvasText; }
+  .barNumber, .rest, .beatMark text { fill: CanvasText; }
+  .beatMark rect { fill: none; stroke: Highlight; stroke-width: 1.5; }
+  .clip i, .track[data-part='lead'] .clip i { forced-color-adjust: none; background: CanvasText; }
 }
 
 @keyframes selection-in { from { opacity: .25; } to { opacity: 1; } }
@@ -304,10 +323,37 @@
 
 @media (scripting: none) {
   .exhibit { display: none; }
-  .staticSteps details { border-top: 1px solid var(--demo-paper-line); }
-  .staticSteps summary { padding-block: 12px; min-height: 44px; font-weight: 620; }
-  .staticSteps p { color: var(--demo-caption); margin-bottom: 16px; }
-  .staticSteps details details { margin-inline-start: 12px; }
-  .staticSteps { container-type: inline-size; }
-  .staticSteps .notation { padding: 8px; border-radius: 2px; background: #f7f1e4; }
+  .staticSteps details { border-top: 1px solid var(--line); }
+  .staticSteps summary, .staticTakes summary { padding-block: 12px; min-height: 44px; font-weight: 620; }
+  .staticSteps p { color: var(--muted); margin-bottom: 16px; }
+  .staticComparison { padding-block: 18px; border-top: 1px solid var(--demo-paper-line); }
+  .staticComparison h3 { font: 600 1.75rem/1.3 var(--font-editorial); }
+  .staticComparison p { margin-block: 6px 12px; color: var(--demo-caption); }
+  .staticTakes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 18px; }
+  .staticTakes > div { min-width: 0; padding: 16px; border: 1px solid var(--demo-paper-line); container-type: inline-size; }
+  .staticTakes audio { width: 100%; }
+  .staticTakes a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  .staticTakes .notation { margin: 0; padding: 8px; border-radius: 2px; background: #f7f1e4; }
+}
+
+.compareControls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-block-end: 12px; }
+.compareControls .auditionButton {
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--demo-coral);
+  color: var(--demo-panel);
+}
+@media (hover: hover) and (pointer: fine) {
+  .compareControls .auditionButton:hover { background: #ffa58c; color: var(--demo-panel); }
+}
+.auditionButton:focus-visible { outline: 2px solid var(--demo-coral); outline-offset: 2px; }
+.audioError { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; flex-basis: 100%; color: var(--demo-muted); font-size: .8125rem; }
+.audioError a { color: var(--demo-coral); text-decoration: underline; }
+
+@media (max-width: 440px) {
+  .compareControls { column-gap: 6px; }
+  .compareControls .auditionButton, .compareControls .revisions button { padding-inline: 8px; }
 }

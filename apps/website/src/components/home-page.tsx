@@ -1,14 +1,19 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowDownRight, ArrowDownToLine, ArrowUp, ArrowUpRight, ChevronDown, FileMusic, FolderOpen, GitBranch } from 'lucide-react';
+import { ArrowDownRight, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { HeroListenLink } from './hero-listen-link';
-import { HeroSleeve } from './hero-sleeve';
+import { HeroRecording } from './hero-recording';
+import { DownloadSection } from './download-section';
+import type { InstallerRelease } from '../lib/installers';
+import { CollectionShelf } from './collection-shelf';
 import { HomeMotion } from './home-motion';
 import { ModelRoutes } from './model-routes';
 import { PracticeExamples } from './practice-examples';
 import { SamplePlayer } from './sample-player';
 import { WorkflowShowcase } from './workflow-showcase';
+import { WorkspaceFiles } from './workspace-files';
+import { DesktopWalkthrough } from './desktop-walkthrough';
 import { demo } from '../lib/demo';
 import { LanguageSwitch } from './language-switch';
 import { homeCopy } from '../lib/home-copy';
@@ -26,7 +31,7 @@ function Brand({ label }: { label: string }) {
   );
 }
 
-export function HomePage({ locale }: { locale: SiteLocale }) {
+export function HomePage({ locale, release }: { locale: SiteLocale; release?: Promise<InstallerRelease | null> }) {
   const copy = homeCopy[locale];
   return (
     <HomeMotion>
@@ -37,9 +42,9 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
           <nav className="main-nav" aria-label={copy.nav}>
             <a href="#listen">{copy.listen}</a>
             <a href="#workflow">{copy.workflow}</a>
-            <a href="#models">{copy.models}</a>
             <a href="#practice">{copy.practice}</a>
-            <a href="#faq">{copy.faq}</a>
+            <a href="#models">{copy.models}</a>
+            <a href="#download">{copy.download}</a>
           </nav>
           <div className="header-tools">
             <LanguageSwitch locale={locale} page="home" />
@@ -55,24 +60,35 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
       <main id="main" tabIndex={-1}>
         <section className="site-hero" aria-labelledby="hero-title">
           <div className="hero-inner">
+            <picture className="hero-backdrop">
+              <source media="(max-width: 539px), (max-width: 680px) and (min-height: 461px)" srcSet="/art/daybreak-valley.webp" />
+              <Image src="/art/daybreak-panorama.webp" alt="" width={1920} height={670} sizes="100vw" loading="eager" fetchPriority="high" />
+            </picture>
             <div className="hero-copy">
               <p className="site-kicker hero-kicker" data-hero-enter="0">{copy.kicker}</p>
               <h1 id="hero-title" data-hero-enter="1"><span>{copy.title[0]}</span>{locale === 'en' ? ' ' : null}<span>{copy.title[1]}</span></h1>
-              <p className="hero-intro" data-hero-enter="2">{copy.introduction}</p>
+              <p className="hero-intro" data-hero-enter="2">
+                <span>{copy.introduction[0]}</span>{locale === 'en' ? ' ' : null}<span>{copy.introduction[1]}</span>
+              </p>
               <div className="hero-actions" data-hero-enter="3">
                 <HeroListenLink locale={locale} />
-                <a className="hero-download-link" href={siteLinks.download} data-motion-link>{copy.desktop} <ArrowUpRight size={16} aria-hidden="true" /></a>
+                <a className="hero-detail-link" href="#workflow-compare" data-motion-link>{copy.hearAnEdit} <ArrowDownRight size={16} aria-hidden="true" /></a>
               </div>
             </div>
-            <HeroSleeve locale={locale} />
+            <HeroRecording locale={locale} />
           </div>
-          <nav className="model-strip" aria-label={copy.models}>
+          <nav className="model-strip" aria-label={copy.explore}>
             <div className="site-container hero-models">
-              <a href="#models" data-model-route="model-route-score" className="connection-link" data-motion-link>
-                <span><strong translate="no">LLM</strong><span>{copy.scoreModel}</span></span><ArrowDownRight size={17} aria-hidden="true" />
+              <a href="#desktop-walkthrough" className="connection-link film-link" data-motion-link>
+                <Image src="/video/desktop-walkthrough.webp" width={74} height={47} alt="" />
+                <span><strong>{copy.walkthrough}</strong><span>{copy.walkthroughDescription}</span></span>
+                <ArrowDownRight size={17} aria-hidden="true" />
               </a>
-              <a href="#models" data-model-route="model-route-song" className="connection-link" data-motion-link>
-                <span><strong translate="no">YuE2-Turbo</strong><span>{copy.songModel}</span></span><ArrowDownRight size={17} aria-hidden="true" />
+              <a href="#model-route-score" className="connection-link" data-motion-link>
+                <span><strong>{copy.scoreModel}</strong><span>{copy.scoreService}</span></span><ArrowDownRight size={17} aria-hidden="true" />
+              </a>
+              <a href="#model-route-song" className="connection-link" data-motion-link>
+                <span><strong>{copy.songModel}</strong><span>{copy.songService}</span></span><ArrowDownRight size={17} aria-hidden="true" />
               </a>
             </div>
           </nav>
@@ -87,8 +103,10 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
           </div>
           <div data-reveal="55"><SamplePlayer locale={locale} /></div>
           <div className="listen-foot">
+            <a href="#workflow-compare" className="listen-next" data-motion-link>{copy.nextComparison} <ArrowRight size={16} aria-hidden="true" /></a>
             <Link href={`${sitePath(locale, 'credits')}#sample-resources`}>{copy.sampleCredits} <ArrowUpRight size={14} aria-hidden="true" /></Link>
           </div>
+          <CollectionShelf locale={locale} />
         </section>
 
         <section id="workflow" className="site-container site-section workflow-section" aria-labelledby="workflow-title">
@@ -100,49 +118,16 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
             <p>{copy.workflowDescription}</p>
           </div>
           <div data-reveal="50"><WorkflowShowcase locale={locale} /></div>
+          <DesktopWalkthrough locale={locale} />
         </section>
-
-        <ModelRoutes locale={locale} />
 
         <PracticeExamples locale={locale} />
 
-        <section id="features" className="site-container site-section features-section" aria-labelledby="features-title">
-          <div className="section-lead" data-reveal="0">
-            <h2 id="features-title">{copy.workbench}</h2>
-          </div>
-          <div className="features-grid">
-            <article className="feature-card" data-reveal="0">
-              <h3><FolderOpen size={21} aria-hidden="true" />{copy.localProjects}</h3>
-              <p>{copy.localDescription}</p>
-            </article>
-            <article className="feature-card" data-reveal="55">
-              <h3><GitBranch size={21} aria-hidden="true" />{copy.versions}</h3>
-              <p>{copy.versionsDescription}</p>
-            </article>
-            <article className="feature-card" data-reveal="100">
-              <h3><FileMusic size={21} aria-hidden="true" />{copy.exports}</h3>
-              <dl className="format-list">
-                <div><dt>{copy.importLabel}</dt><dd>Guitar Pro, JSON</dd></div>
-                <div><dt>{copy.exportLabel}</dt><dd>Guitar Pro, JSON, MIDI, WAV</dd></div>
-              </dl>
-            </article>
-          </div>
-        </section>
+        <ModelRoutes locale={locale} />
 
-        <section id="download" className="site-container site-section download-section" aria-labelledby="download-title">
-          <div className="download-stage" data-reveal="0">
-            <div className="download-copy">
-              <h2 id="download-title">{copy.downloadTitle}</h2>
-              <p>macOS <span>·</span> Windows <span>·</span> Linux</p>
-            </div>
-            <div className="download-links">
-              <Button asChild variant="default" className="site-cta site-cta-download">
-                <a href={siteLinks.download}>{copy.download} <ArrowDownToLine size={18} aria-hidden="true" /></a>
-              </Button>
-              {siteLinks.source ? <a className="site-text-link" href={siteLinks.source} target="_blank" rel="noreferrer" data-motion-link>{copy.viewSource} <ArrowUpRight size={16} aria-hidden="true" /></a> : null}
-            </div>
-          </div>
-        </section>
+        <WorkspaceFiles locale={locale} />
+
+        <DownloadSection locale={locale} release={release} links={siteLinks} />
 
         <section id="faq" className="site-container site-section faq-section" aria-labelledby="faq-title">
           <div className="faq-intro" data-reveal="0">
@@ -163,6 +148,8 @@ export function HomePage({ locale }: { locale: SiteLocale }) {
       <footer className="site-container site-footer">
         <Brand label={copy.home} />
         <nav aria-label={copy.footer}>
+          <Link href={sitePath(locale, 'works')}>{copy.collection}</Link>
+          <a href="#faq">{copy.faq}</a>
           {siteLinks.guide ? <a href={siteLinks.guide} target="_blank" rel="noreferrer">{copy.guide}</a> : null}
           <Link href={sitePath(locale, 'credits')}>{copy.credits}</Link>
           <a href="#top">{copy.top} <ArrowUp size={14} aria-hidden="true" /></a>

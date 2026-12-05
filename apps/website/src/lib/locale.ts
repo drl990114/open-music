@@ -1,5 +1,7 @@
+import type { WorkSlug } from './works';
+
 export type SiteLocale = 'zh-CN' | 'en';
-export type SitePage = 'home' | 'credits';
+export type SitePage = 'home' | 'credits' | 'works' | `works/${WorkSlug}`;
 
 export const siteLanguageNames = {
   'zh-CN': '简体中文',
@@ -7,7 +9,7 @@ export const siteLanguageNames = {
 } satisfies Record<SiteLocale, string>;
 
 export function siteEntryPath(page: SitePage) {
-  return page === 'credits' ? '/credits' : '/';
+  return page === 'home' ? '/' : `/${page}`;
 }
 
 export function sitePath(locale: SiteLocale, page: SitePage) {

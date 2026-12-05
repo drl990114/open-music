@@ -1,54 +1,47 @@
 'use client';
 
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import { Check, ChevronDown, Languages } from 'lucide-react';
 import { siteEntryPath, siteLanguageNames, type SiteLocale, type SitePage } from '../lib/locale';
+import { FloatingDetails } from './floating-details';
 
 const locales = ['zh-CN', 'en'] as const;
 
-export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: SitePage }) {
-  const disclosure = useRef<HTMLDetailsElement>(null);
-  const trigger = useRef<HTMLElement>(null);
-  const label = locale === 'en' ? 'Website language' : '网站语言';
+function readingFragment(page: SitePage) {
+  const fragment = window.location.hash;
+  const reading = page === 'home' ? document.querySelector<HTMLElement>('main > section[data-home-current-chapter]') : null;
+  const target = fragment ? document.getElementById(fragment.slice(1)) : null;
+  return reading?.id && !reading.contains(target) ? `#${reading.id}` : fragment;
+}
 
-  useEffect(() => {
-    function dismissOutside(event: PointerEvent) {
-      const menu = disclosure.current;
-      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
-    }
-    document.addEventListener('pointerdown', dismissOutside);
-    return () => document.removeEventListener('pointerdown', dismissOutside);
-  }, []);
+export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: SitePage }) {
+  const label = locale === 'en' ? 'Website language' : '网站语言';
+  const chapterAtOpen = useRef<string | null>(null);
 
   function keepLocation(event: MouseEvent<HTMLAnchorElement>) {
     const link = event.currentTarget;
     const params = new URLSearchParams(window.location.search);
     params.set('lang', link.hreflang);
-    link.href = `${link.pathname}?${params}${window.location.hash}`;
+    const destination = chapterAtOpen.current ?? readingFragment(page);
+    link.href = `${link.pathname}?${params}${destination}`;
   }
 
   return (
-    <details
+    <FloatingDetails
       className="site-language"
-      ref={disclosure}
-      onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-      }}
       onKeyDown={event => {
-        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target === trigger.current) {
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target === event.currentTarget.querySelector('summary')) {
           event.preventDefault();
           event.currentTarget.open = true;
-          event.currentTarget.querySelector('a')?.focus();
-          return;
+          event.currentTarget.querySelector('a')?.focus({ preventScroll: true });
         }
-        if (event.key !== 'Escape' || !event.currentTarget.open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.open = false;
-        trigger.current?.focus();
       }}
     >
-      <summary className="site-language-trigger" ref={trigger}>
+      <summary className="site-language-trigger"
+        onPointerDown={() => { chapterAtOpen.current = readingFragment(page); }}
+        onKeyDown={event => {
+          if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) chapterAtOpen.current = readingFragment(page);
+        }}>
         <Languages size={16} aria-hidden="true" />
         <span className="language-name" lang={locale} translate="no">{siteLanguageNames[locale]}</span>
         <span className="language-short" lang={locale} translate="no">{locale === 'en' ? 'EN' : '中文'}</span>
@@ -74,6 +67,6 @@ export function LanguageSwitch({ locale, page }: { locale: SiteLocale; page: Sit
           </li>
         ))}
       </ul>
-    </details>
+    </FloatingDetails>
   );
 }

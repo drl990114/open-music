@@ -7,7 +7,7 @@
   --sample-ease: cubic-bezier(.22, 1, .36, 1);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  grid-template-areas: "deck notes" "console console";
+  grid-template-areas: "deck notes" "console console" "cues cues";
   isolation: isolate;
   overflow: clip;
   border: 1px solid #34332c;
@@ -176,6 +176,7 @@
   font: 550 clamp(2.15rem, 4.2vw, 4.6rem)/1.05 var(--font-editorial);
   letter-spacing: -.055em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 :lang(en) .sample-player .sample-title { font-weight: 475; }
 .sample-description { max-width: 44ch; margin: 14px 0 0; color: #554f44; font-size: .94rem; line-height: 1.65; }
@@ -190,6 +191,54 @@
 .sample-specs > div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding-top: 9px; }
 .sample-specs dt { color: #59554b; font: 500 .75rem/1.25 var(--font-sans); }
 .sample-specs dd { margin: 0; font: 550 clamp(1.15rem, 1.6vw, 1.55rem)/1.1 var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.sample-cues {
+  grid-area: cues;
+  min-width: 0;
+  padding: clamp(20px, 2.5vw, 32px) clamp(18px, 2.8vw, 42px);
+  background: var(--surface);
+  color: var(--sample-ink);
+  color-scheme: light;
+}
+.sample-cues-title {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font: 580 13px/1.4 var(--font-sans);
+  letter-spacing: .045em;
+}
+.sample-cues-title:lang(en) { font: 500 12px/1.5 var(--font-mono); text-transform: uppercase; }
+.sample-cues ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+}
+.sample-cues li + li { border-inline-start: 1px solid var(--line); }
+.sample-cues .om-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 76px;
+  padding: 15px clamp(10px, 1.4vw, 23px);
+  border: 0;
+  border-radius: 0;
+  color: var(--foreground);
+  text-align: start;
+  white-space: normal;
+}
+.sample-cue-time { color: var(--accent); font: 12px/1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
+.sample-cue-copy { display: grid; gap: 4px; }
+.sample-cue-copy strong { font-size: 18px; font-weight: 610; letter-spacing: -.03em; }
+.sample-cue-copy small { color: var(--muted); font: 400 13px/1.55 var(--font-sans); }
+.sample-cue-icon { align-self: start; margin-top: 2px; color: var(--muted); }
+.sample-cues .om-button[aria-current] { background: #f5e7d9; box-shadow: inset 0 -2px var(--accent); }
+.sample-cues .om-button[aria-current] :is(strong, svg) { color: var(--accent); }
+.sample-cues .om-button:focus-visible { outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .sample-cues .om-button:hover { background: var(--surface-soft); }
+}
 
 .sample-console {
   grid-area: console;
@@ -352,12 +401,15 @@
 }
 
 @media (max-width: 760px) {
-  .sample-player { grid-template-columns: minmax(0, 1fr); grid-template-areas: "notes" "console" "deck"; }
+  .sample-player { grid-template-columns: minmax(0, 1fr); grid-template-areas: "notes" "console" "cues" "deck"; }
   .sample-content { padding: clamp(20px, 4.5vw, 32px); }
   .sample-deck { width: min(80%, 380px); }
   .sample-exhibit { padding-block: 20px 24px; border-inline-end: 0; }
   .sample-console { grid-template-columns: minmax(0, 1fr); row-gap: 14px; }
   .sample-controls { flex-wrap: wrap; }
+  .sample-cues ol { grid-template-columns: minmax(0, 1fr); }
+  .sample-cues li + li { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .sample-cues .om-button { min-height: 64px; padding: 10px 7px; gap: 12px; }
 }
 @media (min-width: 650px) and (max-width: 760px) {
   .sample-console { grid-template-columns: max-content minmax(0, 1fr); gap: 15px; }
@@ -389,6 +441,8 @@
 
 @media (forced-colors: active) {
   .sample-player { border: 1px solid CanvasText; }
+  .sample-cues .om-button[aria-current] { border-inline-start: 3px solid Highlight; }
+  .sample-cue-icon { stroke: ButtonText; }
   .sample-player .sample-controls .om-button, .sample-rate { border-color: ButtonText; }
   .sample-player .sample-loop[aria-pressed='true'] { outline: 2px solid Highlight; outline-offset: -4px; }
   .sample-player .sample-progress { appearance: auto; }

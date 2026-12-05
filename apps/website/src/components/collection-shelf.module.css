@@ -1,0 +1,30 @@
+.shelf { padding-block-start: clamp(1.6rem, 4vw, 3.75rem); }
+.head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem 1rem; justify-content: space-between; margin-bottom: .8rem; }
+.head h3 { font: 540 clamp(1.8rem, 3vw, 3rem)/1.1 var(--font-editorial); letter-spacing: -.045em; }
+.head a, .direct { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--muted); font-size: .88rem; font-weight: 550; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.8rem, 2.2vw, 2.1rem); }
+.art { display: block; isolation: isolate; position: relative; overflow: clip; aspect-ratio: 2.4; border-radius: 5px; background: #282526; }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 50%; }
+.art::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(0deg,#16121983,transparent); }
+.action { position: absolute; z-index: 1; left: clamp(.55rem, 1.3vw, 1.3rem); bottom: clamp(.55rem, 1.3vw, 1.3rem); display: flex; align-items: center; gap: .4rem; min-height: 30px; padding-inline: .65rem .8rem; border: 1px solid #ffffff40; border-radius: 99px; background: #161619d4; color: white; font-size: .8rem; font-weight: 570; }
+.preview audio { display: none; }
+.track { display: flex; align-items: start; justify-content: space-between; min-height: 44px; gap: .5rem; padding-block: .8rem; }
+.track h4 { font: 570 clamp(1.1rem, 1.7vw, 1.6rem)/1.28 var(--font-editorial); letter-spacing: -.025em; }
+.track p { color: var(--muted); margin-top: .2rem; font-size: .82rem; }
+.track p i { font-style: normal; padding-inline: .22rem; }
+.track svg { margin-top: .13rem; }
+@media (hover:hover) and (pointer:fine) {
+  .art:hover .action { color: var(--studio); background: var(--paper, #fff8e9); }
+  .head a:hover, .track:hover h4, .direct:hover { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+}
+@media (max-width: 680px) {
+  .art { aspect-ratio: 1.1; }
+  .track { gap: .2rem; }
+  .track svg { width: 14px; }
+}
+
+@media (max-width: 19rem) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .art { aspect-ratio: 1.75; }
+  .action { max-width: calc(100% - 1rem); }
+}

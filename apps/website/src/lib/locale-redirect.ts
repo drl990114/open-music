@@ -25,12 +25,12 @@ function browserLocale(acceptLanguage: string | null): SiteLocale {
   return 'zh-CN';
 }
 
-export function redirectToSiteLocale(request: NextRequest, page: SitePage) {
+export function redirectToSiteLocale(request: NextRequest, page: SitePage, slug?: string) {
   const destination = request.nextUrl.clone();
   const selection = supportedLocale(destination.searchParams.get('lang'));
   const locale = selection ?? supportedLocale(request.cookies.get(preferenceCookie)?.value)
     ?? browserLocale(request.headers.get('accept-language'));
-  destination.pathname = sitePath(locale, page);
+  destination.pathname = sitePath(locale, page) + (slug ? '/' + encodeURIComponent(slug) : '');
   destination.searchParams.delete('lang');
 
   // Keep the browser on the host where its language preference was saved.

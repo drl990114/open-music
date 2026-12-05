@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 
-export function CopyPracticePrompt({ prompt, promptId, title, labels }: {
-  prompt: string;
-  promptId: string;
-  title: string;
+export function CopyText({ text, targetId, context, className, labels }: {
+  text: string;
+  targetId: string;
+  context?: string;
+  className: string;
   labels: { copy: string; copied: string; failed: string };
 }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -23,13 +24,13 @@ export function CopyPracticePrompt({ prompt, promptId, title, labels }: {
     const request = ++latest.current;
     window.clearTimeout(resetTimer.current);
     try {
-      await navigator.clipboard.writeText(prompt);
+      await navigator.clipboard.writeText(text);
       if (request !== latest.current) return;
       setStatus('copied');
       resetTimer.current = window.setTimeout(() => setStatus('idle'), 2000);
     } catch {
       if (request !== latest.current) return;
-      const element = document.getElementById(promptId);
+      const element = document.getElementById(targetId);
       const selection = window.getSelection();
       if (element && selection) {
         const range = document.createRange();
@@ -41,12 +42,14 @@ export function CopyPracticePrompt({ prompt, promptId, title, labels }: {
     }
   }
 
-  return <div className="practice-copy">
-    <Button type="button" size="sm" variant="ghost" aria-label={`${labels.copy} · ${title}`} onClick={copy}>
+  const actionName = context ? `${labels.copy} · ${context}` : labels.copy;
+  const accessibleName = status === 'copied' ? `${labels.copied} · ${actionName}` : actionName;
+  return <div className={className}>
+    <Button type="button" size="sm" variant="ghost" aria-label={accessibleName} onClick={copy}>
       {status === 'copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-      <span className="practice-copy-label" data-label={labels.copy} aria-hidden="true"><span>{status === 'copied' ? labels.copied : labels.copy}</span></span>
+      <span data-copy-label={labels.copy} aria-hidden="true"><span>{status === 'copied' ? labels.copied : labels.copy}</span></span>
     </Button>
-    <span className={status === 'failed' ? 'practice-copy-error' : 'sr-only'} role="status">
+    <span className={status === 'failed' ? undefined : 'sr-only'} data-copy-error={status === 'failed' ? '' : undefined} role="status">
       {status === 'failed' ? labels.failed : status === 'copied' ? labels.copied : ''}
     </span>
   </div>;

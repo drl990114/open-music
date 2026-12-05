@@ -5,17 +5,23 @@ import { CreditsPage } from '../apps/website/src/components/credits-page';
 import { ModelRoutes } from '../apps/website/src/components/model-routes';
 
 describe.each(['zh-CN', 'en'] as const)('%s model routes and credits', locale => {
-  it('connects each native choice to its label, output, setup, and guide', () => {
+  it('serves both original model fragments with readable outcomes, setup steps and examples', () => {
     const document = new JSDOM(renderToStaticMarkup(<ModelRoutes locale={locale} />)).window.document;
-    for (const mode of ['score', 'song']) {
-      const choice = document.querySelector<HTMLInputElement>(`#model-route-${mode}`)!;
-      const panel = document.getElementById(choice.getAttribute('aria-controls')!)!;
-      expect(choice.checked).toBe(mode === 'score');
-      expect(choice.labels?.[0]?.textContent).toContain(mode === 'score' ? 'LLM' : 'YuE2-Turbo');
-      expect(panel.querySelectorAll('dl > div > dd')).toHaveLength(2);
-      expect(panel.textContent).toContain(mode === 'score' ? 'Ollama' : 'HTTPS');
-      expect(panel.querySelector('a')!.href).toContain(mode === 'score' ? '#workflow' : '#deploy-the-accelerated-service');
+    const score = document.querySelector('article#model-route-score')!;
+    const song = document.querySelector('article#model-route-song')!;
+    for (const route of [score, song]) {
+      expect(route.querySelector('h3')?.id).toBe(route.getAttribute('aria-labelledby'));
+      expect(route.closest('[hidden], [aria-hidden="true"], details')).toBeNull();
+      expect(route.querySelector('details summary')?.textContent).toBeTruthy();
+      expect(route.querySelector('figure figcaption')?.textContent).toBeTruthy();
     }
+    expect(score.textContent).toContain('Ollama');
+    expect(score.textContent).toContain('96 BPM');
+    expect(score.querySelector('a')?.getAttribute('href')).toBe('#workflow');
+    expect(song.textContent).toMatch(/FLAC.*ABC/);
+    expect(song.querySelector('blockquote')?.textContent).toBeTruthy();
+    expect(song.querySelector('details')?.textContent).toContain('HTTPS');
+    expect(song.querySelector('a')?.getAttribute('href')).toContain('#deploy-the-accelerated-service');
   });
 
   it('resolves each contents link and associates each recording with its own license', () => {
@@ -39,5 +45,14 @@ describe.each(['zh-CN', 'en'] as const)('%s model routes and credits', locale =>
     ]);
     expect(document.querySelector('a[download]')?.getAttribute('href')).toBe('/scores/daybreak-drive.gp');
     expect(document.querySelector('a[href$="#listen"]')?.getAttribute('href')).toBe(locale === 'en' ? '/en#listen' : '/zh#listen');
+    const prefix = locale === 'en' ? '/en' : '/zh';
+    for (const [group, file, back] of [
+      ['collection', '/works/credits.txt', prefix + '/works'],
+      ['practice', '/practice/credits.txt', prefix + '#practice'],
+    ]) {
+      const section = document.getElementById(group + '-credits')?.closest('section');
+      expect(section?.querySelector('a[hreflang="en"]')?.getAttribute('href')).toBe(file);
+      expect(section?.querySelector('a:not([hreflang])')?.getAttribute('href')).toBe(back);
+    }
   });
 });

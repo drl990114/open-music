@@ -4,12 +4,13 @@
   --practice-accent: #ad391f;
   --thumbnail: clamp(58px, 6.5vw, 91px);
   --column-gap: clamp(12px, 2.2vw, 32px);
+  container-type: inline-size;
   color: var(--practice-ink);
   border-block-start: 2px solid var(--practice-ink);
 }
 
 .exercise { border-block-end: 1px solid var(--practice-rule); }
-.exercise[open] { background: #eee8db; }
+.exercise[open] { background: #f1ecdf; }
 .exercise summary { list-style: none; cursor: pointer; }
 .exercise summary::-webkit-details-marker { display: none; }
 .exercise summary:focus-visible { outline: 2px solid var(--practice-accent); outline-offset: -3px; }
@@ -24,6 +25,7 @@
   font: 560 clamp(1.3rem, 2.4vw, 2.3rem)/1.2 var(--font-editorial);
   letter-spacing: -.04em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .parameters { display: flex; flex-wrap: wrap; justify-content: end; gap: .25em 1.3em; align-items: center; color: #5e554a; font: 500 .78rem/1.6 var(--font-sans); }
 .parameters span { white-space: nowrap; }
@@ -31,16 +33,37 @@
 .chevron { justify-self: end; color: #645a4d; }
 .exercise[open] .chevron { transform: rotate(180deg); color: var(--practice-accent); }
 .sheet {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: clamp(16px, 3vw, 42px);
-  padding: 0 clamp(10px, 1.8vw, 26px) clamp(20px, 2vw, 30px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, .72fr);
+  gap: 20px clamp(20px, 4vw, 68px);
+  padding: 6px clamp(14px, 2.2vw, 32px) clamp(16px, 2vw, 30px);
   padding-inline-start: calc(var(--thumbnail) + var(--column-gap) + clamp(10px, 1.8vw, 26px));
 }
-.promptGroup { border-inline-start: 2px solid var(--practice-accent); padding-inline-start: clamp(12px, 1.5vw, 20px); }
-.promptLabel { display: block; margin-bottom: 5px; color: var(--practice-accent); font: 600 .76rem/1.5 var(--font-sans); }
-.prompt { max-width: 65ch; margin: 0; color: #443d34; font: 400 clamp(.94rem, 1.18vw, 1.09rem)/1.65 var(--font-sans); text-wrap: pretty; }
+.listeningNotes { border-inline-start: 2px solid var(--practice-accent); padding-inline-start: clamp(13px, 1.5vw, 23px); }
+.listeningNotes h4 { margin: 0 0 8px; font: 540 clamp(1.15rem, 1.65vw, 1.65rem)/1.2 var(--font-editorial); letter-spacing: -.025em; }
+.listeningNotes p, .prompt, .how { margin: 0; color: #4f473c; font: 400 .94rem/1.65 var(--font-sans); text-wrap: pretty; }
+.listeningNotes .libraryTitle { margin: -.15rem 0 .5rem; color: #60584c; font-size: .8rem; }
+.libraryTitle span { margin-inline-start: .2em; font-weight: 550; }
+.recording { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; gap: 5px; min-width: 0; }
+.recording audio { display: block; width: min(100%, 320px); height: 44px; color-scheme: light; }
+.recordActions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; max-width: 100%; }
+.recording .loop { min-height: 44px; gap: 6px; padding-inline: 7px; color: #50483e; font-size: .82rem; }
+.recording .loop[aria-pressed="true"] { background: #e0d9c6; color: #66321d; }
+.audioLink { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: .88rem; font-weight: 600; text-underline-offset: 3px; }
+.audioLink span { font: 500 .74rem var(--font-mono); }
+.recording .download {
+  justify-content: start; flex-wrap: wrap; max-width: 100%; min-height: 44px; gap: 4px 8px; padding-inline: 7px; white-space: normal;
+  color: var(--practice-accent); font-size: .85rem; font-weight: 600; text-decoration: none;
+}
+.download span { border-inline-start: 1px solid var(--practice-rule); padding-inline-start: 8px; color: #60584c; font: 500 .74rem var(--font-mono); }
+.variation { grid-column: 1 / -1; border-block-start: 1px solid var(--practice-rule); }
+.variation > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; color: #53483a; font-size: .85rem; font-weight: 550; }
+.variation[open] > summary svg { transform: rotate(90deg); }
+.promptGroup { max-width: 69ch; padding: 2px 0 6px; }
+.how { font-size: .84rem; }
+.promptLabel { display: block; margin-block: 14px 3px; color: var(--practice-accent); font: 600 .76rem/1.5 var(--font-sans); }
+.prompt { margin-bottom: 14px; }
+.credits { display: inline-flex; align-items: center; min-height: 44px; color: #5e554a; font-size: .77rem; text-underline-offset: 3px; }
 .exercise :global(.practice-copy) { flex: none; margin: 0; }
 .exercise :global(.practice-copy .om-button) {
   min-height: 44px;
@@ -54,10 +77,10 @@
 }
 .exercise :global(.practice-copy .om-button:hover) { background: #423a30; }
 .exercise :global(.practice-copy .om-button:focus-visible) { outline: 2px solid var(--practice-accent); outline-offset: 3px; }
-.exercise :global(.practice-copy-label) { display: inline-grid; }
-.exercise :global(.practice-copy-label > span), .exercise :global(.practice-copy-label)::before { grid-area: 1 / 1; }
-.exercise :global(.practice-copy-label)::before { content: attr(data-label); visibility: hidden; }
-.exercise :global(.practice-copy-error) { display: block; margin-top: 6px; max-width: 19ch; color: var(--practice-accent); }
+.exercise [data-copy-label] { display: inline-grid; }
+.exercise [data-copy-label] > span, .exercise [data-copy-label]::before { grid-area: 1 / 1; }
+.exercise [data-copy-label]::before { content: attr(data-copy-label); visibility: hidden; }
+.exercise [data-copy-error] { display: block; margin-top: 6px; max-width: 19ch; color: var(--practice-accent); }
 
 .study {
   --dot: #ffebc9;
@@ -143,13 +166,18 @@
   .name { grid-area: title; }
   .parameters { grid-area: parameters; justify-content: start; }
   .chevron { grid-area: chevron; }
-  .sheet { align-items: start; flex-direction: column; gap: 13px; }
+  .sheet { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-inline-start: clamp(12px, 4vw, 24px); }
+  .recording { gap: 2px; }
 }
 @media (max-width: 420px) {
   .sheet { padding-inline: 12px; }
 }
+@container (max-width: 13em) {
+  .summary { grid-template-columns: minmax(0, 1fr) 20px; grid-template-areas: 'title chevron' 'parameters chevron'; }
+  .study { display: none; }
+}
 @media (scripting: none) {
-  .exercise :global(.practice-copy) { display: none; }
+  .exercise :global(.practice-copy), .recording audio, .recording .loop { display: none; }
   .prompt { user-select: all; }
 }
 @media (forced-colors: active) {

@@ -2,9 +2,10 @@
 
 import Image from 'next/image';
 import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { ChevronDown, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
+import { AudioLines, ChevronDown, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
 import { Button } from '@openmusic/ui';
-import { demo } from '../lib/demo';
+import { cueRange, demo, demoCues, formatDemoTime } from '../lib/demo';
+import { preloadVisibleRecording } from '../lib/media-preload';
 import type { SiteLocale } from '../lib/locale';
 import './sample-player-motion.css';
 
@@ -15,6 +16,13 @@ const copy = {
     tracks: '音轨',
     bars: '小节',
     description: '内置示范曲由拨片贝斯开场，两把电吉他、鼓组和风琴随后加入。',
+    guide: '段落导听',
+    cueAction: '从这里试听',
+    cues: {
+      bridge: ['舒缓桥段', '鼓声歇一小节，风琴托住长音。'],
+      bass: ['贝斯展示', '听拨片贝斯走出一串八分音符。'],
+      guitar: ['吉他独奏', '主音吉他接过旋律，节奏吉他切入短和弦。'],
+    },
     play: '播放示范曲',
     playKey: '播放',
     pauseKey: '暂停',
@@ -47,6 +55,13 @@ const copy = {
     tracks: 'Tracks',
     bars: 'Bars',
     description: 'The built-in demo opens with picked bass, then adds two guitars, drums, and organ.',
+    guide: 'Listening guide',
+    cueAction: 'Play from here',
+    cues: {
+      bridge: ['Quiet bridge', 'The drums drop out for a bar as the organ holds a chord.'],
+      bass: ['Bass break', 'Follow the picked bass through a run of eighth notes.'],
+      guitar: ['Guitar solo', 'Lead guitar takes the melody over short rhythm chords.'],
+    },
     play: 'Play demo',
     playKey: 'Play',
     pauseKey: 'Pause',
@@ -83,11 +98,6 @@ const Waveform = memo(function Waveform() {
   </div>;
 });
 
-function formatTime(seconds: number) {
-  const wholeSeconds = Math.floor(Math.max(0, seconds));
-  return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`;
-}
-
 function progressPercent(time: number, duration: number) {
   return `${Math.min(100, Math.max(0, time / duration * 100))}%`;
 }
@@ -106,6 +116,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   const scrubPointer = useRef<number | null>(null);
   const requestRef = useRef(0);
   const pendingRef = useRef(false);
+  const pendingCue = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [playbackActive, setPlaybackActive] = useState(false);
   const [pending, setPending] = useState(false);
@@ -129,7 +140,9 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
 
   useEffect(() => {
     const audio = audioRef.current;
+    const stopPreload = audio && preloadVisibleRecording(audio, audio.closest('.sample-console') ?? audio);
     return () => {
+      stopPreload?.();
       requestRef.current += 1;
       pendingRef.current = false;
       audio?.pause();
@@ -190,33 +203,48 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
     setPending(false);
   }
 
-  async function togglePlayback() {
+  async function playFrom(cueTime?: number) {
     const audio = audioRef.current;
     if (!audio) return;
 
     // WebKit can report ended before it marks the element paused or emits ended.
-    if ((!audio.paused && !audio.ended) || pendingRef.current) {
+    const alreadyPlaying = (!audio.error && !audio.paused && !audio.ended) || pendingRef.current;
+    if (cueTime === undefined && alreadyPlaying) {
       requestRef.current += 1;
+      pendingCue.current = null;
       settlePlayback();
       audio.pause();
       return;
     }
 
+    const reloading = Boolean(audio.error);
+    if (reloading) audio.load();
+    if (cueTime !== undefined) {
+      if (!reloading && canSeek) {
+        audio.currentTime = cueTime;
+        setCurrentTime(cueTime);
+      } else {
+        // Keep play() inside the user gesture even if the recording has no metadata yet.
+        pendingCue.current = cueTime;
+      }
+      if (alreadyPlaying) return;
+    } else if (audio.ended) {
+      audio.currentTime = 0;
+    }
     const request = ++requestRef.current;
     setError(null);
     pendingRef.current = true;
     setPending(true);
-    if (audio.error) audio.load();
-    if (audio.ended) audio.currentTime = 0;
 
     try {
       await audio.play();
       if (request !== requestRef.current) return;
       settlePlayback();
-    } catch {
+    } catch (cause) {
       if (request !== requestRef.current) return;
+      pendingCue.current = null;
       settlePlayback();
-      setError('playbackError');
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError('playbackError');
     }
   }
 
@@ -226,12 +254,20 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
     setCanSeek(valid);
     if (valid) {
       setDuration(audioDuration);
+      if (pendingCue.current !== null) {
+        const target = Math.min(audioDuration, pendingCue.current);
+        pendingCue.current = null;
+        audio.currentTime = target;
+        setCurrentTime(target);
+      }
     }
   }, []);
   const registerAudio = useCallback((audio: HTMLAudioElement | null) => {
     audioRef.current = audio;
+    if (!audio) return;
+    audio.dataset.sampleReady = '';
     // Preloaded audio can have metadata before React attaches event handlers.
-    if (audio && audio.readyState >= HTMLMediaElement.HAVE_METADATA) updateDuration(audio);
+    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) updateDuration(audio);
   }, [updateDuration]);
 
   function seek(seconds: number) {
@@ -280,16 +316,21 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
         </dl>
       </div>
       <div className="sample-console">
-        <div className="sample-controls">
+        <form className="sample-controls" action={demo.audioUrl} method="get" onSubmit={event => {
+          if (!audioRef.current) return;
+          event.preventDefault();
+          void playFrom();
+        }}>
           <Button
+            type="submit"
             className="sample-play-button"
             variant="default"
+            id="sample-play-control"
             data-sample-toggle=""
             data-sample-playing={playing || pending}
             aria-label={pending ? text.cancel : playing ? text.pause : atEnd && !error ? text.replay : text.play}
             aria-describedby={statusId}
             aria-busy={buffering}
-            onClick={() => void togglePlayback()}
           >
             <span className="sample-play-icon" data-loading={buffering}>
               {buffering ? <LoaderCircle size={22} aria-hidden="true" /> : playing ? <Pause size={21} fill="currentColor" aria-hidden="true" /> : atEnd && !error ? <RotateCcw size={21} aria-hidden="true" /> : <Play size={21} fill="currentColor" aria-hidden="true" />}
@@ -317,13 +358,13 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             </select>
             <ChevronDown size={12} aria-hidden="true" />
           </label>
-        </div>
+        </form>
         <div className="sample-monitor">
           <div className="sample-transport-meta">
             <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true">
               <span className="sample-signal" data-playing={playbackActive} aria-hidden="true" />{playbackStatus}
             </p>
-            <span className="sample-time"><strong>{formatTime(position)}</strong> / {formatTime(duration)}</span>
+            <span className="sample-time"><strong>{formatDemoTime(position)}</strong> / {formatDemoTime(duration)}</span>
           </div>
           <div
             ref={timelineRef}
@@ -336,7 +377,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
               if (!bounds.width) return;
               const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
               timeline.style.setProperty('--sample-hover', `${fraction * 100}%`);
-              timeline.dataset.previewTime = formatTime(fraction * duration);
+              timeline.dataset.previewTime = formatDemoTime(fraction * duration);
             }}
             onPointerLeave={event => { delete event.currentTarget.dataset.previewTime; }}
           >
@@ -344,7 +385,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             <input
               className="sample-progress"
               aria-label={text.progress}
-              aria-valuetext={text.elapsed(formatTime(position), formatTime(duration))}
+              aria-valuetext={text.elapsed(formatDemoTime(position), formatDemoTime(duration))}
               type="range"
               min={0}
               max={duration}
@@ -388,13 +429,16 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
           <p role="alert">{text[error]} {text.retry}</p>
           <a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a>
         </div>}
-        <noscript><style>{'.sample-console .sample-controls, .sample-console .sample-monitor { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
+        <noscript><style>{'.sample-console .sample-loop, .sample-console .sample-rate, .sample-console .sample-monitor, .sample-player .sample-cues { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
         <audio
           className="sample-native-audio"
+          data-recording-title={text.title}
+          data-recording-artwork={demo.coverUrl}
+          data-recording-control="sample-play-control"
           controls
           ref={registerAudio}
           src={demo.audioUrl}
-          preload="metadata"
+          preload="none"
           loop={loop}
           onRateChange={event => setSpeed(event.currentTarget.playbackRate)}
           onLoadedMetadata={event => updateDuration(event.currentTarget)}
@@ -411,6 +455,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             }
           }}
           onPause={() => {
+            if (audioRef.current?.paused) pendingCue.current = null;
             setPlaying(false);
             setPlaybackActive(false);
           }}
@@ -423,6 +468,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
           }}
           onError={() => {
             requestRef.current += 1;
+            pendingCue.current = null;
             settlePlayback();
             scrubPointer.current = null;
             setScrubTime(null);
@@ -434,6 +480,34 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
         />
         <noscript><a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a></noscript>
       </div>
+      <section className="sample-cues" aria-labelledby="sample-cues-title">
+        <h4 id="sample-cues-title" className="sample-cues-title">{text.guide}</h4>
+        <ol>
+          {demoCues.map(cue => {
+            const { start, end } = cueRange(cue);
+            // Media clocks can round a seek a fraction of a millisecond before the score marker.
+            const playheadMs = Math.round(currentTime * 1000);
+            const current = !error && playheadMs >= Math.round(start * 1000) && playheadMs < Math.round(end * 1000);
+            const [title, note] = text.cues[cue.id];
+            const bars = locale === 'en' ? `Bars ${cue.firstBar}–${cue.lastBar}` : `第 ${cue.firstBar}–${cue.lastBar} 小节`;
+            const Icon = current && playbackActive ? AudioLines : Play;
+            return <li key={cue.id}>
+              <Button variant="ghost" data-sample-cue={cue.id}
+                aria-current={current ? 'true' : undefined}
+                aria-describedby={`sample-cue-note-${cue.id}`}
+                onClick={() => void playFrom(start)}>
+                <span className="sr-only">{text.cueAction} </span>
+                <span className="sample-cue-time">{formatDemoTime(start)}</span>
+                <span className="sample-cue-copy">
+                  <strong>{title}</strong>
+                  <small id={`sample-cue-note-${cue.id}`} aria-hidden="true"><span className="sample-cue-bars">{bars}</span> · {note}</small>
+                </span>
+                <Icon className="sample-cue-icon" size={16} aria-hidden="true" />
+              </Button>
+            </li>;
+          })}
+        </ol>
+      </section>
     </div>
   );
 }

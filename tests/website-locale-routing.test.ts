@@ -1,7 +1,10 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { GET as home } from '../apps/website/src/app/route';
+import { GET as works } from '../apps/website/src/app/works/route';
+import { GET as work } from '../apps/website/src/app/works/[slug]/route';
 import { GET as credits } from '../apps/website/src/app/credits/route';
+import { proxy } from '../apps/website/src/proxy';
 
 const origin = 'https://www.open-music.art';
 
@@ -29,6 +32,23 @@ describe('website language entry points', () => {
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(response.headers.get('vary')).toMatch(/Accept-Language, Cookie/i);
     expect(response.headers.has('set-cookie')).toBe(false);
+  });
+
+  it('keeps the collection and individual song when a reader changes language', async () => {
+    expect(works(request('/works?lang=en')).headers.get('location')).toBe('/en/works');
+    const response = await work(request('/works/stairwell-dust?lang=zh-CN&ref=share'), { params: Promise.resolve({ slug: 'stairwell-dust' }) });
+    expect(response.headers.get('location')).toBe('/zh/works/stairwell-dust?ref=share');
+  });
+
+  it('carries an old score link to the localized 404 while preserving media errors', async () => {
+    const old = await work(request('/works/old-score?lang=en&ref=letter'), { params: Promise.resolve({ slug: 'old-score' }) });
+    expect(old.headers.get('location')).toBe('/en/works/old-score?ref=letter');
+    expect(proxy(request('/en/works/old-score')).status).toBe(404);
+    expect(proxy(request('/zh/works/%73tairwell-dust')).status).toBe(200);
+    expect(proxy(request('/en/works/%E0%A4')).status).toBe(400);
+    const audio = await work(request('/works/unavailable.mp3'), { params: Promise.resolve({ slug: 'unavailable.mp3' }) });
+    expect(audio.status).toBe(404);
+    expect(audio.headers.has('location')).toBe(false);
   });
 
   it('remembers an explicit selection and follows it on a later visit with another browser language', () => {

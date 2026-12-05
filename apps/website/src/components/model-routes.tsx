@@ -1,111 +1,110 @@
-import { ArrowRight, AudioWaveform, ExternalLink, ListMusic } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRight, ArrowUpRight, Plus } from 'lucide-react';
 import type { SiteLocale } from '../lib/locale';
+import { workflowScore } from '../lib/workflow-score';
+import { CopyText } from './copy-text';
 import styles from './model-routes.module.css';
+
+const songGuide = 'https://github.com/NoizAI/YuE2-Turbo/tree/7c88813bfff9db9127f11c35b9e1b72983ded200#deploy-the-accelerated-service';
 
 const copy = {
   'zh-CN': {
-    eyebrow: '模型接入', title: '用 LLM 写谱，', titleEnd: '用 YuE2-Turbo 写歌。',
-    intro: '写谱可用 Ollama、LM Studio 或云端 API。人声歌曲由你自己的 YuE2-Turbo 服务生成。',
-    choose: '选择创作方式', input: '创作输入', output: '生成内容', settings: '设置',
-    score: {
-      mode: '编写曲谱', engine: '本地或云端 LLM', title: '编配乐器，逐小节修改。',
-      input: '旋律、和弦、配器要求，或一段选中的曲谱。', output: '可编辑的多轨曲谱。先试听候选，再决定是否采用。',
-      setting: '模型与密钥', setup: '先在 Ollama 或 LM Studio 加载本地模型，也可连接兼容的云端 API。保存前可试改一个小节。',
-      example: '曲谱示意', sheet: '夜行草稿', credit: '吉他、贝斯、鼓组', action: '查看选段改谱流程',
-    },
-    song: {
-      mode: '生成歌曲', engine: '自备 YuE2-Turbo', title: '给歌词配上人声和伴奏。',
-      input: '分段歌词、曲风和唱法。', output: '带人声的歌曲。试听后可设为项目主音频，或另存为 FLAC。',
-      setting: '歌曲生成', setup: '连接自备的 YuE2-Turbo 服务并填写 API Key。远程地址使用 HTTPS，本机回环地址可用 HTTP。',
-      example: '歌词与风格示例', sheet: '等街灯一盏一盏亮起', credit: '中文独立流行 · 女声', chorus: '副歌', action: '查看 YuE2-Turbo 部署说明',
-    },
+    eyebrow: '模型接入', title: '写成谱，也能唱成歌。',
+    introduction: '试听已有曲谱无需模型。开始创作时，按你想得到的作品连接服务。',
+    scoreTitle: '编写多轨曲谱', scoreService: 'Ollama、LM Studio 或兼容的云端 API',
+    scoreExample: '原版吉他分谱', scoreName: '夜行草稿', scoreParts: '主音吉他与贝斯',
+    scoreResult: '描述乐器和节奏，或选中几小节提出修改。试听候选版本，再把喜欢的乐句用到谱中。',
+    scoreSetup: '连接写谱模型',
+    scoreFirst: '先在 Ollama 或 LM Studio 加载模型，或准备云端服务的密钥。在「设置 → 模型与密钥」添加连接。新建作品后打开「创作助手」开始写谱。',
+    scoreAction: '查看选段改谱流程',
+    songTitle: '给歌词配上人声', songService: '自备 YuE2-Turbo 服务与 API Key',
+    songExample: '歌词输入示例', lyrics: ['等街灯一盏一盏亮起', '我们沿着旧路慢慢走'], style: '中文独立流行 · 女声',
+    copyLyrics: '复制歌词', copyStyle: '复制风格', copied: '已复制', copyFailed: '已选中文字，请使用系统复制命令。', styleLabel: '风格',
+    songResult: '用分段歌词和曲风生成带人声、伴奏的录音，另存为 FLAC。歌曲版本附带 ABC 时，还可以把旋律与和弦转成可编辑的曲谱。',
+    songSetup: '连接成歌服务',
+    songFirst: '在「设置 → 歌曲生成」填入服务地址和密钥，测试连接。远程服务使用 HTTPS。在作品里打开「生成歌曲」，输入歌词和曲风。',
+    songAction: '查看 YuE2-Turbo 部署说明',
   },
   en: {
-    eyebrow: 'Model connections', title: 'An LLM for scores.', titleEnd: 'YuE2-Turbo for songs.',
-    intro: 'Use Ollama, LM Studio, or a cloud API for scores. Connect your own YuE2-Turbo service for songs with vocals.',
-    choose: 'Choose a creative workflow', input: 'Input', output: 'Output', settings: 'Settings',
-    score: {
-      mode: 'Write a score', engine: 'Local or cloud LLM', title: 'Arrange the parts. Revise by bar.',
-      input: 'A melody, chords, an arrangement brief, or selected bars.', output: 'An editable multitrack score. Audition the draft before applying it.',
-      setting: 'Models & keys', setup: 'Load a local model in Ollama or LM Studio, or connect a compatible cloud API. Try a one-bar revision before saving.',
-      example: 'Score example', sheet: 'Night Drive', credit: 'Guitar, bass, drums', action: 'See how to edit selected bars',
-    },
-    song: {
-      mode: 'Generate a song', engine: 'Self-hosted YuE2-Turbo', title: 'Set your lyrics to music.',
-      input: 'Lyrics in sections, a genre, and a vocal style.', output: 'A song with vocals. Listen, set it as the project’s main recording, or save a FLAC.',
-      setting: 'Song generation', setup: 'Connect your own YuE2-Turbo service with its URL and API key. Use HTTPS remotely or HTTP on loopback.',
-      example: 'Lyrics and style example', sheet: 'When the streetlights come on', credit: 'Chinese indie pop · Female vocals', chorus: 'Chorus', action: 'Read the YuE2-Turbo deployment guide',
-    },
+    eyebrow: 'Model connections', title: 'Write a score. Set lyrics to music.',
+    introduction: 'Play existing scores without a model. Connect a service when you want to write a score or generate a song.',
+    scoreTitle: 'Arrange a multitrack score', scoreService: 'Ollama, LM Studio, or a compatible cloud API',
+    scoreExample: 'Original guitar part', scoreName: 'Night Drive', scoreParts: 'Lead guitar and bass',
+    scoreResult: 'Describe the parts or select a few bars to revise. Audition the draft, then keep the phrases you want in your score.',
+    scoreSetup: 'Connect a score model',
+    scoreFirst: 'Load a model in Ollama or LM Studio, or get a key from your cloud provider. Add the connection in Settings → Models & keys. Open Music assistant in a new project to start writing.',
+    scoreAction: 'Explore passage editing',
+    songTitle: 'Turn lyrics into vocals', songService: 'Your own YuE2-Turbo service and API key',
+    songExample: 'Example lyric input', lyrics: ['As the streetlights flicker on', 'We take the old road home'], style: 'Indie pop · Female vocals',
+    copyLyrics: 'Copy lyrics', copyStyle: 'Copy style', copied: 'Copied', copyFailed: 'Text selected. Use your system’s Copy command.', styleLabel: 'Style',
+    songResult: 'Generate vocals and accompaniment from lyrics and a style. Save the recording as FLAC. Takes with ABC can also become an editable score with melody and chords.',
+    songSetup: 'Connect a song service',
+    songFirst: 'Add your service URL and key in Settings → Song generation, then test the connection. Use HTTPS for remote services. Open Generate song in your project to enter lyrics and a style.',
+    songAction: 'YuE2-Turbo deployment guide',
   },
 } as const;
 
-const measures = [
-  { chord: 'Em', pitches: [2, 4, 3, 5] }, { chord: 'Cmaj7', pitches: [4, 2, 1, 3] },
-  { chord: 'G', pitches: [2, 4, 5, 3] }, { chord: 'D', pitches: [1, 2, 4, 3] },
-];
-const waveform = [12, 26, 19, 34, 48, 32, 22, 45, 56, 40, 26, 18, 42, 62, 51, 70, 48, 36, 54, 76, 62, 84, 68, 47, 57, 91, 75, 56, 38, 59, 72, 46, 28, 54, 65, 43, 34, 22, 36, 22, 13];
-const modes = ['score', 'song'] as const;
-const guides = { score: '#workflow', song: 'https://github.com/NoizAI/YuE2-Turbo/tree/7c88813bfff9db9127f11c35b9e1b72983ded200#deploy-the-accelerated-service' };
+type RouteCopy = (typeof copy)[SiteLocale];
+
+function ScorePrint({ text }: { text: RouteCopy }) {
+  return <figure className={`${styles.print} ${styles.scorePrint}`}>
+    <figcaption className={styles.printCaption}><span>{text.scoreExample}</span><span>{workflowScore.tempo} BPM</span></figcaption>
+    <p className={styles.workTitle}>{text.scoreName}</p>
+    <div className={styles.staff} aria-hidden="true">
+      {workflowScore.bars.map(({ chord, before }) => <div key={chord} className={styles.measure}>
+        <span>{chord}</span>
+        {before.map((pitch, beat) => <i key={beat} style={{ bottom: 5 + pitch * 3 }} />)}
+      </div>)}
+    </div>
+    <p className={styles.printFoot}>{text.scoreParts}<span>{workflowScore.beatsPerBar}/{workflowScore.beatUnit}</span></p>
+  </figure>;
+}
+
+function LyricPrint({ text }: { text: RouteCopy }) {
+  const section = '[Chorus]';
+  const lyrics = text.lyrics.join('\n');
+  const feedback = { copied: text.copied, failed: text.copyFailed };
+  return <figure className={`${styles.print} ${styles.lyricPrint}`}>
+    <figcaption className={styles.fieldRow}>
+      <span className={styles.fieldLabel}>{text.songExample}</span>
+      <CopyText className={styles.copy} targetId="song-example-lyrics" text={section + '\n' + lyrics} labels={{ copy: text.copyLyrics, ...feedback }} />
+    </figcaption>
+    <blockquote id="song-example-lyrics" className={styles.lyrics}><span lang="en">{section}</span>{'\n'}<span className={styles.verse}>{lyrics}</span></blockquote>
+    <div className={`${styles.fieldRow} ${styles.styleField}`}>
+      <div><p className={styles.fieldLabel}>{text.styleLabel}</p><p id="song-example-style">{text.style}</p></div>
+      <CopyText className={styles.copy} targetId="song-example-style" text={text.style} labels={{ copy: text.copyStyle, ...feedback }} />
+    </div>
+  </figure>;
+}
 
 export function ModelRoutes({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
   const text = copy[locale];
-  return (
-    <section id="models" className="site-container site-section" aria-labelledby="models-title">
-      <div className="section-lead" data-reveal="0">
-        <div><p className="site-kicker">{text.eyebrow}</p>
-          <h2 id="models-title" className={styles.title}><span>{text.title}</span>{locale === 'en' ? ' ' : null}<span>{text.titleEnd}</span></h2>
-        </div>
-        <p>{text.intro}</p>
-      </div>
-      <fieldset className={styles.routes} data-reveal="45">
-        <legend className="sr-only">{text.choose}</legend>
-        {modes.map(mode => {
-          const Icon = mode === 'score' ? ListMusic : AudioWaveform;
-          return <RouteChoice key={mode} mode={mode} name={text[mode].mode} engine={text[mode].engine} icon={<Icon size={21} aria-hidden="true" />} />;
-        })}
-        {modes.map(mode => {
-          const route = text[mode];
-          const isScore = mode === 'score';
-          const Arrow = isScore ? ArrowRight : ExternalLink;
-          return <article key={mode} id={`model-panel-${mode}`} className={styles.route} data-panel={mode} aria-labelledby={`model-${mode}-title`}>
-            <div className={styles.notes}>
-              <h3 id={`model-${mode}-title`}>{route.title}</h3>
-              <dl className={styles.specs}>
-                <div><dt>{text.input}</dt><dd>{route.input}</dd></div>
-                <div><dt>{text.output}</dt><dd>{route.output}</dd></div>
-              </dl>
-              <p className={styles.settings}>{text.settings}<span aria-hidden="true"> / </span>{route.setting}</p>
-              <p className={styles.setup}>{route.setup}</p>
-              <a className={styles.action} href={guides[mode]} target={isScore ? undefined : '_blank'} rel={isScore ? undefined : 'noreferrer'} data-motion-link>
-                {route.action} <Arrow size={15} aria-hidden="true" />
-              </a>
-            </div>
-            <div className={isScore ? styles.manuscript : styles.songPrint} aria-hidden="true">
-              <div className={styles.print}>
-                <div className={styles.printHeader}><span>{route.example}</span><span>{isScore ? '♩ = 96' : text.song.chorus}</span></div>
-                <p className={styles.sheetTitle}>{route.sheet}</p>
-                {isScore ? <div className={styles.staff}>
-                  {measures.map(({ chord, pitches }) => <div className={styles.measure} key={chord}>
-                    <span>{chord}</span>{pitches.map((pitch, index) => <i key={index} style={{ marginBottom: pitch * 4 }} />)}
-                  </div>)}
-                </div> : <div className={styles.waveform}>
-                  {waveform.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
-                </div>}
-                <p className={styles.printFoot}>{route.credit}</p>
-              </div>
-            </div>
-          </article>;
-        })}
-      </fieldset>
-    </section>
-  );
-}
-
-function RouteChoice({ mode, name, engine, icon }: { mode: typeof modes[number]; name: string; engine: string; icon: ReactNode }) {
-  const id = `model-route-${mode}`;
-  return <>
-    <input className={styles.choice} type="radio" id={id} name="model-route" data-mode={mode} aria-controls={`model-panel-${mode}`} defaultChecked={mode === 'score'} />
-    <label className={styles.tab} htmlFor={id}>{icon}<span><strong>{name}</strong><small>{engine}</small></span></label>
-  </>;
+  return <section id="models" className="site-container site-section" aria-labelledby="models-title">
+    <div className="section-lead" data-reveal="0">
+      <div><p className="site-kicker">{text.eyebrow}</p><h2 id="models-title">{text.title}</h2></div>
+      <p>{text.introduction}</p>
+    </div>
+    <div className={styles.routes}>
+      {(['score', 'song'] as const).map(mode => {
+        const isScore = mode === 'score';
+        const Arrow = isScore ? ArrowRight : ArrowUpRight;
+        return <article className={styles.route} key={mode} id={`model-route-${mode}`} tabIndex={-1} aria-labelledby={`model-${mode}-title`}>
+          <header className={styles.heading}>
+            <h3 id={`model-${mode}-title`}>{isScore ? text.scoreTitle : text.songTitle}</h3>
+            <p>{isScore ? text.scoreService : text.songService}</p>
+          </header>
+          {isScore ? <ScorePrint text={text} /> : <LyricPrint text={text} />}
+          <p className={styles.result}>{isScore ? text.scoreResult : text.songResult}</p>
+          <div className={styles.actions}>
+            <details className={styles.setup}>
+              <summary>{isScore ? text.scoreSetup : text.songSetup}<Plus aria-hidden="true" size={16} /></summary>
+              <p>{isScore ? text.scoreFirst : text.songFirst}</p>
+            </details>
+            <a className={styles.action} href={isScore ? '#workflow' : songGuide} data-motion-link>
+              {isScore ? text.scoreAction : text.songAction}<Arrow aria-hidden="true" size={15} />
+            </a>
+          </div>
+        </article>;
+      })}
+    </div>
+  </section>;
 }

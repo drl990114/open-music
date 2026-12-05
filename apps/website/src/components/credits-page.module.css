@@ -14,12 +14,17 @@
 .section > h2:target { color: var(--accent); }
 .sectionBody { min-width: 0; }
 .trackTitle { margin-block-end: .5rem; font: 510 clamp(1.65rem, 3.5vw, 3.1rem)/1.1 var(--font-editorial); letter-spacing: -.035em; }
+.comparisonTitle { margin: 1.5rem 0 .25rem; font-weight: 620; }
 .facts { display: flex; flex-wrap: wrap; gap: 1rem clamp(1.5rem, 4.8vw, 4.8rem); margin-block: 1.15rem; padding-block: .85rem; border-block: 1px solid var(--line); }
 .facts dt { color: var(--muted); font-size: .78rem; }
 .facts dd { color: var(--foreground); font: 500 clamp(1.35rem, 2vw, 1.85rem)/1.25 var(--font-mono); font-variant-numeric: tabular-nums; }
 .facts small, .resourceLicense { font: 500 .76rem/1.4 var(--font-mono); }
+.recordingCredit { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.recordingCredit h3 { font-size: 1rem; font-weight: 630; }
+.recordingCredit h3:target { color: var(--accent); }
+.recordingCredit p { margin-block: .25rem; color: var(--muted); font-size: .92rem; line-height: 1.65; }
 .actions { display: flex; flex-wrap: wrap; gap: .4rem 1.35rem; align-items: center; }
-.download:global(.om-button) { min-height: 44px; padding-inline: 1.1rem; font-size: .875rem; }
+.download:global(.om-button) { max-width: 100%; min-width: 0; white-space: normal; height: auto; padding-block: .5em; color: #fffaf0; min-height: 44px; padding-inline: 1.1rem; font-size: .875rem; }
 .samples { margin-block: 1rem .4rem; border-top: 1px solid var(--line); }
 .samples li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .45rem 1rem; padding-block: .75rem; border-bottom: 1px solid var(--line); }
 .samples h3, .resources strong { color: var(--foreground); font-size: .98rem; font-weight: 630; line-height: 1.4; }
@@ -60,4 +65,14 @@
   .main { width: 100%; }
   .intro, .section { grid-template-columns: 1fr; gap: .75rem; padding-block: 1rem; }
   .samples li, .resources li, .artwork { break-inside: avoid; }
+}
+
+@media (max-width: 20rem) {
+  .header, .main, .footer { width: calc(100% - 32px); }
+  .intro h1 { overflow-wrap: anywhere; }
+  .facts { gap: .6rem 1rem; }
+  .contents { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .resources a { flex-direction: column; align-items: flex-start; gap: .25rem; }
+  .resourceLicense { flex-wrap: wrap; }
+  .samples li { grid-template-columns: minmax(0, 1fr); }
 }

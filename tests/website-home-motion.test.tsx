@@ -228,35 +228,6 @@ describe('website entrance motion', () => {
     expect(container.querySelector('header')!.style.getPropertyValue('--home-scroll-progress')).toBe('');
   });
 
-  it('selects the linked model on entry, history changes and repeated visits to the same fragment', async () => {
-    const originalUrl = window.location.href;
-    try {
-      window.history.replaceState(null, '', '#model-route-song');
-      await renderHome(<>
-        <a href="#models" data-model-route="model-route-score">LLM</a>
-        <input type="radio" name="model-route" id="model-route-score" defaultChecked />
-        <input type="radio" name="model-route" id="model-route-song" />
-      </>);
-      const score = container.querySelector<HTMLInputElement>('#model-route-score')!;
-      const song = container.querySelector<HTMLInputElement>('#model-route-song')!;
-      expect(container.querySelector('a')!.getAttribute('href')).toBe('#model-route-score');
-      expect(song.checked).toBe(true);
-
-      window.history.replaceState(null, '', '#model-route-score');
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-      expect(score.checked).toBe(true);
-
-      song.click();
-      expect(window.location.hash).toBe('#model-route-song');
-
-      window.history.replaceState(null, '', '#model-route-score');
-      container.querySelector('a')!.click();
-      expect(score.checked).toBe(true);
-    } finally {
-      window.history.replaceState(null, '', originalUrl);
-    }
-  });
-
   it('only opts into smooth anchors for pointer navigation within the page', async () => {
     await renderHome(<a href="#models">Models</a>);
     const home = container.querySelector('.homepage')!;
