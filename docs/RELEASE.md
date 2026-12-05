@@ -37,6 +37,8 @@ Release job 等待全部构建成功，先创建 draft、上传所有文件并�
 
 实录音源由 `npm ci` 自动从仓库分片恢复。完整 SF3 和许可随 `public → resources/assets` 分发，分片留在源码仓库。发布源码需要包含音源分片、manifest 和许可证。安装包排除早期可选音源的存档目录与旧试听文件。SQLite 保持生产依赖、原生预编译文件与 ASAR 解包，workspace TypeScript 源码由 Electron Vite 内联。
 
+安装包同时分发 `openmusic` CLI 和 `skills/open-music`。发布任务在每个原生 runner 上从临时工作目录调用已打包应用的启动器，检查 `doctor --json` 的版本及命令、`skill-path` 对应的技能文件，并把示例曲谱导出为 MIDI。任一检查失败会停止该平台的产物归档。
+
 ## GitHub Releases 应用内更新
 
 使用现有 `electron-builder 26` 与 `electron-updater 6` 的 GitHub provider。GitHub 托管安装包和更新清单，无需自建更新 API；不要把 Release 网页 URL 当作 `setFeedURL`，也不要自行抓取网页或覆盖应用文件。
