@@ -73,8 +73,10 @@ export interface PerformancePlan {
 }
 export type PerformanceTimeline = Omit<PerformancePlan, "events">;
 export class UnsupportedPerformanceError extends Error {
-  constructor(readonly issues: string[]) {
+  readonly issues: string[];
+  constructor(issues: string[]) {
     super(`独立播放尚不支持此曲谱：${issues.join("；")}`);
+    this.issues = issues;
     this.name = "UnsupportedPerformanceError";
   }
 }

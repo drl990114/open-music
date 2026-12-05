@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./exporter": "./src/exporter.ts",
-    "./service": "./src/service.ts"
+    "./service": "./src/service.ts",
+    "./cli": "./src/openmusic-cli.ts"
   },
   "engines": {
     "node": ">=24 <25"
@@ -15,6 +16,7 @@
     "@langchain/langgraph-checkpoint-sqlite": "1.0.4",
     "proper-lockfile": "4.1.2",
     "@local-score/music-generation": "0.1.0",
+    "@local-score/score-tools": "0.1.0",
     "zod": "4.6.5"
   }
 }
