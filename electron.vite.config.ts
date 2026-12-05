@@ -5,7 +5,10 @@ import tailwindcss from '@tailwindcss/vite';
 const workspacePackages = ['@local-score/engine', '@local-score/importers', '@local-score/music-generation', '@local-score/music-generation-node', '@local-score/player-ui', '@local-score/score-tools'];
 export default defineConfig({
   main: {
-    build: { externalizeDeps: { exclude: workspacePackages }, outDir: 'out/main', rollupOptions: { input: { index: resolve('apps/desktop/src/main/index.ts') } } },
+    build: {
+      externalizeDeps: { exclude: workspacePackages }, outDir: 'out/main',
+      rollupOptions: { input: { index: resolve('apps/desktop/src/main/index.ts'), cli: resolve('apps/desktop/src/main/cli.ts') } },
+    },
   },
   preload: {
     build: { externalizeDeps: false, outDir: 'out/preload', rollupOptions: { input: { index: resolve('apps/desktop/src/preload/index.ts') }, output: { format: 'cjs', entryFileNames: '[name].cjs' } } },

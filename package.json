@@ -63,6 +63,7 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "@eslint/js": "9.39.5",
     "@tailwindcss/vite": "4.3.3",
     "@types/better-sqlite3": "9.6.0",
@@ -102,10 +103,19 @@
       "out/**/*",
       "package.json"
     ],
+    "afterPack": "./scripts/package-cli.mjs",
     "asarUnpack": [
       "**/*.node"
     ],
     "extraResources": [
+      {
+        "from": "assets/cli/bin",
+        "to": "bin"
+      },
+      {
+        "from": "skills/open-music",
+        "to": "skills/open-music"
+      },
       {
         "from": "public",
         "to": "assets",

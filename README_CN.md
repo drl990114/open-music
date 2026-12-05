@@ -26,10 +26,26 @@ npm run dev
 2. 想用 AI 写谱时，在「设置 → 模型与密钥」中选择服务商和模型。
 3. 新建作品，进入「创作助手 → 技能 → 多轨写谱」。可以试试「写一段 8 小节、4/4 拍、72 BPM 的入门电吉他练习」。
 
+## 在 Agent 中使用 OpenMusic
+
+桌面应用自带 `openmusic` CLI 和一个 [OpenMusic skill](./skills/open-music/SKILL.md)，覆盖写谱、改谱、歌词成歌和导出。从安装位置打开一次应用后，用 [Skills CLI](https://github.com/vercel-labs/skills) 为自己的 agent 安装与应用同版的 skill。
+
+```sh
+openmusic doctor --json
+npx skills add "$(openmusic skill-path)" --skill open-music -g
+```
+
+如果终端找不到 `openmusic`，macOS 和 Linux 可用 `~/.local/bin/openmusic` 的完整路径。Windows PowerShell 可先运行 `$cli = "$env:LOCALAPPDATA\OpenMusic\bin\openmusic.cmd"`，再运行 `npx skills add "$(& $cli skill-path)" --skill open-music -g`。也可以把 `skill-path` 返回的整个目录复制到 agent 的技能目录。应用升级后，重跑安装命令即可同步 skill。已有源码时，在仓库根目录运行 `npx skills add . --skill open-music -g`。包含此 skill 的版本进入默认分支后，也可直接从 GitHub 安装。
+
+```sh
+npx skills add drl990114/open-music --skill open-music -g
+```
+
+安装后可以对 agent 说「用 `$open-music` 把这份 song.json 导出成 MIDI」。它会先检查本机 CLI 支持的命令。也可以直接运行 `openmusic export --input song.json --format midi --output arrangement.mid`。试听、作品版本操作和人声生成走桌面应用。旧提示词中显式指定的四个技能名可统一换成 `open-music`，保留具体任务描述。
+
 ## 文档与资源
 
 - [架构与本地数据](./docs/ARCHITECTURE.md) · [YuE2 配置](./docs/YUE2.md) · [《破晓》](./docs/WELCOME_SCORE.md)
 - [打包与发布](./docs/RELEASE.md) · [第三方署名与许可证](./THIRD_PARTY.md)
-- [OpenMusic Agent Skill](./skills/open-music/SKILL.md) 支持多轨写谱、选段改谱、歌词成歌和曲谱导出。在仓库根目录运行 `npx skills add . --skill open-music` 即可安装。提示词或脚本中显式指定的 `generate-music`、`edit-score`、`generate-song`、`export-score` 统一改为 `open-music`，并写明具体任务。
 
 运行 `npm run dev:website` 可本地启动官网，运行 `npm run check` 可执行项目检查。

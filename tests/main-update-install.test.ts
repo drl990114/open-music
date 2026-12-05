@@ -28,6 +28,7 @@ it.each(installs)('routes $expectedUpdater through renderer saving and recovers 
   const backendStart = vi.fn(async () => {}), backendClose = vi.fn(async () => {}), clearKeys = vi.fn();
   const showErrorBox = vi.fn(); const openExternal = vi.fn(async () => {});
   vi.resetModules();
+  vi.doMock('../apps/desktop/src/main/cli-launcher', () => ({ installCliLauncher: vi.fn(async () => {}) }));
   vi.doMock('electron', () => ({
     app, ipcMain, BrowserWindow: class { constructor() { return window; } }, nativeTheme: {},
     dialog: { showErrorBox }, shell: { openExternal }, safeStorage: {}, net: {},
@@ -108,7 +109,7 @@ it.each(installs)('routes $expectedUpdater through renderer saving and recovers 
     app.emit('will-quit'); window.emit('closed'); vi.unstubAllEnvs();
     if (resourcesPath) Object.defineProperty(process, 'resourcesPath', resourcesPath);
     else Reflect.deleteProperty(process, 'resourcesPath');
-    for (const name of ['electron', 'electron-updater', 'node:fs/promises', '../apps/desktop/src/main/backend-client', '../apps/desktop/src/main/vault', '../apps/desktop/src/main/window-chrome']) vi.doUnmock(name);
+    for (const name of ['electron', 'electron-updater', 'node:fs/promises', '../apps/desktop/src/main/backend-client', '../apps/desktop/src/main/cli-launcher', '../apps/desktop/src/main/vault', '../apps/desktop/src/main/window-chrome']) vi.doUnmock(name);
     vi.resetModules();
   }
 });

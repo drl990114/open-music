@@ -26,10 +26,26 @@ npm run dev
 2. For AI composition, choose a provider and model in **Settings → Models & keys**.
 3. Create a project, then open **Music assistant → Skills → Compose a multitrack score**. Try asking for eight bars of beginner electric guitar in 4/4 at 72 BPM.
 
+## Use OpenMusic from an agent
+
+The desktop app includes the `openmusic` CLI and one [OpenMusic skill](./skills/open-music/SKILL.md) for composing, revising, generating vocal songs, and exporting. Open the installed app once to set up the CLI launcher. Install the matching skill for your agent with the [Skills CLI](https://github.com/vercel-labs/skills).
+
+```sh
+openmusic doctor --json
+npx skills add "$(openmusic skill-path)" --skill open-music -g
+```
+
+If `openmusic` is outside your PATH, use `~/.local/bin/openmusic` on macOS and Linux. In Windows PowerShell, run `$cli = "$env:LOCALAPPDATA\OpenMusic\bin\openmusic.cmd"` and then `npx skills add "$(& $cli skill-path)" --skill open-music -g`. You can also copy the directory printed by `skill-path` into your agent’s skills directory. Rerun the install command after an app update to refresh the skill. From a source checkout, run `npx skills add . --skill open-music -g`. Once the unified skill is on the default branch, you can also install directly from GitHub.
+
+```sh
+npx skills add drl990114/open-music --skill open-music -g
+```
+
+Try asking your agent to “use `$open-music` to export this song.json to MIDI.” It checks the installed CLI’s capabilities first. You can also run `openmusic export --input song.json --format midi --output arrangement.mid` directly. Playback, project revisions, and vocal generation use the desktop app. If your prompts name one of the four previous skills, change the name to `open-music` and keep the task description.
+
 ## Docs and resources
 
 - [Architecture and local storage](./docs/ARCHITECTURE.md) · [YuE2 setup](./docs/YUE2.md) · [Daybreak](./docs/WELCOME_SCORE.md) (Chinese)
 - [Packaging and releases](./docs/RELEASE.md) (Chinese) · [Third-party attributions and licenses](./THIRD_PARTY.md)
-- The [OpenMusic agent skill](./skills/open-music/SKILL.md) covers composition, passage revision, vocal song generation, and score export. Install it from the repository root with `npx skills add . --skill open-music`. In prompts or scripts that name `generate-music`, `edit-score`, `generate-song`, or `export-score` explicitly, use `open-music` and describe the task.
 
 To run the website locally, use `npm run dev:website`. To run the project's checks, use `npm run check`.

@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+# The deb can invoke this through /usr/bin/openmusic and update-alternatives.
+root=$(dirname "$(readlink -f "$0")")
+# AppRun can prepend this flag. Preserve it when dispatching to Chromium.
+sandbox=
+if [ "${1-}" = "--no-sandbox" ]; then
+  sandbox=--no-sandbox
+  shift
+fi
+case "${1-}" in
+  -h|-v|--help|--version) cli=1 ;;
+  ''|-*|*/*|*.*|*:*) cli=0 ;;
+  *) cli=1 ;;
+esac
+if [ "${OPENMUSIC_CLI-}" = 1 ] || [ "$cli" = 1 ]; then
+  exec "$root/resources/bin/openmusic" "$@"
+fi
+exec "$root/openmusic-desktop" ${sandbox:+"$sandbox"} "$@"
