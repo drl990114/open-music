@@ -1,11 +1,6 @@
----
-name: export-score
-description: Audition, loop, mix, or export a saved score from OpenMusic Desktop. Use for local instrument playback, isolated track checks, selecting an export format, or saving and verifying JSON, Guitar Pro, MIDI, or instrumental WAV files. 对应循环试听、分轨混音、曲谱和器乐音频导出。
----
-
 # Listen and export in OpenMusic
 
-Use the OpenMusic desktop workspace. Playback and export of a saved score use local resources without a model API. Installing this skill adds instructions. If the app is unavailable, give the user the format and steps and report the file as pending.
+For an existing OpenMusic score JSON, use the verified CLI to export MIDI, Guitar Pro, or JSON. See the [CLI examples](score-cli.md#导出已有曲谱). For playback, project revision history, or WAV with the project mix, open the intended project in OpenMusic Desktop. These operations use local resources.
 
 ## Listen before exporting
 

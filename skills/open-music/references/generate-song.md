@@ -1,8 +1,3 @@
----
-name: generate-song
-description: Draft lyrics and genre prompts, or generate and compare vocal songs in OpenMusic through a configured YuE2-Turbo service. Use for 带人声的歌曲、歌词成歌、曲风和演唱提示、FLAC 和原始 ABC. For editable multitrack instrumental scores, use the instrumental composition workflow.
----
-
 # OpenMusic 歌词成歌
 
 用户需要带演唱的歌曲时，把需求写成「风格」和「歌词」两个可直接粘贴的字段。实际生成走 OpenMusic 桌面端的 YuE2-Turbo 服务。
@@ -11,7 +6,7 @@ description: Draft lyrics and genre prompts, or generate and compare vocal songs
 
 - 保留用户提供的歌词、语言和段落。用户要求润色时，再调整字数、重音与韵脚。用短句给换气留空间，副歌用一句易辨认的主句反复建立记忆点。
 - 「歌词」只放要演唱的文字及 `[Verse]`、`[Chorus]` 等段落标签。「风格」描述语言、曲风、速度感、主要乐器、唱法和主副歌的对比。风格和速度是引导，实际时长、发音、速度和嗓音要在成品中试听确认。
-- 从一组清楚的制作取向开始。比较风格时先固定歌词，只改一项主要变量，例如从轻唱改成有颗粒感的近距离唱法。需要风格方向、段落模板或完整样例时，读[风格与歌词写作](references/songwriting.md)。
+- 从一组清楚的制作取向开始。比较风格时先固定歌词，只改一项主要变量，例如从轻唱改成有颗粒感的近距离唱法。需要风格方向、段落模板或完整样例时，读[风格与歌词写作](songwriting.md)。
 
 ## 使用桌面端生成
 
@@ -19,7 +14,6 @@ description: Draft lyrics and genre prompts, or generate and compare vocal songs
 2. 在创作助手选择「技能 → 歌词成歌」，或者点击作品顶部「生成歌曲」。填入「风格」和「歌词」，上限分别为 2,000 和 16,000 字符。确认目标服务。用户请求实际生成时才提交，因为风格和歌词会发往该地址。密钥由用户在应用中填写。
 3. 在「歌曲版本」查看进度。完成后试听，检查歌词是否唱完整、主副歌是否听得出差异、结尾是否自然。需要新版本时用「使用此版本的歌词和风格」带回原要求，再改写并提交。当前有未提交草稿时先决定保留哪一份。
 4. 用「设为主音频」标记当前作品首选的歌曲版本。需要外部文件时可「另存 FLAC」和「另存 ABC」（若该版本已成功获取 ABC）。ABC 是包含旋律与可选和弦的原始乐谱，详细内容可见 YuE2 官方[生成说明](https://github.com/multimodal-art-projection/YuE/blob/main/docs/generation.md)。
-
 5. 需要改谱或给 DAW 导出 MIDI 时，在已有 ABC 的歌曲版本点「创建可编辑曲谱」。试听人声和器乐旋律轨后采用候选，再改谱或导出。点「试听原唱」可直接播放对应的录音，也可在窗口中查看歌词。
 
 桌面端或服务不可用时，先交付风格与歌词文本，注明生成未执行。需要部署时见 OpenMusic 的 [YuE2 配置与恢复说明](https://github.com/drl990114/open-music/blob/main/docs/YUE2.md)。

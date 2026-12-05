@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenMusic"
+  short_description: "Compose, revise, audition, and export music in OpenMusic"
+  default_prompt: "用 $open-music 给这首曲子的贝斯第 9–12 小节换一个律动，让我先试听候选。"

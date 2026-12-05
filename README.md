@@ -30,6 +30,6 @@ npm run dev
 
 - [Architecture and local storage](./docs/ARCHITECTURE.md) · [YuE2 setup](./docs/YUE2.md) · [Daybreak](./docs/WELCOME_SCORE.md) (Chinese)
 - [Packaging and releases](./docs/RELEASE.md) (Chinese) · [Third-party attributions and licenses](./THIRD_PARTY.md)
-- Agent skills for [composition](./skills/generate-music/SKILL.md), [passage revision](./skills/edit-score/SKILL.md), [song generation](./skills/generate-song/SKILL.md), and [score export](./skills/export-score/SKILL.md). Run `npx skills add . --list` to see the available skills.
+- The [OpenMusic agent skill](./skills/open-music/SKILL.md) covers composition, passage revision, vocal song generation, and score export. Install it from the repository root with `npx skills add . --skill open-music`. In prompts or scripts that name `generate-music`, `edit-score`, `generate-song`, or `export-score` explicitly, use `open-music` and describe the task.
 
 To run the website locally, use `npm run dev:website`. To run the project's checks, use `npm run check`.

@@ -28,4 +28,4 @@ AI 原创器乐 / 前卫摇滚、室内摇滚。74 小节、7 条音轨，谱面
 - watertower-last-train.mid：标准多轨 MIDI，可继续在 DAW 中编曲；它使用通用 MIDI 乐器映射。
 - watertower-last-train.atex：可读、可编辑的 alphaTex 文本乐谱。
 
-导入 `song.json` 后，可用应用的默认实录音源试听，也可以用桌面端的「导出当前曲谱」生成新的曲谱或音频文件。 [导出说明](../../../skills/export-score/SKILL.md)
+导入 `song.json` 后，可用应用的默认实录音源试听，也可以用桌面端的「导出当前曲谱」生成新的曲谱或音频文件。 [导出说明](../../../skills/open-music/references/export-score.md)

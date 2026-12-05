@@ -30,6 +30,6 @@ npm run dev
 
 - [架构与本地数据](./docs/ARCHITECTURE.md) · [YuE2 配置](./docs/YUE2.md) · [《破晓》](./docs/WELCOME_SCORE.md)
 - [打包与发布](./docs/RELEASE.md) · [第三方署名与许可证](./THIRD_PARTY.md)
-- 可用的 Agent Skills 包括[多轨写谱](./skills/generate-music/SKILL.md)、[选段改谱](./skills/edit-score/SKILL.md)、[歌词成歌](./skills/generate-song/SKILL.md)和[导出曲谱](./skills/export-score/SKILL.md)。运行 `npx skills add . --list` 可查看技能列表。
+- [OpenMusic Agent Skill](./skills/open-music/SKILL.md) 支持多轨写谱、选段改谱、歌词成歌和曲谱导出。在仓库根目录运行 `npx skills add . --skill open-music` 即可安装。提示词或脚本中显式指定的 `generate-music`、`edit-score`、`generate-song`、`export-score` 统一改为 `open-music`，并写明具体任务。
 
 运行 `npm run dev:website` 可本地启动官网，运行 `npm run check` 可执行项目检查。

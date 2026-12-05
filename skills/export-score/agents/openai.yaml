@@ -1,4 +1,0 @@
-interface:
-  display_name: "OpenMusic 曲谱导出"
-  short_description: "Audition and export the intended score revision"
-  default_prompt: "用 $export-score 确认当前曲谱版本和混音，再另存 MIDI 和 WAV。"

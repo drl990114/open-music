@@ -50,4 +50,4 @@
 
 ## 重新导出
 
-导入 `song.json` 后，可以用桌面端的「导出当前曲谱」生成新的曲谱或音频文件。 [导出说明](../../../skills/export-score/SKILL.md)
+导入 `song.json` 后，可以用桌面端的「导出当前曲谱」生成新的曲谱或音频文件。 [导出说明](../../../skills/open-music/references/export-score.md)

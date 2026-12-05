@@ -1,11 +1,6 @@
----
-name: edit-score
-description: Discuss, revise, and compare an existing score in OpenMusic Desktop. Use for scoped edits to selected tracks or measures, follow-up revisions with added or removed score context, candidate audition and adoption, or restoring a saved score version. 对应曲谱讨论、选段改谱、增删上下文、二次编辑和版本恢复。
----
-
 # Revise a score in OpenMusic
 
-Use the OpenMusic desktop workspace with the intended project open. Installing this skill adds agent instructions. Score editing and model calls run in the app with the user's configured model. If the desktop UI is unavailable, prepare the exact track, measure range and request for the user to submit. Report the preparation as a handoff.
+Open the intended project in OpenMusic Desktop. Score editing uses the model configured in the app. If the desktop UI is unavailable, prepare the track, measure range and request for the user to submit.
 
 ## Choose the scope and mode
 
