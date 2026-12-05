@@ -1,0 +1,2 @@
+# Recordings embed the SHA-256 of the published ABC score bytes.
+/apps/website/public/works/*.abc text eol=lf

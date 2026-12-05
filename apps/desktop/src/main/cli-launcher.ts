@@ -78,8 +78,9 @@ export async function packagedSkillPath(resourcesPath: string, version: string, 
   if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) throw new Error('Invalid OpenMusic version');
   const parent = join(base, 'openmusic', 'skills', version);
   const target = join(parent, 'open-music');
+  const installedSkill = join(target, 'SKILL.md');
   try {
-    await access(join(target, 'SKILL.md'));
+    await access(installedSkill);
     return target;
   } catch (error) {
     if (errorCode(error) !== 'ENOENT') throw error;
@@ -88,10 +89,15 @@ export async function packagedSkillPath(resourcesPath: string, version: string, 
   const temporary = await mkdtemp(join(parent, '.install-'));
   try {
     await cp(source, temporary, { recursive: true });
-    try { await rename(temporary, target); }
-    catch (error) {
-      if (!['EEXIST', 'ENOTEMPTY'].includes(errorCode(error) || '')) throw error;
-      await access(join(target, 'SKILL.md'));
+    try {
+      await rename(temporary, target);
+    } catch (error) {
+      // A concurrent installer may have published the directory first.
+      try {
+        await access(installedSkill);
+      } catch {
+        throw error;
+      }
     }
   } finally {
     await rm(temporary, { recursive: true, force: true });
