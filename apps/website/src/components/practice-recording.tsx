@@ -100,7 +100,7 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
           <LoopIcon size={16} aria-hidden="true" />{status === 'loading' ? text.cancel : status === 'playing' ? text.stop : text.loop}
         </Button>
         <Button asChild variant="ghost" size="sm" className={styles.download}>
-          <a href={`/practice/${instrument}.gp`} download><ArrowDownToLine size={16} aria-hidden="true" />
+          <a href={`/practice/${instrument}.gp`} download={`${title}.gp`}><ArrowDownToLine size={16} aria-hidden="true" />
             {text.score} <span lang="en">Guitar Pro</span>
           </a>
         </Button>

@@ -9,6 +9,11 @@ import { isRecordingActivation } from './use-recording-link';
 
 const bassStart = cueRange(bassBreak).start;
 
+function prepareRecording() {
+  const audio = document.querySelector<HTMLAudioElement>('#sample-player audio[data-sample-ready]');
+  if (audio?.paused && audio.preload !== 'auto') audio.preload = 'auto';
+}
+
 export function HeroListenLink({ locale = 'zh-CN', bassCue }: { locale?: SiteLocale; bassCue?: boolean }) {
   function startListening(event: MouseEvent<HTMLAnchorElement>) {
     if (!isRecordingActivation(event)) return;
@@ -29,10 +34,10 @@ export function HeroListenLink({ locale = 'zh-CN', bassCue }: { locale?: SiteLoc
   }
 
   if (bassCue) return (
-    <a href={`${demo.audioUrl}#t=${bassStart.toFixed(3)}`} onClick={startListening} className="record-audition">
+    <a href={`${demo.audioUrl}#t=${bassStart.toFixed(3)}`} onFocus={prepareRecording} onPointerEnter={prepareRecording} onClick={startListening} className="record-audition">
       <span className="record-preview-icon"><Play size={16} fill="currentColor" aria-hidden="true" /></span>
       <span className="record-take">
-        <strong className="record-title">{locale === 'en' ? 'Daybreak Drive' : demo.titleZh}</strong>
+        <strong className="record-title">{demo.titles[locale]}</strong>
         <span className="record-preview">
           {locale === 'en' ? 'Play bass from' : '从'}{' '}
           <time className="record-preview-time">{formatDemoTime(bassStart)}</time>
@@ -44,7 +49,7 @@ export function HeroListenLink({ locale = 'zh-CN', bassCue }: { locale?: SiteLoc
 
   return (
     <Button asChild variant="ghost" className="site-cta site-cta-listen">
-      <a href={demo.audioUrl} onClick={startListening}>
+      <a href={demo.audioUrl} onFocus={prepareRecording} onPointerEnter={prepareRecording} onClick={startListening}>
         <Play size={15} fill="currentColor" aria-hidden="true" />
         {locale === 'en' ? 'Play demo' : '试听示范曲'}
       </a>

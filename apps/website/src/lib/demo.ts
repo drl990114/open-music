@@ -1,15 +1,16 @@
 import audio from './demo-audio.json';
+import { exampleTitles } from './works';
 
 export const demo = {
   ...audio,
-  titleZh: audio.title.split(' / ')[0]!,
-  audioUrl: '/audio/daybreak-drive.mp3',
+  titles: exampleTitles.demo,
+  audioUrl: `/audio/daybreak-drive.mp3?v=${audio.audioSha256Prefix}`,
   scoreUrl: '/scores/daybreak-drive.gp',
   sleeveUrl: '/art/daybreak-bass.webp',
   coverUrl: '/art/daybreak-drive.webp',
 };
 
-// Daybreak Drive stays in 4/4 throughout. Its recording includes a natural
+// The demo stays in 4/4 throughout. Its recording includes a natural
 // reverb tail, so locate each cue by its score bars at the recorded tempo.
 const secondsPerBar = 4 * 60 / demo.tempo;
 

@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./model": "./src/model/index.ts",
+    "./welcome-score": "./src/model/welcome-score.ts",
+    "./welcome-score-info": "./src/model/welcome-score-info.ts",
     "./document": "./src/document.ts",
     "./core/types": "./src/core/types.ts",
     "./independent": "./src/independent/index.ts",

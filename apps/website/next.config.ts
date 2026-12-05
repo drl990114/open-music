@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
       source: '/audio/night-drive-:take(original|candidate)-loop.flac',
       headers: [{ key: 'Content-Type', value: 'audio/flac' }],
     }, {
-      source: '/works/:slug(stairwell-dust|watertower-last-train)-score-:part(band|bass|melody).flac',
+      source: '/works/watertower-last-train-score-:part(band|bass|melody).flac',
       headers: [{ key: 'Content-Type', value: 'audio/flac' }],
     }];
   },

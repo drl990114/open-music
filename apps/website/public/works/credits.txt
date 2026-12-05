@@ -1,6 +1,6 @@
-OpenMusic · Stairwell Dust / Last Train by the Water Tower
+OpenMusic · Distant Lights
 
-The full recordings and listening excerpts are MP3. The two-bar score studies are FLAC. All audio was rendered from the accompanying Guitar Pro scores.
+The full recording and listening excerpt are MP3. The two-bar score study is FLAC. These recordings were rendered from the accompanying Guitar Pro score.
 
 OpenMusic WAV soundfont credits
 These credits cover the soundfonts selected for this render. The score and mix determine which samples are audible.

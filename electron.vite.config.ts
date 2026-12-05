@@ -14,7 +14,7 @@ export default defineConfig({
     root: 'apps/desktop', publicDir: '../../public', base: '/',
     resolve: { alias: { '@': resolve('apps/desktop/src/renderer') } },
     plugins: [react(), tailwindcss()],
-    build: { copyPublicDir: false, outDir: '../../out/renderer', rollupOptions: { input: resolve('apps/desktop/index.html') } },
+    build: { copyPublicDir: false, outDir: resolve('out/renderer'), rollupOptions: { input: resolve('apps/desktop/index.html') } },
     worker: { format: 'es' },
   },
 });

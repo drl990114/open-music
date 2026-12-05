@@ -5,6 +5,7 @@ import { ArrowDown, AudioLines, Check, FileMusic, Guitar, Layers3, Music2, Spark
 import { Button } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
 import { workflowExcerptSource, workflowScore, workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
+import { exampleTitles, scoreModel } from '../lib/works';
 import { ComparisonAudition } from './comparison-audition';
 import styles from './workflow-showcase.module.css';
 
@@ -16,8 +17,7 @@ const steps = [
 
 const copy = {
   'zh-CN': {
-    project: '夜行草稿',
-    demo: '流程演示',
+    project: exampleTitles.workflow['zh-CN'],
     lead: '主音吉他',
     part: '吉他分谱',
     bass: '贝斯',
@@ -63,8 +63,7 @@ const copy = {
     },
   },
   en: {
-    project: 'Night Drive',
-    demo: 'Workflow demo',
+    project: exampleTitles.workflow.en,
     lead: 'Lead guitar',
     part: 'Guitar part',
     bass: 'Bass',
@@ -197,7 +196,7 @@ function StudioPanel({ step, text, active, animate, revision, onRevision, locale
     <div className={styles.frame}>
       <div className={styles.windowBar}>
         <span className={styles.project}><Music2 size={16} aria-hidden="true" /><strong>{text.project}</strong></span>
-        <span className={styles.demoLabel}>{text.demo}</span>
+        <span className={styles.demoLabel}>{scoreModel}</span>
       </div>
       <div className={styles.canvas} data-animate={animate || undefined}>
         <div className={styles.score} data-comparing={comparing || undefined}>

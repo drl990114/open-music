@@ -28,7 +28,7 @@ it.each(['zh-CN', 'en'] as const)('shows one initial study and copies the select
   expect(new Set(studies.map(study => study.getAttribute('name')))).toEqual(new Set(['openmusic-practice-study']));
   for (const [i, study] of studies.entries()) {
     const instrument = ['guitar', 'bass', 'piano'][i];
-    const importedTitle = ['String Crossing', 'The Return', 'Passing Light'][i]!;
+    const importedTitle = ['Turn', 'Reprise', 'Moment'][i]!;
     expect(study.textContent?.split(importedTitle)).toHaveLength(2);
     if (locale === 'zh-CN') {
       expect(study.querySelector('h4 + p [lang="en"]')?.textContent).toBe(importedTitle);
@@ -40,6 +40,8 @@ it.each(['zh-CN', 'en'] as const)('shows one initial study and copies the select
     expect(study.querySelector('audio')?.preload).toBe('none');
     expect(study.querySelector('audio')?.getAttribute('src')).toBe(`/practice/${instrument}.mp3`);
     expect(study.querySelector('a[download]')?.getAttribute('href')).toBe(`/practice/${instrument}.gp`);
+    const displayTitle = locale === 'en' ? importedTitle : ['折返', '回环', '片刻'][i];
+    expect(study.querySelector('a[download]')?.getAttribute('download')).toBe(`${displayTitle}.gp`);
     expect(study.querySelector('details')?.open).toBe(false);
   }
   const bass = studies[1]!;

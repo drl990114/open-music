@@ -114,10 +114,7 @@
           "!soundfont/**/*.sf3",
           "soundfont/recorded-gm/Recorded_GM.sf3",
           "!soundfont/generaluser/**",
-          "!sample/stairwell-dust/report.json",
-          "!sample/stairwell-dust/verification.json",
-          "!sample/watertower-last-train/audio-info.json",
-          "!sample/watertower-last-train/watertower-last-train.mp3"
+          "!sample/**"
         ]
       },
       {

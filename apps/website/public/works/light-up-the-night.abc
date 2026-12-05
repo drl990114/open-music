@@ -1,0 +1,40 @@
+X:1
+T:余温
+M:4/4
+L:1/16
+Q:1/4=104
+V: Vocal clef=treble name="Vocal Melody" snm="Vocal"
+V: Ins clef=treble name="Ins Melody" snm="Inst."
+K:C
+% intro
+V: Vocal
+"C"z16|"Am7"z16|"G7sus4"z16|
+V: Ins
+z4a2g2e2d2c4|z2e'2e'2d'2d'2c'2c'2a2|a2g2g2a2g4z4|
+% verse
+V: Vocal
+"C"z2e2e2e2e2d2d2c2|"Em7"d3g4z8z|"Am7"z2c2c2c2c2A2A2e2|"Em7"e4z12|
+V: Ins
+Z3|z8z2gagzez|
+V: Vocal
+"Fmaj7"z2c2c2A2c4d2c2|"Em7"e3g4z3a4g2|"Dm7"e3d3z4e2d2c2|"G7sus4"d4z6e2d2c2|
+V: Ins
+Z4|
+% chorus
+V: Vocal
+"C"c4c'4b2g2g4|"Em7"z2g2g2e2g4a2b2|"Am7"c'3a6zg2a2e2-|"Em7"e4z6e2d2c2|
+V: Ins
+Z4|
+V: Vocal
+"Fmaj7"c4c'4b2g2g4|"Em7"z2g2g2e2"A7"g4a2c'2|"Dm7"e'3d'8z3g2|"G7sus4"a2g2g2e2e3d3c2|
+V: Ins
+Z4|
+% outro
+V: Vocal
+"C"c8z8|"Em7"z16|"Am7"z16|"Fmaj7"z16|
+V: Ins
+z8d'2c'zc'2a2|a2g2g2a2g4z4|z2e'2e'2d'zd'2c'zc'2a2|a2g2g2a2g4z4|
+V: Vocal
+"Fmaj7"z16|
+V: Ins
+Z|

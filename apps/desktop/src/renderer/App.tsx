@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Home as HomeIcon, PanelLeftClose, PanelLeftOpen, Plus, Settings2, Upload, MoreHorizontal, Search, X, LoaderCircle, RotateCcw } from 'lucide-react';
 import { themeStorageKey } from '@local-score/player-ui/theme-bootstrap';
 import { resolveLocale } from '@local-score/player-ui/i18n';
 import type { AppSettings, Project, ProjectDetail, ProviderProfile, TemplateId } from '../shared/contracts';
-import { localizeDiagnostic } from '../shared/localization';
+import { localizeDiagnostic, localizeProjectTitle } from '../shared/localization';
 import { Settings, type SettingsHandle } from './Settings';
 import { Home, FileGlyph, ProjectMenu } from './Home';
 import { NewProjectDialog } from './NewProjectDialog';
@@ -16,7 +16,7 @@ import { UpdateNotice, UpdateSettings } from './UpdateSettings';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 
 export function App() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [storedProjects, setProjects] = useState<Project[]>([]);
   const [profiles, setProfiles] = useState<ProviderProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>();
   const [active, setActive] = useState<ProjectDetail>();
@@ -53,6 +53,10 @@ export function App() {
   const [startupLanguage] = useState(() => resolveLocale(undefined, navigator.languages?.join(',') ?? navigator.language));
   const language = settings?.language ?? startupLanguage;
   const t: Translate = useCallback((zh, en) => language === 'en' ? en : zh, [language]);
+  const projects = useMemo(() => storedProjects.map(project => {
+    const title = localizeProjectTitle(project, t);
+    return title === project.title ? project : { ...project, title };
+  }), [storedProjects, t]);
   const theme = settings?.theme === 'system' || !settings ? (systemDark ? 'dark' : 'light') : settings.theme;
   const openSongSettings = (reopen: () => void) => {
     returnToSong.current = reopen;
@@ -99,7 +103,7 @@ export function App() {
   useEffect(() => {
     try { localStorage.setItem('openmusic.sidebar-collapsed', String(sidebarCollapsed)); } catch { /* Optional preference; navigation remains usable. */ }
   }, [sidebarCollapsed]);
-  const activeTitle = projects.find(project => project.id === active?.project.id)?.title ?? active?.project.title;
+  const activeTitle = projects.find(project => project.id === active?.project.id)?.title ?? (active && localizeProjectTitle(active.project, t));
   useEffect(() => { document.title = activeTitle ? `${activeTitle} — OpenMusic` : 'OpenMusic'; }, [activeTitle]);
   useEffect(() => { if (active) main.current?.focus(); }, [active?.project.id]);
   useEffect(() => {

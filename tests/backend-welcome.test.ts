@@ -39,6 +39,10 @@ async function legacyWelcome(backend: Backend) {
   });
   song.title = '向光而行 / Open Horizon';
   song.artist = 'OpenMusic · Previous built-in arrangement';
+  const claim = storeModule.Catalog.prototype.claimWelcome;
+  vi.spyOn(storeModule.Catalog.prototype, 'claimWelcome').mockImplementationOnce(function (this: storeModule.Catalog, id, _title, explicit) {
+    return claim.call(this, id, song.title, explicit);
+  });
   vi.spyOn(welcomeScore, 'createWelcomeScore').mockReturnValueOnce(song);
   return (await backend.invoke('projects.welcome', undefined))!;
 }
@@ -50,7 +54,7 @@ describe('durable, editable welcome demo initialization', () => {
     const results = await Promise.all(Array.from({ length: 3 }, () => backend.invoke('projects.welcome', undefined)));
     const welcome = results[0]!;
     expect(new Set(results.map(result => result!.project.id)).size).toBe(1);
-    expect(welcome.project).toMatchObject({ builtinDemo: WELCOME_SCORE_ID, template: 'band' });
+    expect(welcome.project).toMatchObject({ builtinDemo: WELCOME_SCORE_ID, template: 'band', title: '破晓' });
     expect(welcome.composerDraft).toMatchObject({ kind: 'edit', prompt: '' });
     expect(welcome.messages).toEqual([]); expect(welcome.runs).toEqual([]);
     const original = welcome.revisions[0];
@@ -152,6 +156,7 @@ describe('durable, editable welcome demo initialization', () => {
   it('updates a pristine older demo only through the explicit entry, keeps its original and is idempotent across restarts', async () => {
     const { backend, options, resolveProvider } = await setup();
     const welcome = await legacyWelcome(backend), original = welcome.revisions[0];
+    expect(welcome.project.title).toBe(original.song.title);
     expect(original.song.parts).toHaveLength(8);
     expect(original.song.parts.every(part => part.measures.length === 32)).toBe(true);
     const latestHash = documentHash(createScoreSnapshot(welcomeScore.createWelcomeScore()).song);
@@ -162,6 +167,9 @@ describe('durable, editable welcome demo initialization', () => {
       backend.invoke('projects.welcome', { explicit: true }), backend.invoke('projects.welcome', { explicit: true }),
     ]);
     expect(updated!.project.id).toBe(welcome.project.id);
+    expect(updated!.project.title).toBe('破晓');
+    expect(updated!.project.directory).toBe(welcome.project.directory);
+    expect(JSON.parse(await readFile(join(welcome.project.directory, 'project.json'), 'utf8')).title).toBe('破晓');
     expect(updated!.project.currentRevisionId).not.toBe(original.id);
     expect(concurrent!.project.currentRevisionId).toBe(updated!.project.currentRevisionId);
     expect(updated!.revisions[0]).toMatchObject({ hash: latestHash, status: 'accepted', parentId: original.id, summary: expect.stringContaining('新版编配') });
@@ -200,6 +208,7 @@ describe('durable, editable welcome demo initialization', () => {
     expect(candidate).toMatchObject({ parentId: edited.id, summary: expect.stringContaining('当前修改保持不变') });
     expect(candidate.summary).toContain(welcomeScore.WELCOME_SCORE_TITLE);
     expect(updated.project.currentRevisionId).toBe(edited.id);
+    expect(updated.project.title).toBe(welcome.project.title);
     expect(updated.revisions[0].song.title).toBe('Keep my arrangement');
     expect(updated.composerDraft).toEqual(draft);
     expect(updated.artifacts).toContainEqual(artifact);
@@ -212,6 +221,16 @@ describe('durable, editable welcome demo initialization', () => {
     expect(again.revisionSummaries!.some(revision => revision.status === 'candidate')).toBe(false);
     expect((await reopened.invoke('revisions.get', { projectId: welcome.project.id, revisionId: candidate.id })).status).toBe('discarded');
     expect((await reopened.invoke('projects.open', { projectId: welcome.project.id })).revisions).toHaveLength(3);
+  });
+
+  it('preserves a custom project name when the untouched built-in music is upgraded', async () => {
+    const { backend } = await setup();
+    const old = await legacyWelcome(backend);
+    await backend.invoke('projects.update', { projectId: old.project.id, title: 'My band rehearsal' });
+    const updated = (await backend.invoke('projects.welcome', { explicit: true }))!;
+    expect(updated.project.title).toBe('My band rehearsal');
+    expect(updated.revisions[0].song.title).toBe('破晓');
+    expect(updated.project.currentRevisionId).not.toBe(old.project.currentRevisionId);
   });
 
   it('retries a failed update without duplicate revisions and keeps the previous current version until commit', async () => {

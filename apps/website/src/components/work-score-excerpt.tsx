@@ -6,17 +6,6 @@ import styles from './work-score-excerpt.module.css';
 
 const excerpts = [
   {
-    slug: 'stairwell-dust', bars: '55–56', meter: '4/4', height: 207, compactHeight: 401,
-    'zh-CN': {
-      part: '拨片贝斯', alt: '第 55–56 小节的拨片贝斯五线谱和四线指法谱',
-      note: '看第 56 小节。贝斯在第一拍奏出短音，紧接着的附点二分休止符占满后三拍。这段空白里，其他四个声部也都停下。',
-    },
-    en: {
-      part: 'Picked bass', alt: 'Picked bass in bars 55–56, in standard notation and four-string tablature',
-      note: 'In bar 56 the bass plays a short note on beat one. The dotted half rest fills the next three beats. The other four parts are silent there too.',
-    },
-  },
-  {
     slug: 'watertower-last-train', bars: '25–26', meter: '7/8', height: 122, compactHeight: 208,
     'zh-CN': {
       part: '小号', alt: '第 25–26 小节的小号五线谱，速度为 105 BPM，拍号变为 7/8',

@@ -1,4 +1,4 @@
-// Engrave two short passages directly from the Guitar Pro files served by the collection.
+// Engrave the score study directly from the Guitar Pro file served by the collection.
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -18,7 +18,6 @@ const defaultAdvance = Number(font.querySelector('font').getAttribute('horiz-adv
 const ns = 'http://www.w3.org/2000/svg';
 
 const excerpts = [
-  { slug: 'stairwell-dust', start: 55, voice: '拨片贝斯 · 脚步', profile: StaveProfile.ScoreTab },
   { slug: 'watertower-last-train', start: 25, voice: '小号 · 远灯主题', profile: StaveProfile.Score },
 ];
 

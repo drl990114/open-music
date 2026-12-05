@@ -7,21 +7,22 @@ import { Button } from '@openmusic/ui';
 import { cueRange, demo, demoCues, formatDemoTime } from '../lib/demo';
 import { preloadVisibleRecording } from '../lib/media-preload';
 import type { SiteLocale } from '../lib/locale';
+import { modelCreditLabel, scoreModel } from '../lib/works';
 import './sample-player-motion.css';
 
 const copy = {
   'zh-CN': {
-    title: demo.titleZh,
+    title: demo.titles['zh-CN'],
     genre: '摇滚器乐',
     tracks: '音轨',
     bars: '小节',
-    description: '内置示范曲由拨片贝斯开场，两把电吉他、鼓组和风琴随后加入。',
+    description: '第一拍，拨片贝斯和底鼓一起落下，踩镲带出拍子。到了副歌，跟着贝斯和底鼓数三、三、二。',
     guide: '段落导听',
     cueAction: '从这里试听',
     cues: {
-      bridge: ['舒缓桥段', '鼓声歇一小节，风琴托住长音。'],
-      bass: ['贝斯展示', '听拨片贝斯走出一串八分音符。'],
-      guitar: ['吉他独奏', '主音吉他接过旋律，节奏吉他切入短和弦。'],
+      bridge: ['舒缓桥段', '听风琴托住长音，到第 26 小节的第三拍，把旋律交给主音吉他。'],
+      bass: ['贝斯展示', '前两小节只有鼓和贝斯。先听低 E 跳高八度，再听贝斯用一串短音往上爬。'],
+      guitar: ['吉他独奏', '第 33 小节，节奏吉他只弹一个和弦，主音吉他接着往高处走。'],
     },
     play: '播放示范曲',
     playKey: '播放',
@@ -50,17 +51,17 @@ const copy = {
     retry: '点播放按钮重试。',
   },
   en: {
-    title: demo.title.split(' / ')[1] ?? demo.title,
+    title: demo.titles.en,
     genre: 'Instrumental rock',
     tracks: 'Tracks',
     bars: 'Bars',
-    description: 'The built-in demo opens with picked bass, then adds two guitars, drums, and organ.',
+    description: 'The picked bass and kick land together on beat one as the hi-hat sets the pulse. In the chorus, count their accents in groups of three, three and two eighth notes.',
     guide: 'Listening guide',
     cueAction: 'Play from here',
     cues: {
-      bridge: ['Quiet bridge', 'The drums drop out for a bar as the organ holds a chord.'],
-      bass: ['Bass break', 'Follow the picked bass through a run of eighth notes.'],
-      guitar: ['Guitar solo', 'Lead guitar takes the melody over short rhythm chords.'],
+      bridge: ['Quiet bridge', 'Hear the organ sustain its chord, then leave room for the lead guitar on beat three of bar 26.'],
+      bass: ['Bass break', 'Just bass and drums for two bars. Listen for the octave leap from low E, then the climb in shorter notes.'],
+      guitar: ['Guitar solo', 'The rhythm guitar strikes just one chord in bar 33, leaving the lead guitar room to climb.'],
     },
     play: 'Play demo',
     playKey: 'Play',
@@ -140,7 +141,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
 
   useEffect(() => {
     const audio = audioRef.current;
-    const stopPreload = audio && preloadVisibleRecording(audio, audio.closest('.sample-console') ?? audio);
+    const stopPreload = audio && preloadVisibleRecording(audio, audio.closest('.sample-console') ?? audio, 'auto');
     return () => {
       stopPreload?.();
       requestRef.current += 1;
@@ -306,7 +307,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
         </div>
       </div>
       <div className="sample-content">
-        <p className="sample-meta">{text.genre}</p>
+        <p className="sample-meta">{text.genre} · {modelCreditLabel[locale]} <bdi>{scoreModel}</bdi></p>
         <h3 className="sample-title">{text.title}</h3>
         <p className="sample-description">{text.description}</p>
         <dl className="sample-specs">
@@ -321,6 +322,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
           event.preventDefault();
           void playFrom();
         }}>
+          <input type="hidden" name="v" value={demo.audioSha256Prefix} />
           <Button
             type="submit"
             className="sample-play-button"
@@ -427,7 +429,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
         </div>
         {error && <div className="sample-error">
           <p role="alert">{text[error]} {text.retry}</p>
-          <a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a>
+          <a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a>
         </div>}
         <noscript><style>{'.sample-console .sample-loop, .sample-console .sample-rate, .sample-console .sample-monitor, .sample-player .sample-cues { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
         <audio
@@ -478,7 +480,7 @@ export function SamplePlayer({ locale = 'zh-CN' }: { locale?: SiteLocale }) {
             setError('loadError');
           }}
         />
-        <noscript><a className="sample-audio-download" href={demo.audioUrl} download>{text.downloadAudio}</a></noscript>
+        <noscript><a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a></noscript>
       </div>
       <section className="sample-cues" aria-labelledby="sample-cues-title">
         <h4 id="sample-cues-title" className="sample-cues-title">{text.guide}</h4>

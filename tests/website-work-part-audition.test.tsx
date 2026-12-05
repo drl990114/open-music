@@ -7,7 +7,7 @@ import { WorkPartAudition } from '../apps/website/src/components/work-part-audit
 import { SynchronizedLoop } from '../apps/website/src/lib/synchronized-loop';
 import type { SiteLocale } from '../apps/website/src/lib/locale';
 
-const stairwellBuffers = Array.from({ length: 3 }, () => ({ length: 189000, duration: 30 / 7 } as AudioBuffer));
+const workPartBuffers = Array.from({ length: 3 }, () => ({ length: 176400, duration: 4 } as AudioBuffer));
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -34,13 +34,13 @@ it('cancels a pending load on collapse and ignores that attempt after reopening'
   vi.spyOn(SynchronizedLoop.prototype, 'select').mockImplementation(() => {});
   let finish: (value: AudioBuffer[]) => void = () => {};
   const prepare = vi.spyOn(SynchronizedLoop.prototype, 'prepare').mockImplementationOnce(() =>
-    new Promise<AudioBuffer[]>(resolve => { finish = resolve; })).mockResolvedValue(stairwellBuffers);
+    new Promise<AudioBuffer[]>(resolve => { finish = resolve; })).mockResolvedValue(workPartBuffers);
   const sheet = document.createElement('details');
   sheet.open = true;
   document.body.append(sheet);
   const root = createRoot(sheet);
   try {
-    await act(async () => root.render(<WorkPartAudition slug="stairwell-dust" locale="en" />));
+    await act(async () => root.render(<WorkPartAudition slug="watertower-last-train" locale="en" />));
     const control = sheet.querySelector('button')!;
     expect(prepare).not.toHaveBeenCalled();
     await act(async () => control.click());
@@ -77,7 +77,7 @@ it('continues while the score is visible and pauses when the listener leaves it'
       visible = value => callback([{ isIntersecting: value }]);
     }
   });
-  vi.spyOn(SynchronizedLoop.prototype, 'prepare').mockResolvedValue(stairwellBuffers);
+  vi.spyOn(SynchronizedLoop.prototype, 'prepare').mockResolvedValue(workPartBuffers);
   vi.spyOn(SynchronizedLoop.prototype, 'start').mockImplementation(() => {});
   vi.spyOn(SynchronizedLoop.prototype, 'dispose').mockImplementation(() => {});
   const pause = vi.spyOn(SynchronizedLoop.prototype, 'pause').mockImplementation(() => {});
@@ -86,7 +86,7 @@ it('continues while the score is visible and pauses when the listener leaves it'
   document.body.append(sheet);
   const root = createRoot(sheet);
   try {
-    await act(() => root.render(<WorkPartAudition slug="stairwell-dust" locale="en" />));
+    await act(() => root.render(<WorkPartAudition slug="watertower-last-train" locale="en" />));
     const button = sheet.querySelector('button')!;
     expect(observe).toHaveBeenCalledWith(sheet);
     await act(async () => button.click());

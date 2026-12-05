@@ -1,43 +1,45 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { BasicMIDI } from 'spessasynth_core';
 import { createWelcomeScore, WELCOME_SCORE_ID, WELCOME_SCORE_TITLE, WELCOME_SCORE_ARRANGEMENT } from '../apps/desktop/src/backend/welcome-score';
 import { isPitchedPart } from '@local-score/engine';
-import { compilePerformance, tickToMilliseconds } from '@local-score/engine/independent/performance';
+import { compilePerformance, tickToMilliseconds, type PerformancePlan } from '@local-score/engine/independent/performance';
 import { AUDIO_EXPORT_DEFAULTS, exportScore } from '@local-score/score-tools/exporter';
 import { importGuitarPro } from '@local-score/importers/guitar-pro';
 import { createScoreSnapshot, createEditProposal, applyEditProposal } from '@local-score/score-tools/edits';
 import type { RawNote, RawPart, SongDocument } from '@local-score/engine/model';
 import websiteDemo from '../apps/website/src/lib/demo-audio.json';
+import { exampleTitles } from '../apps/website/src/lib/works';
 
 const soundingNotes = (song: SongDocument, partId: number, first: number, end: number) => song.parts[partId].measures.slice(first, end).flatMap(measure => measure.voices.flatMap(voice => voice.beats.flatMap(beat => beat.notes.filter(note => !beat.rest && !note.rest))));
 const pitchOf = (part: RawPart, note: RawNote) => note.fret! + (part.instrumentId === 1024 ? 0 : part.tuning?.[note.string ?? 0] ?? 0);
-const meanVelocity = (song: SongDocument, partId: number, first: number, end: number) => {
-  const notes = soundingNotes(song, partId, first, end);
-  return notes.reduce((sum, note) => sum + Number(note.velocity), 0) / notes.length;
-};
+const meanVelocity = (notes: { velocity: number }[]) =>
+  notes.reduce((sum, note) => sum + note.velocity, 0) / notes.length;
 function phrase(song: SongDocument, partId: number, measure: number) {
   const part = song.parts[partId];
   return part.measures[measure].voices[0].beats.map(beat => ({
     duration: beat.duration, pitches: beat.rest ? [] : beat.notes.filter(note => !note.rest).map(note => pitchOf(part, note)),
   }));
 }
-function onsets(song: SongDocument, partId: number, measure: number, notePitch?: number) {
-  let pulse = 0;
-  return song.parts[partId].measures[measure].voices[0].beats.flatMap(beat => {
-    const at = pulse; pulse += beat.duration[0] / beat.duration[1] * 8;
-    return !beat.rest && beat.notes.some(note => !note.rest && (notePitch === undefined || note.fret === notePitch)) ? [at] : [];
-  });
+function playedBar(plan: PerformancePlan, partId: number, measure: number, key?: number) {
+  const start = 3840 * measure;
+  return plan.events.flatMap(event =>
+    event.type === 'note' && event.partId === partId && (key === undefined || event.key === key) &&
+    event.tick >= start && event.tick < start + 3840
+      ? [{ eighth: (event.tick - start) / 480, length: (event.endTick - event.tick) / 480, pitch: event.key, velocity: event.velocity }]
+      : []);
 }
+const onsets = (notes: ReturnType<typeof playedBar>) => [...new Set(notes.map(note => note.eighth))];
 function performanceNotes(song: SongDocument) {
   const plan = compilePerformance(song);
   return plan.events.flatMap(event => event.type === 'note' ? [{
-    pitch: event.key, start: tickToMilliseconds(plan.tempos, event.tick) / 1000,
+    partId: event.partId, pitch: event.key, start: tickToMilliseconds(plan.tempos, event.tick) / 1000,
     length: (tickToMilliseconds(plan.tempos, event.endTick) - tickToMilliseconds(plan.tempos, event.tick)) / 1000,
-  }] : []).sort((a, b) => a.start - b.start || a.pitch - b.pitch || a.length - b.length);
+  }] : []).sort((a, b) => a.start - b.start || a.pitch - b.pitch || a.length - b.length || a.partId - b.partId);
 }
 
-describe('original Daybreak Drive welcome score', () => {
+describe('original Daybreak welcome score', () => {
   it('creates a complete playable five-part band with an editable bass focus and no shared mutable data', () => {
     const song = createWelcomeScore();
     expect(WELCOME_SCORE_ID).toBe('open-horizon-v1');
@@ -83,22 +85,27 @@ describe('original Daybreak Drive welcome score', () => {
     expect(createWelcomeScore()).toEqual(second);
   });
 
-  it('makes the bass riff recognizable through two-bar questions, offbeat answers and a developed break', () => {
+  it('establishes both opening downbeats with the kit and develops the bass motif into a break', () => {
     const song = createWelcomeScore();
-    const question = phrase(song, 0, 4), answer = phrase(song, 0, 5);
-    expect(phrase(song, 0, 0)).toEqual(question);
-    expect(phrase(song, 0, 28)).toEqual(question);
-    expect(question[0].pitches).toHaveLength(1);
-    expect(answer[0].pitches).toHaveLength(0);
-    expect(onsets(song, 0, 4)).not.toEqual(onsets(song, 0, 5));
-    expect(onsets(song, 0, 5)[0]).toBe(1);
-    expect(question.filter(beat => !beat.pitches.length)).toHaveLength(1);
-    expect(answer.filter(beat => !beat.pitches.length)).toHaveLength(2);
-    const bass = song.parts[0];
-    const notes = question.flatMap(beat => beat.pitches);
-    expect(notes[1] - notes[0]).toBe(12);
-    expect(new Set(notes).size).toBeGreaterThanOrEqual(5);
+    const plan = compilePerformance(song);
+    for (const bar of [0, 1]) {
+      const bass = playedBar(plan, 0, bar);
+      const kick = playedBar(plan, 3, bar, 36);
+      const hat = playedBar(plan, 3, bar, 42);
+      expect(bass[0]).toMatchObject({ eighth: 0, pitch: 28 });
+      expect(onsets(kick)).toEqual(expect.arrayContaining([0, 4]));
+      expect(onsets(bass)).toEqual(expect.arrayContaining(onsets(kick)));
+      expect(onsets(hat)).toEqual(expect.arrayContaining([0, 2, 4, 6]));
+      expect(hat[0].velocity).toBeLessThan(kick[0].velocity);
+    }
+    for (const bar of [0, 28]) {
+      const [root, octave] = playedBar(plan, 0, bar);
+      expect(root).toMatchObject({ eighth: 0, length: 2, pitch: 28 });
+      expect(octave).toMatchObject({ eighth: 2, pitch: 40 });
+    }
+    expect(phrase(song, 0, 0)).not.toEqual(phrase(song, 0, 1));
     expect(phrase(song, 0, 29)).not.toEqual(phrase(song, 0, 1));
+    const bass = song.parts[0];
     expect(new Set(soundingNotes(song, 0, 28, 32).map(note => pitchOf(bass, note))).size).toBeGreaterThan(8);
     expect(song.parts[0].midiVolume).toBeGreaterThan(Math.max(...song.parts.slice(1).map(part => part.midiVolume!)));
   });
@@ -112,35 +119,92 @@ describe('original Daybreak Drive welcome score', () => {
     expect(upperTheme.map(beat => beat.duration)).toEqual(theme.map(beat => beat.duration));
     expect(upperTheme.flatMap(beat => beat.pitches.map(pitch => pitch - 12))).toEqual(theme.flatMap(beat => beat.pitches));
     const playingParts = (measure: number) => song.parts.filter(part => soundingNotes(song, part.partId, measure, measure + 1).length).map(part => part.partId);
-    expect(playingParts(0)).toEqual([0]);
+    expect(playingParts(0)).toEqual([0, 3]);
+    expect(playingParts(1)).toEqual([0, 3]);
     expect(playingParts(24)).toEqual([0, 4]);
     expect(playingParts(28)).toEqual([0, 3]);
     expect(playingParts(29)).toEqual([0, 3]);
     expect(playingParts(36)).toHaveLength(5);
     expect(soundingNotes(song, 1, 28, 31)).toHaveLength(0);
     expect(soundingNotes(song, 4, 28, 36)).toHaveLength(0);
+    const notes = compilePerformance(song).events.filter(event => event.type === 'note');
     for (const id of [0, 1, 3]) {
-      expect(soundingNotes(song, id, 24, 28).length / 4).toBeLessThan(soundingNotes(song, id, 16, 24).length / 8 * 0.6);
-      expect(meanVelocity(song, id, 24, 28)).toBeLessThan(meanVelocity(song, id, 16, 24) - 10);
-      expect(meanVelocity(song, id, 36, 44)).toBeGreaterThan(meanVelocity(song, id, 16, 24) + 4);
+      const section = (first: number, end: number) => notes.filter(note =>
+        note.partId === id && note.tick >= first * 3840 && note.tick < end * 3840);
+      const bridge = section(24, 28), chorus = section(16, 24), finale = section(36, 44);
+      expect(bridge.length / 4).toBeLessThan(chorus.length / 8 * 0.6);
+      expect(meanVelocity(bridge)).toBeLessThan(meanVelocity(chorus) - 10);
+      // The lead and kit lift the final chorus while the bass repeats its three accents.
+      if (id !== 0) expect(meanVelocity(finale)).toBeGreaterThan(meanVelocity(chorus) + 4);
     }
     expect(new Set(song.parts[1].measures.map(measure => JSON.stringify(measure.voices))).size).toBeGreaterThan(30);
   });
 
+  it('carries the bass line between attacks and across barlines up to each planned stop', () => {
+    const plan = compilePerformance(createWelcomeScore());
+    const bass = plan.events.filter(event => event.type === 'note').filter(note => note.partId === 0);
+    const quarter = 960, barTicks = 4 * quarter;
+    // A short release is playable. Half-gating a sixteenth or resting an eighth breaks the line.
+    const maxRelease = quarter / 16;
+    for (const [firstBar, stopBar] of [[1, 16], [17, 24], [29, 44]]) {
+      const start = (firstBar - 1) * barTicks, stop = stopBar * barTicks - quarter;
+      let soundingUntil = start;
+      for (const note of bass.filter(note => note.tick >= start && note.tick < stop)) {
+        const bar = Math.floor(note.tick / barTicks) + 1, beat = note.tick % barTicks / quarter + 1;
+        expect(note.tick - soundingUntil, `gap before bar ${bar} beat ${beat}`).toBeLessThanOrEqual(maxRelease);
+        soundingUntil = Math.max(soundingUntil, note.endTick);
+      }
+      expect(stop - soundingUntil, `release into bar ${stopBar} beat 4`).toBeGreaterThanOrEqual(0);
+      expect(stop - soundingUntil).toBeLessThanOrEqual(maxRelease);
+      expect(bass.some(note => note.tick >= stop && note.tick < stopBar * barTicks)).toBe(false);
+    }
+  });
+
   it('coordinates bass accents and kick while keeping the guitars out of the low register and away from constant unison', () => {
     const song = createWelcomeScore();
-    for (const measure of [4, 5, 6, 7, 16, 17, 20, 36, 37, 40]) {
-      const bass = onsets(song, 0, measure), kick = onsets(song, 3, measure, 36);
-      expect(kick.length).toBeGreaterThanOrEqual(3);
-      expect(kick.every(pulse => bass.includes(pulse))).toBe(true);
-      expect(kick).toContain(3);
-      expect(onsets(song, 3, measure, 38)).toEqual(expect.arrayContaining([2, 6]));
-      expect(onsets(song, 2, measure)).not.toEqual(bass);
-    }
-    const bassOnsets = onsets(song, 0, 4), rhythmOnsets = onsets(song, 2, 4);
-    expect(rhythmOnsets.filter(onset => !bassOnsets.includes(onset)).length).toBeGreaterThan(rhythmOnsets.length / 2);
     const plan = compilePerformance(song);
     const notes = plan.events.filter(event => event.type === 'note');
+    const bassNotes = notes.filter(note => note.partId === 0);
+    const tiedDownbeats = [3, 5, 7, 9, 11, 33];
+    for (const [bar] of song.parts[0].measures.entries()) {
+      const bass = onsets(playedBar(plan, 0, bar));
+      const downbeat = bar * 3840;
+      const held = bassNotes.find(note => note.tick <= downbeat && note.endTick > downbeat);
+      expect(held, `sounding bass on bar ${bar + 1} downbeat`).toBeDefined();
+      const kicks = onsets(playedBar(plan, 3, bar, 36));
+      expect(bass, `kick and bass in bar ${bar + 1}`).toEqual(expect.arrayContaining(kicks));
+      if (tiedDownbeats.includes(bar)) {
+        expect(song.parts[0].measures[bar].voices[0].beats[0].notes[0].tie).toBe(true);
+        expect(held?.tick, `bass attack on the preceding four-and in bar ${bar}`).toBe(downbeat - 480);
+        expect(bass).not.toContain(0);
+        expect(kicks).not.toContain(0);
+      }
+    }
+    for (const bar of [4, 5, 6, 7, 16, 17, 20, 28, 29, 32, 36, 37, 40]) {
+      const backbeat = playedBar(plan, 3, bar, bar === 28 || bar === 29 ? 37 : 38);
+      expect(onsets(backbeat)).toEqual(expect.arrayContaining([2, 6]));
+      expect(onsets(playedBar(plan, 2, bar))).not.toEqual(onsets(playedBar(plan, 0, bar)));
+    }
+    // The verse lands on three and anticipates alternate downbeats. The chorus accents groups of 3+3+2.
+    for (const bar of [4, 5, 6, 7, 16, 17, 36, 37]) {
+      const kicks = onsets(playedBar(plan, 3, bar, 36));
+      if (bar < 8) expect(kicks).toEqual(expect.arrayContaining(tiedDownbeats.includes(bar) ? [4] : [0, 4]));
+      else expect(kicks).toEqual([0, 3, 6]);
+      const bass = playedBar(plan, 0, bar);
+      const accents = bass.filter(note => kicks.includes(note.eighth));
+      const pickups = bass.filter(note => !kicks.includes(note.eighth));
+      expect(pickups.length).toBeGreaterThan(0);
+      expect(Math.min(...accents.map(note => note.velocity))).toBeGreaterThan(Math.max(...pickups.map(note => note.velocity)));
+    }
+    expect(onsets(playedBar(plan, 3, 5, 36))).toContain(3);
+    expect(onsets(playedBar(plan, 3, 6, 36))).toContain(7);
+    for (const measure of [23, 43]) for (const id of [0, 1, 2, 3, 4])
+      expect(playedBar(plan, id, measure).every(note => note.eighth + note.length <= 6)).toBe(true);
+    const bassOnsets = onsets(playedBar(plan, 0, 4)), rhythmOnsets = onsets(playedBar(plan, 2, 4));
+    expect(rhythmOnsets.filter(onset => !bassOnsets.includes(onset)).length).toBeGreaterThan(rhythmOnsets.length / 2);
+    const snareInBar = playedBar(plan, 3, 4, 38);
+    const snareVelocity = (eighth: number) => snareInBar.find(note => note.eighth === eighth)!.velocity;
+    expect(snareVelocity(5.5)).toBeLessThan(snareVelocity(6) / 2);
     expect(notes.every(note => note.velocity > 0 && note.velocity <= 127)).toBe(true);
     expect(notes.every(note => note.endTick <= plan.endTick && note.endTick > note.tick)).toBe(true);
     const ranges = [[28, 50], [59, 83], [51, 64], [36, 51], [60, 71]];
@@ -205,10 +269,15 @@ describe('original Daybreak Drive welcome score', () => {
   it('ships the same arrangement and matching metadata in the website demo', async () => {
     const song = createWelcomeScore();
     const plan = compilePerformance(song);
-    const bytes = await readFile(new URL('../apps/website/public/scores/daybreak-drive.gp', import.meta.url));
+    const [bytes, recording] = await Promise.all([
+      readFile(new URL('../apps/website/public/scores/daybreak-drive.gp', import.meta.url)),
+      readFile(new URL('../apps/website/public/audio/daybreak-drive.mp3', import.meta.url)),
+    ]);
     const score = await importGuitarPro(bytes);
-    expect(websiteDemo.title).toBe(song.title);
+    expect(score.title).toBe(exampleTitles.demo['zh-CN']);
     expect(score.title).toBe(song.title);
+    expect(recording.includes(createHash('sha256').update(bytes).digest('hex'))).toBe(true);
+    expect(websiteDemo.audioSha256Prefix).toBe(createHash('sha256').update(recording).digest('hex').slice(0, 16));
     expect(websiteDemo.tempo).toBe(plan.tempos[0].bpm);
     expect(websiteDemo.tracks).toBe(song.parts.length);
     expect(score.parts.map(part => part.instrumentId)).toEqual(song.parts.map(part => part.instrumentId));

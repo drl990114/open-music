@@ -71,7 +71,6 @@ export const en = {
   "{{count}} 条想法_one": "{{count}} idea",
   尚未生成: "Not generated yet",
   先听听一首现有样曲: "Listen to a sample piece",
-  "末班车驶过水塔 · 7 条音轨": "末班车驶过水塔 · 7 tracks",
   "你的下一段旋律，": "Your next melody",
   "从这里开始。": "starts here.",
   "聊聊你的灵感，让音乐慢慢成形。":
@@ -217,8 +216,6 @@ export const en = {
   关闭音轨与混音: "Close tracks and mixer",
   关闭练习设置: "Close practice settings",
   关闭外观: "Close appearance settings",
-  四小节练习: "Four-bar exercise",
-  本地样例: "Local sample",
   "载入曲谱…": "Loading score…",
   静音: "Muted",
   独奏: "Solo",

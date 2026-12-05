@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { siteEntryPath, sitePath, type SiteLocale, type SitePage } from './locale';
 import { homeCopy } from './home-copy';
+import { waterTowerScore, workPage, yue2Song } from './works';
 
 export const siteOrigin = 'https://www.open-music.art';
 export const homeViewport = { themeColor: '#241c22' };
@@ -21,15 +22,15 @@ const homeMetadata = {
 const shareImageAlt = {
   'zh-CN': {
     home: '晨曦中的山路旁印着 OpenMusic 标志和「写一段谱，做一首歌。」',
-    works: '「曲谱选集」旁交叠着两张封面，一张是楼梯，另一张是暮色中的水塔。',
-    'works/stairwell-dust': '暖光落在楼梯的扶手与台阶上，左侧印有曲名「楼道里的灰」。',
-    'works/watertower-last-train': '黄昏的水塔立在列车灯光后方，左侧印有曲名「末班车驶过水塔」。',
+    works: '「作品选集」旁交叠着两张封面，一张是雨夜的车窗，另一张是暮色中的水塔。',
+    [workPage(yue2Song.slug)]: `雨滴挂在映着霓虹的车窗上，左侧印有曲名「${yue2Song.notes['zh-CN'].title}」。`,
+    [workPage(waterTowerScore.slug)]: `黄昏的水塔立在列车灯光后方，左侧印有曲名「${waterTowerScore.notes['zh-CN'].title}」。`,
   },
   en: {
     home: 'A winding road at sunrise with the OpenMusic logo and the words “Write a score. Make a song.”',
-    works: 'The words “Score collection” beside two overlapping covers showing a stairwell and a water tower at dusk.',
-    'works/stairwell-dust': 'Warm light on a stair rail and its steps beside the title “Stairwell Dust”.',
-    'works/watertower-last-train': 'A water tower above the lights of a passing train at dusk beside the title “Last Train by the Water Tower”.',
+    works: 'The words “Music collection” beside covers showing a rain-streaked train window and a water tower at dusk.',
+    [workPage(yue2Song.slug)]: `Neon lights through a rain-streaked train window beside the title “${yue2Song.notes.en.title}”.`,
+    [workPage(waterTowerScore.slug)]: `A water tower above the lights of a passing train at dusk beside the title “${waterTowerScore.notes.en.title}”.`,
   },
 } satisfies Record<SiteLocale, Record<Exclude<SitePage, 'credits'>, string>>;
 

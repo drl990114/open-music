@@ -9,15 +9,13 @@ import { WorkScoreExcerpt } from '../apps/website/src/components/work-score-exce
 
 const assets = resolve('apps/website/public/works');
 const cases = [
-  { slug: 'stairwell-dust', original: 'score.gp', bars: [55, 56] },
-  { slug: 'watertower-last-train', original: 'watertower-last-train.gp', bars: [25, 26] },
+  { slug: 'watertower-last-train', bars: [25, 26] },
 ] as const;
 
-describe.each(cases)('$slug score engraving', ({ slug, original, bars }) => {
+describe.each(cases)('$slug score engraving', ({ slug, bars }) => {
   const gp = readFileSync(resolve(assets, slug + '.gp'));
 
-  it('uses the published source GP and ships self-contained music glyphs for both layouts', () => {
-    expect(gp.equals(readFileSync(resolve('public/sample', slug, original)))).toBe(true);
+  it('ties both layouts to the published GP and ships self-contained music glyphs', () => {
     const sha256 = createHash('sha256').update(gp).digest('hex');
     for (const suffix of ['-score.svg', '-score-compact.svg']) {
       const svg = new JSDOM(readFileSync(resolve(assets, slug + suffix), 'utf8'), { contentType: 'image/svg+xml' }).window.document;
@@ -44,19 +42,8 @@ describe.each(cases)('$slug score engraving', ({ slug, original, bars }) => {
   });
 });
 
-it('matches both listening notes to events in the published Guitar Pro bars', () => {
+it('matches the meter change and listening notes to events in the published Guitar Pro bars', () => {
   const score = (slug: string) => importer.ScoreLoader.loadScoreFromBytes(readFileSync(resolve(assets, slug + '.gp')), new Settings());
-  const stairwell = score('stairwell-dust');
-  const bass = stairwell.tracks.find(track => track.playbackInfo.program === 34)!;
-  const bar56 = bass.staves[0].bars[55].voices[0].beats;
-  expect(bar56.map(beat => [beat.playbackDuration, beat.isRest])).toEqual([[960, false], [2880, true]]);
-  for (const track of stairwell.tracks) {
-    for (const staff of track.staves) {
-      for (const voice of staff.bars[55].voices) {
-        expect(voice.beats.filter(beat => !beat.isRest).every(beat => beat.playbackStart + beat.playbackDuration <= 960)).toBe(true);
-      }
-    }
-  }
   const waterTower = score('watertower-last-train');
   expect(waterTower.masterBars[24]).toMatchObject({ timeSignatureNumerator: 7, timeSignatureDenominator: 8 });
   expect(waterTower.masterBars[24].section?.text).toContain('3 + 2 + 2');
@@ -64,4 +51,9 @@ it('matches both listening notes to events in the published Guitar Pro bars', ()
   const [first, second] = trumpet.staves[0].bars.slice(24, 26);
   expect(first.voices[0].beats.map(beat => beat.playbackDuration)).toEqual([480, 960, 480, 480, 480, 480]);
   expect(second.voices[0].beats.at(-1)).toMatchObject({ isRest: true, playbackDuration: 960 });
+  const bass = waterTower.tracks.find(track => track.playbackInfo.program === 33)!;
+  const [call, answer] = bass.staves[0].bars.slice(24, 26);
+  const pickup = call.voices[0].beats.at(-1)!;
+  expect(pickup).toMatchObject({ isRest: false, playbackStart: 3120, playbackDuration: 240 });
+  expect(answer.voices[0].beats[0].notes[0].realValue).toBe(pickup.notes[0].realValue + 1);
 });

@@ -1,6 +1,25 @@
+import { WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import type { SiteLocale } from './locale';
 
-export const missingScoreTitle = { 'zh-CN': '找不到这首曲谱', en: 'Score not found' };
+export const scoreModel = 'GPT-6.2 Astra';
+export const songModel = 'YuE2 3B';
+
+export const exampleTitles = {
+  demo: WELCOME_SCORE_TITLES,
+  workflow: { 'zh-CN': '留白', en: 'Space' },
+  practice: {
+    guitar: { 'zh-CN': '折返', en: 'Turn' },
+    bass: { 'zh-CN': '回环', en: 'Reprise' },
+    piano: { 'zh-CN': '片刻', en: 'Moment' },
+  },
+} as const;
+
+export const modelCreditLabel = {
+  'zh-CN': '创作模型',
+  en: 'Model',
+} satisfies Record<SiteLocale, string>;
+
+export const missingWorkTitle = { 'zh-CN': '找不到这首作品', en: 'Track not found' };
 
 interface WorkNotes {
   title: string;
@@ -9,39 +28,47 @@ interface WorkNotes {
   cue: string;
 }
 
-interface ScoreWorkData {
+interface WorkData {
   slug: string;
-  bars: number;
-  tracks: number;
   cueSeconds: number;
   duration: string;
+  model: string;
   notes: Record<SiteLocale, WorkNotes>;
 }
 
-export const scoreWorks = [
-  {
-    slug: 'stairwell-dust', bars: 84, tracks: 5, cueSeconds: 114, duration: '3:01',
-    notes: {
-      'zh-CN': { title: '楼道里的灰', genre: '独立摇滚', note: '三把吉他从轻声分解走向失真。听第 56 小节，五轨在第一拍后同时停下，贝斯再把乐队带回来。', cue: '听合奏突然停下' },
-      en: { title: 'Stairwell Dust', genre: 'Indie rock', note: 'Three guitars build from a clean arpeggio to distortion. In bar 56, all five parts cut out after the first beat. The bass brings the band back in.', cue: 'Hear the band drop out' },
+export const yue2Song = {
+  kind: 'song', slug: 'light-up-the-night', model: songModel, cueSeconds: 7, duration: '0:53',
+  chorus: ['我们把夜色唱亮', '让风带走旧的回响'],
+  notes: {
+    'zh-CN': {
+      title: '余温', genre: '普通话流行', cue: '听一段人声',
+      note: '从雨夜的末班地铁写到天亮。把分段歌词和合成器流行风格交给本地 YuE2，生成这首带人声与伴奏的歌曲。',
+    },
+    en: {
+      title: 'Afterglow', genre: 'Mandarin pop', cue: 'Hear the vocals',
+      note: 'From the last train on a rainy night to the first light of morning. A local YuE2 service turned the lyrics and a synth-pop prompt into this song with vocals and accompaniment.',
     },
   },
-  {
-    slug: 'watertower-last-train', bars: 74, tracks: 7, cueSeconds: 64, duration: '3:00',
-    notes: {
-      'zh-CN': { title: '末班车驶过水塔', genre: '室内摇滚', note: '小号与次中音萨克斯交替应答。第 25 小节转入七拍，跟着贝斯数出三、二、二，听旋律如何越过小节线。', cue: '听七拍的转折' },
-      en: { title: 'Last Train by the Water Tower', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade phrases. At bar 25, count seven eighth notes in groups of three, two and two as the melody crosses the bar line.', cue: 'Hear the turn into 7/8' },
-    },
+} as const satisfies WorkData & { kind: 'song'; chorus: readonly string[] };
+
+export const waterTowerScore = {
+  kind: 'score', slug: 'watertower-last-train', model: scoreModel, bars: 74, tracks: 7, cueSeconds: 64, duration: '3:00',
+  notes: {
+    'zh-CN': { title: '远灯', genre: '室内摇滚', note: '小号与次中音萨克斯交替应答。第 25 小节跟着底鼓、军鼓、底鼓数出三、二、二，留意贝斯在下一小节前抢进的那颗短音。', cue: '听七拍的转折' },
+    en: { title: 'Distant Lights', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade phrases. At bar 25, the kick, snare and kick mark out three, two, two. Listen for the short bass pickup just before the next downbeat.', cue: 'Hear the turn into 7/8' },
   },
-] as const satisfies readonly ScoreWorkData[];
+} as const satisfies WorkData & { kind: 'score'; bars: number; tracks: number };
 
-export type ScoreWork = (typeof scoreWorks)[number];
-export type WorkSlug = ScoreWork['slug'];
+export const scoreWorks = [waterTowerScore] as const;
+export const works = [yue2Song, ...scoreWorks] as const;
 
-export function findScoreWork(slug: string) {
-  return scoreWorks.find(work => work.slug === slug);
+export type Work = (typeof works)[number];
+export type WorkSlug = Work['slug'];
+
+export function findWork(slug: string) {
+  return works.find(work => work.slug === slug);
 }
 
-export function workPage(slug: WorkSlug): `works/${WorkSlug}` {
+export function workPage<Slug extends WorkSlug>(slug: Slug): `works/${Slug}` {
   return `works/${slug}`;
 }

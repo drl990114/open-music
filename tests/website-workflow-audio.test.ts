@@ -36,7 +36,7 @@ function differenceEnergy(midi: number, start: number) {
   return real ** 2 + imaginary ** 2;
 }
 
-describe('Night Drive score and published comparison audio', () => {
+describe('Space score and published comparison audio', () => {
   it('shows the original staff pitches and replaces exactly four quarter notes in the selected bars', () => {
     expect(workflowScore).toMatchObject({ tempo: 96, beatUnit: 4, beatsPerBar: 4, beats: 16, duration: 10, selection: { start: 2.5, end: 7.5 } });
     expect(workflowScore.bars.map(bar => bar.before)).toEqual([[2, 4, 3, 5], [4, 2, 1, 3], [2, 4, 5, 3], [1, 2, 4, 3]]);
@@ -56,7 +56,7 @@ describe('Night Drive score and published comparison audio', () => {
     expect(wav.toString('ascii', 36, 40)).toBe('data');
     expect(wav.readUInt32LE(40)).toBe(frames * bytesPerFrame);
     const tags = wav.toString('utf8', dataStart + frames * bytesPerFrame);
-    expect(tags).toContain(`Night Drive (${version})`);
+    expect(tags).toContain(`Space (${version})`);
     expect(tags).toContain(createHash('sha256').update(JSON.stringify(score)).digest('hex'));
     for (const [start, end] of [[0, workflowScore.duration], [workflowScore.selection.start, workflowScore.selection.end]] as const) {
       expect(wav.readUInt32LE(dataStart + start * rate * bytesPerFrame)).toBe(0);
@@ -98,7 +98,7 @@ describe('Night Drive score and published comparison audio', () => {
     const full = version === 'original' ? original : candidate;
     const pcm = full.subarray(dataStart + start * rate * bytesPerFrame, dataStart + end * rate * bytesPerFrame);
     expect(loop.subarray(26, 42)).toEqual(createHash('md5').update(pcm).digest());
-    expect(loop.includes(`Night Drive (${version})`)).toBe(true);
+    expect(loop.includes(`Space (${version})`)).toBe(true);
     expect(loop.includes(createHash('sha256').update(JSON.stringify(score)).digest('hex'))).toBe(true);
   });
 

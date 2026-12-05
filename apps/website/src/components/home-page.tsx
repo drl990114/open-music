@@ -97,11 +97,11 @@ export function HomePage({ locale, release }: { locale: SiteLocale; release?: Pr
         <section id="listen" className="site-container site-section listen-section" aria-labelledby="listen-title">
           <div className="section-lead" data-reveal="0">
             <h2 id="listen-title">{copy.demo}</h2>
-            <a className="site-text-link listen-score" href={demo.scoreUrl} download data-motion-link>
+            <a className="site-text-link listen-score" href={demo.scoreUrl} download={`${demo.titles[locale]}.gp`} data-motion-link>
               {copy.score} <ArrowDownToLine size={16} aria-hidden="true" />
             </a>
           </div>
-          <div data-reveal="55"><SamplePlayer locale={locale} /></div>
+          <div data-reveal="55"><SamplePlayer key={demo.audioUrl} locale={locale} /></div>
           <div className="listen-foot">
             <a href="#workflow-compare" className="listen-next" data-motion-link>{copy.nextComparison} <ArrowRight size={16} aria-hidden="true" /></a>
             <Link href={`${sitePath(locale, 'credits')}#sample-resources`}>{copy.sampleCredits} <ArrowUpRight size={14} aria-hidden="true" /></Link>

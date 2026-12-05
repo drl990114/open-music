@@ -4,14 +4,14 @@ import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { homeCopy } from '../apps/website/src/lib/home-copy';
 import { pageMetadata } from '../apps/website/src/lib/metadata';
-import { scoreWorks, workPage } from '../apps/website/src/lib/works';
+import { works, workPage } from '../apps/website/src/lib/works';
 
 it.each(['zh-CN', 'en'] as const)('ships a distinct wide link preview for every %s music page', async locale => {
   const copy = homeCopy[locale];
   const pages = [
     { page: 'home' as const, title: copy.title.join(locale === 'en' ? ' ' : '') },
     { page: 'works' as const, title: copy.collection },
-    ...scoreWorks.map(work => ({ page: workPage(work.slug), title: work.notes[locale].title })),
+    ...works.map(work => ({ page: workPage(work.slug), title: work.notes[locale].title })),
   ];
   const images = new Set<string>();
   for (const { page, title } of pages) {

@@ -73,6 +73,7 @@ describe('website sample playback', () => {
     const control = content.querySelector<HTMLButtonElement>('[data-sample-toggle]')!;
     expect(control.type).toBe('submit');
     expect(control.form?.getAttribute('action')).toBe(demo.audioUrl);
+    expect(control.form?.querySelector<HTMLInputElement>('input[name="v"]')?.value).toBe(demo.audioSha256Prefix);
     expect(content.querySelector('audio[data-sample-ready]')).toBeNull();
   });
 
@@ -100,6 +101,22 @@ describe('website sample playback', () => {
       document.removeEventListener('click', capture);
       window.history.replaceState(null, '', window.location.pathname);
     }
+  });
+
+  it('warms the same recording on either hero entry before the user starts playback', async () => {
+    await act(async () => root.render(<><HeroListenLink /><HeroListenLink bassCue /><SamplePlayer /></>));
+    const media = container.querySelector<HTMLAudioElement>('#sample-player audio')!;
+    const fullTrack = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
+    const bass = container.querySelector<HTMLAnchorElement>('.record-audition')!;
+    expect(media.preload).toBe('none');
+    await act(async () => fullTrack.focus());
+    expect(media.preload).toBe('auto');
+    media.preload = 'none';
+    await act(async () => bass.dispatchEvent(new Event('pointerover', { bubbles: true })));
+    expect(media.preload).toBe('auto');
+    expect(media.play).not.toHaveBeenCalled();
+    expect(media.load).not.toHaveBeenCalled();
+    expect(media.currentTime).toBe(0);
   });
 
   it('locates the guide at the three marked passages in the original arrangement', () => {
@@ -174,7 +191,7 @@ describe('website sample playback', () => {
 
   it('renders English playback controls and errors from the same demo', async () => {
     await act(async () => root.render(<SamplePlayer locale="en" />));
-    expect(container.querySelector('.sample-title')?.textContent).toBe('Daybreak Drive');
+    expect(container.querySelector('.sample-title')?.textContent).toBe('Daybreak');
     expect(audio.getAttribute('src')).toBe(demo.audioUrl);
     expect(button().getAttribute('aria-label')).toBe('Play demo');
     expect(container.querySelector('input[type="range"]')?.getAttribute('aria-label')).toBe('Playback position');
@@ -184,8 +201,8 @@ describe('website sample playback', () => {
   });
 
   it('only starts on request and follows native play and pause events', async () => {
-    expect(audio.getAttribute('src')).toBe('/audio/daybreak-drive.mp3');
-    expect(container.querySelector('.sample-title')?.textContent).toBe('破晓脉冲');
+    expect(audio.getAttribute('src')).toBe(`/audio/daybreak-drive.mp3?v=${demo.audioSha256Prefix}`);
+    expect(container.querySelector('.sample-title')?.textContent).toBe('破晓');
     expect(container.querySelector('#sample-player [data-sample-toggle]')).toBe(button());
     expect(button().dataset.samplePlaying).toBe('false');
     expect(audio.play).not.toHaveBeenCalled();
@@ -485,7 +502,7 @@ describe('website sample playback', () => {
     await clickPlay();
     await act(async () => root.render(<SamplePlayer locale="en" />));
     expect(container.querySelector('audio')).toBe(audio);
-    expect(container.querySelector('h3')?.textContent).toBe('Daybreak Drive');
+    expect(container.querySelector('h3')?.textContent).toBe('Daybreak');
     expect(button().getAttribute('aria-label')).toBe('Play demo');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Demo unavailable');
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Press play to retry.');

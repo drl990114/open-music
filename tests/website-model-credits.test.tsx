@@ -17,11 +17,13 @@ describe.each(['zh-CN', 'en'] as const)('%s model routes and credits', locale =>
     }
     expect(score.textContent).toContain('Ollama');
     expect(score.textContent).toContain('96 BPM');
+    expect(score.textContent).toContain('GPT-6.2 Astra');
     expect(score.querySelector('a')?.getAttribute('href')).toBe('#workflow');
     expect(song.textContent).toMatch(/FLAC.*ABC/);
     expect(song.querySelector('blockquote')?.textContent).toBeTruthy();
     expect(song.querySelector('details')?.textContent).toContain('HTTPS');
-    expect(song.querySelector('a')?.getAttribute('href')).toContain('#deploy-the-accelerated-service');
+    expect(song.querySelector(`a[href="/${locale === 'en' ? 'en' : 'zh'}/works/light-up-the-night"]`)).not.toBeNull();
+    expect(song.querySelector('a[href$="#deploy-the-accelerated-service"]')).not.toBeNull();
   });
 
   it('resolves each contents link and associates each recording with its own license', () => {

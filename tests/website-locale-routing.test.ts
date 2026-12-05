@@ -36,15 +36,16 @@ describe('website language entry points', () => {
 
   it('keeps the collection and individual song when a reader changes language', async () => {
     expect(works(request('/works?lang=en')).headers.get('location')).toBe('/en/works');
-    const response = await work(request('/works/stairwell-dust?lang=zh-CN&ref=share'), { params: Promise.resolve({ slug: 'stairwell-dust' }) });
-    expect(response.headers.get('location')).toBe('/zh/works/stairwell-dust?ref=share');
+    const response = await work(request('/works/light-up-the-night?lang=zh-CN&ref=share'), { params: Promise.resolve({ slug: 'light-up-the-night' }) });
+    expect(response.headers.get('location')).toBe('/zh/works/light-up-the-night?ref=share');
   });
 
   it('carries an old score link to the localized 404 while preserving media errors', async () => {
     const old = await work(request('/works/old-score?lang=en&ref=letter'), { params: Promise.resolve({ slug: 'old-score' }) });
     expect(old.headers.get('location')).toBe('/en/works/old-score?ref=letter');
     expect(proxy(request('/en/works/old-score')).status).toBe(404);
-    expect(proxy(request('/zh/works/%73tairwell-dust')).status).toBe(200);
+    expect(proxy(request('/zh/works/stairwell-dust')).status).toBe(404);
+    expect(proxy(request('/zh/works/%6Cight-up-the-night')).status).toBe(200);
     expect(proxy(request('/en/works/%E0%A4')).status).toBe(400);
     const audio = await work(request('/works/unavailable.mp3'), { params: Promise.resolve({ slug: 'unavailable.mp3' }) });
     expect(audio.status).toBe(404);

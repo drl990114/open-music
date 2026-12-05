@@ -22,13 +22,13 @@ npm ci
 npm run dev
 ```
 
-1. 在首页点击「打开示范曲」，无需配置模型即可查看和试听《破晓脉冲》。
+1. 在首页点击「打开示范曲」，无需配置模型即可查看和试听《破晓》。
 2. 想用 AI 写谱时，在「设置 → 模型与密钥」中选择服务商和模型。
 3. 新建作品，进入「创作助手 → 技能 → 多轨写谱」。可以试试「写一段 8 小节、4/4 拍、72 BPM 的入门电吉他练习」。
 
 ## 文档与资源
 
-- [架构与本地数据](./docs/ARCHITECTURE.md) · [YuE2 配置](./docs/YUE2.md) · [《破晓脉冲》](./docs/WELCOME_SCORE.md)
+- [架构与本地数据](./docs/ARCHITECTURE.md) · [YuE2 配置](./docs/YUE2.md) · [《破晓》](./docs/WELCOME_SCORE.md)
 - [打包与发布](./docs/RELEASE.md) · [第三方署名与许可证](./THIRD_PARTY.md)
 - 可用的 Agent Skills 包括[多轨写谱](./skills/generate-music/SKILL.md)、[选段改谱](./skills/edit-score/SKILL.md)、[歌词成歌](./skills/generate-song/SKILL.md)和[导出曲谱](./skills/export-score/SKILL.md)。运行 `npx skills add . --list` 可查看技能列表。
 

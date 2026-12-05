@@ -27,10 +27,10 @@ let library: Project[]; let demo: ProjectDetail; let failWelcome: boolean; let d
 const listeners = new Set<(event: AppEvent) => void>();
 const existing: Project = { id: 'existing', title: 'Existing work', directory: '/fixture/existing', template: 'piano', constraints: '', createdAt: '2026-11-01', updatedAt: '2026-11-01' };
 function example(): ProjectDetail {
-  const { song, ...identity } = createDocument({ ...scoreFixture(), title: 'Daybreak Drive' }, 'welcome-test');
+  const { song, ...identity } = createDocument({ ...scoreFixture(), title: '破晓' }, 'welcome-test');
   const snapshot: ScoreSnapshot = { song, identity, editorRevision: 0 };
   return {
-    project: { ...existing, id: 'welcome', title: 'Daybreak Drive', currentRevisionId: 'welcome-initial', builtinDemo: 'open-horizon-v1' },
+    project: { ...existing, id: 'welcome', title: '破晓', currentRevisionId: 'welcome-initial', builtinDemo: 'open-horizon-v1' },
     revisions: [{ ...snapshot, id: 'welcome-initial', projectId: 'welcome', createdAt: '2026-11-01', source: 'import', status: 'accepted', hash: 'fixture', summary: 'Original example' }],
     messages: [], runs: [], artifacts: [], composerDraft: { id: 'welcome-draft', kind: 'edit', prompt: '' },
   };
@@ -48,9 +48,13 @@ function installBridge() {
       return structuredClone(demo);
     }
     if (method === 'projects.open') return structuredClone(demo);
+    if (method === 'projects.update') {
+      Object.assign(demo.project, input as { title?: string; constraints?: string });
+      return structuredClone(demo.project);
+    }
     if (method === 'drafts.save') return (input as { draft: unknown }).draft;
     if (method === 'exports.create') {
-      const artifact: Artifact = { id: 'demo-midi', projectId: demo.project.id, revisionId: demo.project.currentRevisionId!, format: 'mid', name: 'Daybreak Drive.mid', createdAt: '2026-11-01', sha256: 'fixture', path: '/fixture/demo.mid' };
+      const artifact: Artifact = { id: 'demo-midi', projectId: demo.project.id, revisionId: demo.project.currentRevisionId!, format: 'mid', name: '破晓.mid', createdAt: '2026-11-01', sha256: 'fixture', path: '/fixture/demo.mid' };
       return artifact;
     }
     if (method === 'exports.saveAs') return true;
@@ -83,11 +87,53 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 it('opens a selectable example on the first empty-library startup without prompting for an API', async () => {
   const invoke = installBridge(); await mount();
   expect(invoke).toHaveBeenCalledWith('projects.welcome', undefined);
-  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak Drive');
+  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak');
+  expect(document.title).toBe('Daybreak — OpenMusic');
   expect(container.querySelector('.om-demo-banner')?.getAttribute('aria-label')).toBe('Example score tips');
   expect(container.querySelector<HTMLElement>('.om-chat')?.hidden).toBe(true);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(invoke.mock.calls.some(([method]) => method === 'runs.create' || method === 'providers.test')).toBe(false);
+});
+
+it('displays the localized welcome title in settings without writing the English label into the project', async () => {
+  const invoke = installBridge(); await mount();
+  await click('Project settings');
+  const field = Array.from(document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')).find(input => input.value === 'Daybreak');
+  expect(field).toBeDefined();
+  await act(async () => field!.form!.requestSubmit());
+  expect(invoke).toHaveBeenCalledWith('projects.update', { projectId: demo.project.id, constraints: demo.project.constraints });
+  expect(demo.project.title).toBe('破晓');
+});
+
+it('opens a legacy example directly from the sidebar under its localized title and saves its brief without renaming it', async () => {
+  const legacyTitle = '破晓脉冲 / Daybreak Drive';
+  demo.project.title = legacyTitle;
+  library = [demo.project, { ...existing, title: legacyTitle }];
+  const invoke = installBridge(); await mount();
+  const sidebar = Array.from(container.querySelectorAll<HTMLButtonElement>('.om-nav-project'));
+  expect(sidebar.map(button => button.title)).toEqual(['Daybreak', legacyTitle]);
+  await act(async () => sidebar[0].click());
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.welcome')).toBe(false);
+  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak');
+  await click('Project settings');
+  const brief = container.ownerDocument.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setValue.call(brief, 'New practice notes');
+    brief.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => brief.form!.requestSubmit());
+  expect(invoke).toHaveBeenCalledWith('projects.update', { projectId: demo.project.id, constraints: 'New practice notes' });
+  expect(demo.project.title).toBe(legacyTitle);
+});
+
+it('keeps user-owned names literal in the English library and workspace', async () => {
+  library = [{ ...existing, title: '破晓' }];
+  demo.project.title = 'My Daybreak arrangement';
+  installBridge(); await mount();
+  expect(container.querySelector('.om-project-card-copy strong')?.textContent).toBe('破晓');
+  await click('Open the example');
+  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('My Daybreak arrangement');
 });
 
 it('respects an existing conversation layout preference and remembers dismissed example tips', async () => {
@@ -105,7 +151,7 @@ it('does not attempt to create an example in an unavailable project directory', 
   const invoke = installBridge(); await mount();
   expect(invoke.mock.calls.some(([method]) => method === 'projects.welcome')).toBe(false);
   expect(container.querySelector('.om-project-heading')).toBeNull();
-  expect(container.querySelector('.om-welcome-project')?.textContent).toContain('Daybreak Drive');
+  expect(container.querySelector('.om-welcome-project')?.textContent).toContain('Daybreak');
   expect(container.querySelector('.om-welcome-project')?.textContent).toContain('bass-driven five-piece band · 136 BPM · about 85 seconds');
   expect(container.textContent).toContain('Project directory is unavailable');
 });
@@ -133,7 +179,7 @@ it('keeps existing libraries on Home and opens the example only through the expl
   expect(container.querySelector('.om-project-heading')).toBeNull();
   await click('Open the example');
   expect(invoke).toHaveBeenCalledWith('projects.welcome', { explicit: true });
-  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak Drive');
+  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak');
   expect(library.some(project => project.id === existing.id)).toBe(true);
 });
 
@@ -144,7 +190,7 @@ it('falls back to Home after a welcome failure and retries from its explicit ent
   expect(container.textContent).toContain('Example could not be saved');
   failWelcome = false; await click('Open the example');
   expect(invoke).toHaveBeenCalledWith('projects.welcome', { explicit: true });
-  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak Drive');
+  expect(container.querySelector('.om-project-heading h1')?.textContent).toBe('Daybreak');
 });
 
 it('attaches a selected demo passage and exports the original saved score without model configuration', async () => {

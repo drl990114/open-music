@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { homeCopy } from '../apps/website/src/lib/home-copy.ts';
-import { scoreWorks } from '../apps/website/src/lib/works.ts';
+import { works } from '../apps/website/src/lib/works.ts';
 
 const publicDir = resolve(import.meta.dirname, '../apps/website/public');
 const output = join(publicDir, 'share');
@@ -37,9 +37,9 @@ for (const locale of ['zh-CN', 'en']) {
     ${brand}<div class="home-copy"><h1>${copy.title.map(escape).join('<br>')}</h1><p>${escape(copy.kicker)}</p></div>`);
 
   card('works', `${brand}<div class="collection-copy"><h1>${escape(copy.collection)}</h1></div>
-    <div class="covers">${scoreWorks.map(work => photo(`works/${work.slug}.webp`)).join('')}</div>`);
+    <div class="covers">${works.map(work => photo(`works/${work.slug}.webp`)).join('')}</div>`);
 
-  for (const work of scoreWorks) {
+  for (const work of works) {
     const note = work.notes[locale];
     card(work.slug, `${brand}${photo(`works/${work.slug}.webp`, 'cover')}
       <div class="track-copy"><h1>${escape(note.title)}</h1><p>${escape(note.genre)} <span>·</span> ${escape(work.duration)}</p></div>`);
@@ -77,7 +77,6 @@ const css = `
   .track-copy { right: 55%; bottom: 50px; }
   .track-copy h1 { font-size: 85px; }
   .track-copy h1:lang(zh-CN) { font-size: 84px; }
-  .watertower-last-train:lang(en) h1 { font-size: 74px; }
   .track-copy p { margin-top: 25px; font-size: 27px; }
   .track-copy p span { padding: 0 .16em; }
 `;

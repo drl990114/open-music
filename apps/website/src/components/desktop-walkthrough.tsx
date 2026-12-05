@@ -2,6 +2,7 @@
 
 import { useRef, useState, type MouseEvent } from 'react';
 import { ArrowDownToLine, Play } from 'lucide-react';
+import { demo } from '../lib/demo';
 import type { SiteLocale } from '../lib/locale';
 import styles from './desktop-walkthrough.module.css';
 
@@ -12,7 +13,7 @@ const videoLoadHints = { loading: 'lazy', preload: 'none' } as const;
 const copy = {
   'zh-CN': {
     title: '循环两小节，再恢复原版', format: 'OpenMusic 0.0.2 · macOS 开发环境实录',
-    project: '破晓脉冲', duration: '16.8 秒', chapters: '跳到操作', zoom: '放大操作区',
+    duration: '16.8 秒', chapters: '跳到操作', zoom: '放大操作区',
     download: '下载原始 MP4', error: '这段实录未能在页面中播放。你可以阅读操作步骤，或下载原始 MP4。',
     steps: [
       ['选中两小节', '在从本地导入的 100 BPM 慢练版里，拖选拨片贝斯的第 1–2 小节。'],
@@ -22,7 +23,7 @@ const copy = {
   },
   en: {
     title: 'Loop two bars, then restore the original', format: 'OpenMusic 0.0.2 · Recorded in development on macOS',
-    project: 'Daybreak Drive', duration: '16.8 sec', chapters: 'Jump to a step', zoom: 'Focus on the workspace',
+    duration: '16.8 sec', chapters: 'Jump to a step', zoom: 'Focus on the workspace',
     download: 'Download the MP4', error: 'This recording could not play here. Read the steps or download the MP4.',
     steps: [
       ['Select two bars', 'In the imported 100 BPM practice score, select bars 1–2 on the pick bass staff.'],
@@ -73,7 +74,7 @@ export function DesktopWalkthrough({ locale }: { locale: SiteLocale }) {
         <p className="site-kicker">{text.format}</p>
         <h3 id="desktop-walkthrough-title">{text.title}</h3>
       </div>
-      <p className={styles.byline}>{text.project}<span aria-hidden="true"> / </span>{text.duration}</p>
+      <p className={styles.byline}>{demo.titles[locale]}<span aria-hidden="true"> / </span>{text.duration}</p>
     </header>
     <div className={styles.spread}>
       <div className={styles.media}>

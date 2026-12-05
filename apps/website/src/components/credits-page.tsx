@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { ArrowDownToLine, ArrowLeft, ArrowUp, ArrowUpRight } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { demo } from '../lib/demo';
+import { homeCopy } from '../lib/home-copy';
 import { sitePath, type SiteLocale } from '../lib/locale';
+import { exampleTitles, scoreModel, songModel, waterTowerScore, workPage, yue2Song } from '../lib/works';
 import styles from './credits-page.module.css';
 
 export const creditsMetadata = {
@@ -35,33 +37,37 @@ const resources = [
   { name: 'Radix', href: 'https://www.radix-ui.com/primitives', license: 'MIT', 'zh-CN': '基础界面组件', en: 'UI primitives' },
 ] as const;
 const contents = ['music-resources', 'sample-resources', 'visual-resources', 'open-source-resources'] as const;
-const englishTitle = demo.title.split(' / ')[1] ?? demo.title;
+const yue2Checkpoint = 'https://huggingface.co/audio-cpp/Yue2-3B-GGUF/tree/cca74d8980c00f30ab8d52248a367c01ad633ec2';
 const copy = {
   'zh-CN': {
-    skip: '跳到主要内容', home: '返回 OpenMusic 首页', title: '资源说明', intro: '查阅官网示范曲、曲谱选集和练习曲的录音采样、许可与封面出处。',
+    skip: '跳到主要内容', home: '返回 OpenMusic 首页', title: '资源说明', intro: '查看示范曲、作品选集和练习曲的创作模型、录音采样、许可与封面出处。',
     nav: '本页目录', top: '返回页首', sections: ['音乐与曲谱', '采样与许可', '标志与封面', '字体、图标与组件'],
-    track: demo.titleZh, about: 'OpenMusic 桌面端内置的原创摇滚器乐曲。官网试听与 Guitar Pro 文件均由同一份曲谱导出。',
-    comparison: '《夜行草稿》改谱对比', comparisonCredit: '原版和候选由 OpenMusic 导出。两版共用 FreePats FSBS Clean 电吉他与 Andrea Biasior 录制的 Finger Bass YR 贝斯采样。',
+    track: demo.titles['zh-CN'], about: `OpenMusic 桌面端内置的原创摇滚器乐曲，由 ${scoreModel} 创作。官网试听与 Guitar Pro 文件均由同一份曲谱导出。`,
+    comparison: `《${exampleTitles.workflow['zh-CN']}》改谱对比`, comparisonCredit: '原版和候选由 OpenMusic 导出。两版共用 FreePats FSBS Clean 电吉他与 Andrea Biasior 录制的 Finger Bass YR 贝斯采样。',
+    generatedSong: `《${yue2Song.notes['zh-CN'].title}》的人声与伴奏由本地 ${songModel}（Q8_0）生成。可下载同一候选的 ABC 曲谱。`,
+    checkpoint: '查看 YuE2 权重与许可', generatedListen: '试听生成歌曲',
     facts: '曲目信息', measures: '小节', tracks: '条音轨', tempo: '速度', download: '下载 Guitar Pro 曲谱', listen: '试听示范曲',
     samples: '试听使用桌面端默认的实录音源。以下列出各声部使用的采样、作者与许可。', attribution: '完整版音源署名（英文）',
-    art: 'Legato 是 OpenMusic 的标志。《破晓脉冲》的晨曦山路、贝斯主题插图与试听室黑胶插图均由 ImageGen 生成。',
-    collection: '曲谱选集', collectionNote: '《楼道里的灰》和《末班车驶过水塔》的整曲与分轨均从各自的 Guitar Pro 曲谱渲染。两首作品使用 OpenMusic 桌面端的实录音色库。',
+    art: `Legato 是 OpenMusic 的标志。《${demo.titles['zh-CN']}》的晨曦山路、贝斯主题插图与试听室黑胶插图均由 ImageGen 生成。`,
+    collectionNote: `《${waterTowerScore.notes['zh-CN'].title}》的曲谱由 ${scoreModel} 创作，整曲与分轨从同一份 Guitar Pro 曲谱用 OpenMusic 桌面端的实录音色库渲染。`,
     practice: '八小节练习曲', practiceNote: '吉他练习使用 FreePats 的 FSBS Clean Guitar，贝斯使用 Andrea Biasior 录制的 Finger Bass YR。钢琴来自 Zenph Studios 录制、Roberto 编制的 Yamaha Disklavier 采样。',
-    returnCollection: '回到曲谱选集', returnPractice: '回到练习曲', collectionArt: '曲谱选集的楼道与水塔封面由 ImageGen 生成。',
+    returnCollection: '回到作品选集', returnPractice: '回到练习曲', collectionArt: '作品选集的雨夜车窗与水塔封面由 ImageGen 生成。',
     comparisonTerms: '吉他与贝斯采样许可 · CC0 1.0',
     captions: ['Legato 标志', '贝斯主题插图', '示范曲原始封面'],
   },
   en: {
-    skip: 'Skip to main content', home: 'Back to OpenMusic', title: 'Credits', intro: 'Find the score, sample and artwork credits for the listening room, the score collection and the practice studies.',
+    skip: 'Skip to main content', home: 'Back to OpenMusic', title: 'Credits', intro: 'Find the models, samples, licenses, and artwork behind the listening room, music collection, and practice studies.',
     nav: 'On this page', top: 'Back to top', sections: ['Music and score', 'Samples and licenses', 'Logo and artwork', 'Fonts, icons, and components'],
-    track: englishTitle, about: 'An original rock instrumental included in the OpenMusic desktop app. The website preview and Guitar Pro file were exported from the same score.',
-    comparison: 'Night Drive score comparison', comparisonCredit: 'Both takes were exported with OpenMusic using FreePats FSBS Clean Guitar and Finger Bass YR, recorded by Andrea Biasior on bass.',
+    track: demo.titles.en, about: `An original rock instrumental composed with ${scoreModel} and included in the OpenMusic desktop app. The website preview and Guitar Pro file were exported from the same score.`,
+    comparison: `${exampleTitles.workflow.en} score comparison`, comparisonCredit: 'Both takes were exported with OpenMusic using FreePats FSBS Clean Guitar and Finger Bass YR, recorded by Andrea Biasior on bass.',
+    generatedSong: `A local ${songModel} (Q8_0) generated the vocals and accompaniment for ${yue2Song.notes.en.title}. The ABC score comes from the same take.`,
+    checkpoint: 'YuE2 weights and license', generatedListen: 'Listen to the generated song',
     facts: 'Track details', measures: 'Bars', tracks: 'Tracks', tempo: 'Tempo', download: 'Download Guitar Pro score', listen: 'Listen to the demo',
     samples: 'The preview uses the desktop app’s default soundfont. These are the recordings, contributors, and licenses behind each part.', attribution: 'Full audio credits',
-    art: 'Legato is the OpenMusic logo. The dawn road, bass artwork and listening room vinyl illustration for Daybreak Drive were generated with ImageGen.',
-    collection: 'Score collection', collectionNote: 'The full recordings and isolated parts for Stairwell Dust and Last Train by the Water Tower were rendered from their Guitar Pro scores using the OpenMusic desktop sound bank.',
+    art: `Legato is the OpenMusic logo. The dawn road, bass artwork and listening room vinyl illustration for ${demo.titles.en} were generated with ImageGen.`,
+    collectionNote: `The score for ${waterTowerScore.notes.en.title} was composed with ${scoreModel}. OpenMusic rendered the full track and isolated parts from the same Guitar Pro score using its desktop sound bank.`,
     practice: 'Eight-bar studies', practiceNote: 'The guitar study uses FreePats FSBS Clean Guitar. The bass uses Finger Bass YR, recorded by Andrea Biasior. Zenph Studios recorded the Yamaha Disklavier piano samples, which Roberto adapted for FreePats.',
-    returnCollection: 'Back to the score collection', returnPractice: 'Back to the studies', collectionArt: 'The stairwell and water tower covers for the score collection were created with ImageGen.',
+    returnCollection: 'Back to the music collection', returnPractice: 'Back to the studies', collectionArt: 'The rain-streaked train window and water tower covers were created with ImageGen.',
     comparisonTerms: 'Guitar and bass sample terms · CC0 1.0',
     captions: ['Legato logo', 'Bass artwork', 'Original demo cover'],
   },
@@ -91,12 +97,18 @@ export function CreditsPage({ locale, languageSwitch }: { locale: SiteLocale; la
             <div><dt>{text.tempo}</dt><dd>{demo.tempo} <small>BPM</small></dd></div>
           </dl>
           <div className={styles.actions}>
-            <Button asChild variant="default" className={styles.download}><a href={demo.scoreUrl} download><ArrowDownToLine size={16} aria-hidden="true" />{text.download}</a></Button>
+            <Button asChild variant="default" className={styles.download}><a href={demo.scoreUrl} download={`${text.track}.gp`}><ArrowDownToLine size={16} aria-hidden="true" />{text.download}</a></Button>
             <Link href={`${home}#listen`} className={styles.inlineLink}><ArrowLeft size={16} aria-hidden="true" />{text.listen}</Link>
           </div>
           <h3 className={styles.comparisonTitle}>{text.comparison}</h3>
           <p>{text.comparisonCredit}</p>
           <a className={styles.inlineLink} href="https://creativecommons.org/publicdomain/zero/1.0/">{text.comparisonTerms} <ArrowUpRight size={14} aria-hidden="true" /></a>
+          <h3 className={styles.comparisonTitle}>{yue2Song.notes[locale].title}</h3>
+          <p>{text.generatedSong}</p>
+          <div className={styles.actions}>
+            <Link className={styles.inlineLink} href={sitePath(locale, workPage(yue2Song.slug))}>{text.generatedListen}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+            <a className={styles.inlineLink} href={yue2Checkpoint}>{text.checkpoint}<ArrowUpRight size={14} aria-hidden="true" /></a>
+          </div>
         </CreditSection>
         <CreditSection id={contents[1]} title={text.sections[1]}>
           <p>{text.samples}</p>
@@ -111,7 +123,7 @@ export function CreditsPage({ locale, languageSwitch }: { locale: SiteLocale; la
           </ul>
           <a className={styles.inlineLink} href="/audio/daybreak-drive-credits.txt" hrefLang="en">{text.attribution}<ArrowUpRight size={15} aria-hidden="true" /></a>
           {[
-            { id: 'collection-credits', title: text.collection, note: text.collectionNote, file: '/works/credits.txt', back: sitePath(locale, 'works'), label: text.returnCollection },
+            { id: 'collection-credits', title: homeCopy[locale].collection, note: text.collectionNote, file: '/works/credits.txt', back: sitePath(locale, 'works'), label: text.returnCollection },
             { id: 'practice-credits', title: text.practice, note: text.practiceNote, file: '/practice/credits.txt', back: home + '#practice', label: text.returnPractice },
           ].map(group => <section key={group.id} className={styles.recordingCredit} aria-labelledby={group.id}>
             <h3 id={group.id} tabIndex={-1}>{group.title}</h3>

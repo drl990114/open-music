@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 import { importGuitarPro } from '../packages/importers/src/guitar-pro';
 
 const studies = [
-  { id: 'guitar', title: 'String Crossing', tempo: 72, programs: [27] },
-  { id: 'bass', title: 'The Return', tempo: 80, programs: [33] },
-  { id: 'piano', title: 'Passing Light', tempo: 72, programs: [0, 0] },
+  { id: 'guitar', title: 'Turn', tempo: 72, programs: [27] },
+  { id: 'bass', title: 'Reprise', tempo: 80, programs: [33] },
+  { id: 'piano', title: 'Moment', tempo: 72, programs: [0, 0] },
 ] as const;
 
 it.each(studies)('opens the $id download in the desktop importer and ties it to its recording', async study => {

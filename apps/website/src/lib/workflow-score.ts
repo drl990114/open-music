@@ -1,4 +1,5 @@
 import score from './workflow-score.json';
+import { exampleTitles } from './works';
 
 export type WorkflowRevision = keyof typeof score.sources;
 
@@ -24,7 +25,7 @@ const secondsPerBar = score.beatsPerBar * secondsPerBeat;
 const editedBars = score.bars.map((bar, index) => bar.rests.length ? index : -1).filter(index => index >= 0);
 
 export const workflowScore = {
-  title: score.title, tempo: score.tempo, beatsPerBar: score.beatsPerBar, beatUnit: score.beatUnit,
+  title: exampleTitles.workflow.en, tempo: score.tempo, beatsPerBar: score.beatsPerBar, beatUnit: score.beatUnit,
   bars, beats, duration: beats * secondsPerBeat, sources: score.sources,
   selection: {
     start: Math.min(...editedBars) * secondsPerBar,

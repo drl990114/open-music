@@ -1,18 +1,16 @@
-// Refresh the two recordings and their downloadable scores for the website collection.
+// Refresh the Guitar Pro recordings and downloadable scores for the website collection.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { exporter, importer, Settings } from '@coderline/alphatab/core';
 import { createServer } from 'vite';
 import { bundledSoundfont, prepareSoundfont } from './prepare-soundfonts.mjs';
+import { scoreWorks } from '../apps/website/src/lib/works.ts';
 
 const root = join(import.meta.dirname, '..');
 const output = join(root, 'apps/website/public/works');
-const works = [
-  { slug: 'stairwell-dust', source: 'score.gp', excerptStart: 114 },
-  { slug: 'watertower-last-train', source: 'watertower-last-train.gp', excerptStart: 64 },
-];
 await prepareSoundfont(bundledSoundfont);
 const server = await createServer({
   root, appType: 'custom', configFile: false,
@@ -30,8 +28,12 @@ try {
   ]);
   const sha256 = createHash('sha256').update(bank).digest('hex');
   await mkdir(output, { recursive: true });
-  for (const { slug, source, excerptStart } of works) {
-    const gp = await readFile(join(root, 'public/sample', slug, source));
+  for (const { slug, notes, cueSeconds: excerptStart } of scoreWorks) {
+    const settings = new Settings();
+    const source = await readFile(join(root, 'public/sample', slug, slug + '.gp'));
+    const score = importer.ScoreLoader.loadScoreFromBytes(source, settings);
+    score.title = notes['zh-CN'].title;
+    const gp = new exporter.Gp7Exporter().export(score, settings);
     const song = await importGuitarPro(gp);
     const mix = song.parts.map(part => ({ partId: part.partId, volume: part.midiVolume ?? part.volume ?? 100, muted: false, solo: false }));
     const wav = await renderScoreWav(song, { soundfont: bank, gain: defaultSoundfont.gain, sampleRate: 44100, mix });
@@ -55,7 +57,8 @@ try {
     console.info(`${slug}: ${song.parts.length} parts, ${song.parts[0].measures.length} bars`);
   }
   const credits = await createWavCredits(join(root, 'public'), { tracks: [], soundfont: { ...defaultSoundfont, sha256 } });
-  await writeFile(join(output, 'credits.txt'), 'OpenMusic · Stairwell Dust / Last Train by the Water Tower\n\nThe full recordings and listening excerpts are MP3. The two-bar score studies are FLAC. All audio was rendered from the accompanying Guitar Pro scores.\n\n' + credits);
+  const titles = scoreWorks.map(work => work.notes.en.title).join(' / ');
+  await writeFile(join(output, 'credits.txt'), `OpenMusic · ${titles}\n\nThe full recording and listening excerpt are MP3. The two-bar score study is FLAC. These recordings were rendered from the accompanying Guitar Pro score.\n\n${credits}`);
 } finally {
   await server.close();
   await rm(temporary, { recursive: true, force: true });

@@ -76,8 +76,8 @@ function mixComparison(score, shared, removed) {
   return { original, candidate };
 }
 
-function withCredits(wav, revision, scoreDigest) {
-  const comment = Buffer.from(`Night Drive (${revision}), OpenMusic. FreePats FSBS Clean Guitar and Finger Bass YR (Andrea Biasior), CC0. Score SHA-256: ${scoreDigest}\0`);
+function withCredits(wav, title, revision, scoreDigest) {
+  const comment = Buffer.from(`${title} (${revision}), OpenMusic. FreePats FSBS Clean Guitar and Finger Bass YR (Andrea Biasior), CC0. Score SHA-256: ${scoreDigest}\0`);
   const list = Buffer.alloc(20 + comment.length + comment.length % 2);
   list.write('LIST', 0);
   list.writeUInt32LE(list.length - 8, 4);
@@ -117,7 +117,7 @@ try {
   const endFrame = Math.round(score.selection.end * sampleRate);
   for (const [revision, bytes] of Object.entries(mixes)) {
     const fullRecording = join(root, 'apps/website/public', score.sources[revision]);
-    await writeFile(fullRecording, withCredits(bytes, revision, scoreDigest));
+    await writeFile(fullRecording, withCredits(bytes, score.title, revision, scoreDigest));
     // Keep the full take available and transfer only the two looped bars to the A/B player.
     execFileSync('ffmpeg', [
       '-v', 'error', '-nostdin', '-y', '-i', fullRecording,

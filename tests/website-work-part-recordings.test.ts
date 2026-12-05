@@ -8,7 +8,7 @@ import { workPartKinds, workPartScores, workPartSource } from '../apps/website/s
 
 it.each(workPartScores)('cuts all three recordings of $slug at the printed score boundaries', async piece => {
   const fromWebsite = (file: string) => readFile(new URL(`../apps/website/public${file}`, import.meta.url));
-  const source = await readFile(new URL(`../public/sample/${piece.slug}/${piece.score}`, import.meta.url));
+  const source = await fromWebsite(`/works/${piece.slug}.gp`);
   const song = await importGuitarPro(source);
   const hash = createHash('sha256').update(source).digest('hex');
   const { bars } = compilePerformance(song);
@@ -16,7 +16,7 @@ it.each(workPartScores)('cuts all three recordings of $slug at the printed score
   const first = bars[firstIndex]!;
   const last = bars[firstIndex + 1]!;
   expect(last.sourceMeasure).toBe(first.sourceMeasure + 1);
-  const [start, end] = piece.slug === 'stairwell-dust' ? [810 / 7, 120] : [64, 68];
+  const [start, end] = [64, 68];
   expect(first.start / 1000).toBeCloseTo(start, 9);
   expect(last.end / 1000).toBeCloseTo(end, 9);
   const startFrame = Math.round(start * 44100);

@@ -29,7 +29,7 @@ try {
   await mkdir(output, { recursive: true });
   const rendered = [];
   for (const piece of workPartScores) {
-    const bytes = await readFile(join(root, 'public/sample', piece.slug, piece.score));
+    const bytes = await readFile(join(output, piece.slug + '.gp'));
     const hash = createHash('sha256').update(bytes).digest('hex');
     const song = await importGuitarPro(bytes);
     const { bars } = compilePerformance(song);

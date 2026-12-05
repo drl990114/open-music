@@ -34,8 +34,8 @@ describe('website public destinations', () => {
     const name = cover.getAttribute('aria-label') ?? cover.textContent;
     expect(name).toContain(locale === 'en' ? 'Play bass from' : '听贝斯');
     expect(name).toContain('0:49');
-    expect(name).toContain(locale === 'en' ? 'Daybreak Drive' : '破晓脉冲');
-    expect(cover.getAttribute('href')).toBe('/audio/daybreak-drive.mp3#t=49.412');
+    expect(name).toContain(locale === 'en' ? 'Daybreak' : '破晓');
+    expect(cover.getAttribute('href')).toMatch(/^\/audio\/daybreak-drive\.mp3\?v=[0-9a-f]{16}#t=49\.412$/);
   });
 
   it.each(['zh-CN', 'en'] as const)('links to GitHub, desktop downloads and the listening comparison on the %s homepage', (locale) => {

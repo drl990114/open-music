@@ -28,7 +28,6 @@
 .label { grid-area: label; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .4rem .8rem; padding-block: .68rem; border-top: 1px solid var(--seam); color: var(--quiet); font-size: .82rem; }
 .label span:first-child { color: var(--paper); font-weight: 570; }
 .label bdi, .duration, .cue time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.label i { margin-inline: .24em; font-style: normal; }
 .cover { grid-area: art; isolation: isolate; display: block; position: relative; aspect-ratio: 1.15; background: #332e2d; border-radius: 5px; overflow: clip; }
 .cover > img { width: 100%; height: 100%; object-fit: cover; }
 .cover::after { content: ''; position: absolute; inset: 30% 0 0; background: linear-gradient(0deg, #0a080cd9, transparent 80%); }
@@ -44,6 +43,7 @@
 .cue { max-width: 100%; flex-wrap: wrap; display: inline-flex; align-items: center; gap: .48rem; min-height: 44px; color: var(--tint); font-size: .825rem; font-weight: 550; }
 .cue time { font-size: .76rem; }
 .notes { grid-area: notes; margin-block: .5rem .2rem; max-width: 59ch; font-size: .95rem; line-height: 1.65; color: var(--quiet); text-wrap: pretty; }
+.scoreFacts { margin-top: .35rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .download { max-width: 100%; flex-wrap: wrap; width: fit-content; min-height: 44px; display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 610; }
 .download small { font: 500 .73rem/1.4 var(--font-mono); color: var(--quiet); }
 .footer { margin-block-start: clamp(2.5rem, 6vw, 5rem); border-top: 1px solid var(--seam); padding-block: 1rem; flex-wrap: wrap; }
