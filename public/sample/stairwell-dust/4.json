@@ -523,10 +523,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -535,6 +535,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -584,7 +598,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -710,24 +724,6 @@
               ],
               "notes": [
                 {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
                   "fret": 42,
                   "string": 0
                 }
@@ -751,6 +747,34 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -820,10 +844,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -832,6 +856,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -881,301 +919,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -1281,318 +1025,6 @@
               "notes": [
                 {
                   "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 37,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
                   "string": 0
                 },
                 {
@@ -1642,7 +1074,671 @@
               ],
               "notes": [
                 {
-                  "fret": 38,
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 37,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 37,
                   "string": 0
                 }
               ],
@@ -1660,7 +1756,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -1674,7 +1770,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -1726,10 +1822,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -1738,6 +1834,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -1787,301 +1897,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -2204,24 +2020,6 @@
               ],
               "notes": [
                 {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
                   "fret": 42,
                   "string": 0
                 }
@@ -2245,6 +2043,34 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -2314,10 +2140,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -2326,6 +2152,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -2375,301 +2215,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -2792,7 +2338,307 @@
               ],
               "notes": [
                 {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
                   "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
                   "string": 0
                 },
                 {
@@ -2833,6 +2679,352 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -2860,7 +3052,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -2874,7 +3066,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -4616,7 +4808,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -4669,6 +4861,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -4679,20 +4899,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -4712,11 +4918,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -4914,7 +5120,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -4967,6 +5173,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -4977,20 +5211,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -5010,11 +5230,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -5218,7 +5438,7 @@
                   "string": 0
                 },
                 {
-                  "fret": 49,
+                  "fret": 42,
                   "string": 0
                 }
               ],
@@ -5236,7 +5456,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -5289,6 +5509,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -5299,20 +5547,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -5332,11 +5566,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -5534,7 +5768,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -5587,6 +5821,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -5597,20 +5859,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -5630,11 +5878,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -7481,10 +7729,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -7493,6 +7741,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -7542,7 +7804,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -7668,24 +7930,6 @@
               ],
               "notes": [
                 {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
                   "fret": 42,
                   "string": 0
                 }
@@ -7709,6 +7953,34 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -7778,10 +8050,10 @@
               "velocity": "mf"
             },
             {
-              "type": 8,
+              "type": 16,
               "duration": [
                 1,
-                8
+                16
               ],
               "notes": [
                 {
@@ -7790,6 +8062,20 @@
                 }
               ],
               "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -7839,301 +8125,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            }
-          ]
-        }
-      ],
-      "keySignature": {
-        "accidentalCount": 0,
-        "mode": "major",
-        "transposeAs": "#"
-      }
-    },
-    {
-      "signature": [
-        4,
-        4
-      ],
-      "voices": [
-        {
-          "beats": [
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 38,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "p"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -8256,24 +8248,6 @@
               ],
               "notes": [
                 {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
                   "fret": 42,
                   "string": 0
                 }
@@ -8297,6 +8271,193 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
             },
             {
               "type": 8,
@@ -8405,7 +8566,67 @@
               ],
               "notes": [
                 {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
                   "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
                   "string": 0
                 },
                 {
@@ -8428,6 +8649,119 @@
                 }
               ],
               "velocity": "p"
+            }
+          ]
+        }
+      ],
+      "keySignature": {
+        "accidentalCount": 0,
+        "mode": "major",
+        "transposeAs": "#"
+      }
+    },
+    {
+      "signature": [
+        4,
+        4
+      ],
+      "voices": [
+        {
+          "beats": [
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                },
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mf"
+            },
+            {
+              "type": 8,
+              "duration": [
+                1,
+                8
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -8550,24 +8884,6 @@
               ],
               "notes": [
                 {
-                  "fret": 36,
-                  "string": 0
-                },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "mf"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
-                {
                   "fret": 42,
                   "string": 0
                 }
@@ -8591,6 +8907,34 @@
                 }
               ],
               "velocity": "mf"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 36,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -8618,7 +8962,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -8632,7 +8976,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 16,
@@ -9294,7 +9638,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -9347,6 +9691,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -9357,20 +9729,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -9390,11 +9748,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -9592,7 +9950,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -9645,6 +10003,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 42,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -9655,20 +10041,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 42,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -9688,11 +10060,11 @@
               ],
               "notes": [
                 {
-                  "fret": 46,
+                  "fret": 42,
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -9896,7 +10268,7 @@
                   "string": 0
                 },
                 {
-                  "fret": 49,
+                  "fret": 51,
                   "string": 0
                 }
               ],
@@ -9914,7 +10286,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -9967,6 +10339,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 51,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -9977,20 +10377,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 51,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -10014,7 +10400,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -10212,7 +10598,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -10265,6 +10651,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 51,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -10275,20 +10689,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 51,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -10312,7 +10712,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -10510,7 +10910,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -10563,6 +10963,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 51,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -10573,20 +11001,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 51,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -10610,7 +11024,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }
@@ -10808,7 +11222,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             },
             {
               "type": 8,
@@ -10861,6 +11275,34 @@
               "velocity": "mf"
             },
             {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 51,
+                  "string": 0
+                }
+              ],
+              "velocity": "mp"
+            },
+            {
+              "type": 16,
+              "duration": [
+                1,
+                16
+              ],
+              "notes": [
+                {
+                  "fret": 38,
+                  "string": 0
+                }
+              ],
+              "velocity": "p"
+            },
+            {
               "type": 8,
               "duration": [
                 1,
@@ -10871,20 +11313,6 @@
                   "fret": 36,
                   "string": 0
                 },
-                {
-                  "fret": 51,
-                  "string": 0
-                }
-              ],
-              "velocity": "f"
-            },
-            {
-              "type": 8,
-              "duration": [
-                1,
-                8
-              ],
-              "notes": [
                 {
                   "fret": 38,
                   "string": 0
@@ -10908,7 +11336,7 @@
                   "string": 0
                 }
               ],
-              "velocity": "mf"
+              "velocity": "mp"
             }
           ]
         }

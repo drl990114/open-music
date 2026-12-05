@@ -1,0 +1,52 @@
+.study { grid-area: study; min-width: 0; margin-top: .35rem; border-top: 1px solid var(--seam); }
+.study > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  color: var(--tint);
+  font-size: .88rem;
+  font-weight: 600;
+  list-style: none;
+}
+.study > summary::-webkit-details-marker { display: none; }
+.study > summary svg { margin-inline-start: auto; }
+.study[open] > summary svg { transform: rotate(180deg); }
+.range { color: var(--quiet); font: 450 .75rem/1.4 var(--font-mono); }
+.figure { margin: .15rem 0 0; }
+.paper {
+  overflow: hidden;
+  padding: 10px clamp(9px, 1.5vw, 21px) 8px;
+  border: 1px solid #d5cdbb;
+  background: #f5f1e5;
+  color: #292820;
+  color-scheme: light;
+}
+.printHeading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding-bottom: 5px; border-bottom: 1px solid #c8bdab; }
+.printHeading strong { font-size: .85rem; }
+.printHeading > span { color: #625a4e; font: 500 .73rem/1.4 var(--font-mono); }
+.paper img { display: block; width: 100%; height: auto; margin-inline: auto; }
+.figure figcaption { margin-top: .65rem; max-width: 66ch; color: var(--paper); font-size: .88rem; line-height: 1.65; }
+@media (hover: hover) and (pointer: fine) { .study > summary:hover { color: var(--paper); } }
+@media (prefers-reduced-motion: no-preference) { .study > summary svg { transition: transform 140ms ease-out; } }
+
+@media (min-width: 851px) {
+  .spread { display: grid; align-items: start; grid-template-columns: minmax(0,1.03fr) minmax(0,1fr); gap: clamp(2rem,5vw,5rem); }
+  .spread figcaption { margin: 0; }
+  .spread figcaption > p { margin-bottom: 1rem; font-size: 1rem; }
+}
+
+@media print {
+  .study { margin-top: 0; break-inside: avoid; }
+  .study::details-content { display: block; content-visibility: visible; }
+  .study > summary { min-height: 0; padding-block: 2.5mm; }
+  .study > summary svg, .figure figcaption > :not(p) { display: none; }
+  .figure, .spread { display: block; }
+  .paper { padding: 3mm; background: white; border-color: #aaa; }
+  /* WebKit can keep the narrow screen source when the browser enters print preview. */
+  .paper img { content: var(--printed-score); aspect-ratio: var(--printed-ratio); max-height: 100mm; object-fit: contain; }
+  .printHeading { padding-bottom: 2mm; }
+  .printHeading strong { font-size: 12pt; }
+  .figure figcaption { margin-block-start: 4mm; max-width: none; color: #161616; font-size: 11pt; }
+}

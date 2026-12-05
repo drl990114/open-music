@@ -1,4 +1,4 @@
-OpenMusic — Daybreak Drive / 破晓脉冲
+OpenMusic — 破晓 / Daybreak
 
 Original score by OpenMusic. The website preview is rendered by the desktop
 score exporter with the default recorded-instrument soundfont and encoded as

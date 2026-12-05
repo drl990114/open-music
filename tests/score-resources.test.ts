@@ -1,7 +1,8 @@
-import { readFile, readdir, access } from "node:fs/promises";
+import { readFile, readdir, access, stat } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
+import { FileMatcher } from "app-builder-lib/out/fileMatcher.js";
 import { SoundBankLoader, SpessaLog } from "spessasynth_core";
 import { createScorePlayer } from "@local-score/engine";
 import { createScorePlayer as independentPlayer } from "@local-score/engine/independent";
@@ -10,7 +11,6 @@ import type { PerformancePlan } from "@local-score/engine/independent/performanc
 import { createIndependentPlayerAssets } from "@local-score/player-ui/independent-assets";
 import { defaultSoundfont } from "@local-score/player-ui/soundfonts";
 import { trackSoundfonts } from "@local-score/player-ui/track-soundfonts";
-import { localSnapshots } from "@local-score/player-ui/catalog";
 import { renderScoreWav } from "@local-score/score-tools/exporter";
 import { scoreFixture } from "./score-fixture";
 
@@ -23,12 +23,15 @@ it("defaults the public engine to independent playback and includes every approv
   const assets = createIndependentPlayerAssets("owned-worklet");
   expect(assets.soundfont).toEqual(defaultSoundfont);
   const locations = [assets.fontUrl!, ...assets.samples.counts, defaultSoundfont.sf2Url, ...trackSoundfonts.map((item) => item.soundfont.sf2Url)];
-  for (const location of locations) await expect(access(join(root, "public", location))).resolves.toBeUndefined();
-  expect(localSnapshots.map((snapshot) => snapshot.songId).every((id) => id < 0)).toBe(true);
-  for (const snapshot of localSnapshots) {
-    const meta = JSON.parse(await readFile(join(root, "public", snapshot.directory, "meta.json"), "utf8"));
-    expect(meta.songId).toBe(snapshot.songId);
+  const { build } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  const resource = build.extraResources.find((item: { from: string }) => item.from === "public");
+  const publicDir = join(root, "public");
+  const include = new FileMatcher(publicDir, resource.to, pattern => pattern, resource.filter).createFilter();
+  for (const location of locations) {
+    const path = join(publicDir, location);
+    expect(include(path, await stat(path)), location).toBe(true);
   }
+  for (const path of await files(join(publicDir, "sample"))) expect(include(path, await stat(path)), path).toBe(false);
 });
 it("ships the verified complete recorded bank and renders it through the real playback synthesizer", async () => {
   const directory = join(root, "public/soundfont/recorded-gm");

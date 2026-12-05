@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SamplePlayer } from '../apps/website/src/components/sample-player';
-import { demo } from '../apps/website/src/lib/demo';
+import { HeroListenLink } from '../apps/website/src/components/hero-listen-link';
+import { cueRange, demo, demoCues } from '../apps/website/src/lib/demo';
+import { WELCOME_SCORE_ARRANGEMENT } from '../apps/desktop/src/backend/welcome-score';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -56,10 +59,139 @@ async function mediaEvent(name: string) {
   await act(async () => audio.dispatchEvent(new Event(name)));
 }
 
+function cueButton(id: typeof demoCues[number]['id']) {
+  return container.querySelector<HTMLButtonElement>(`[data-sample-cue="${id}"]`)!;
+}
+
 describe('website sample playback', () => {
+  it('offers native media destinations for both hero links and the console before hydration', () => {
+    const template = document.createElement('template');
+    template.innerHTML = renderToStaticMarkup(<><HeroListenLink /><HeroListenLink bassCue /><SamplePlayer /></>);
+    const content = template.content;
+    expect(content.querySelector('.site-cta-listen')?.getAttribute('href')).toBe(demo.audioUrl);
+    expect(content.querySelector('.record-audition')?.getAttribute('href')).toBe(`${demo.audioUrl}#t=49.412`);
+    const control = content.querySelector<HTMLButtonElement>('[data-sample-toggle]')!;
+    expect(control.type).toBe('submit');
+    expect(control.form?.getAttribute('action')).toBe(demo.audioUrl);
+    expect(control.form?.querySelector<HTMLInputElement>('input[name="v"]')?.value).toBe(demo.audioSha256Prefix);
+    expect(content.querySelector('audio[data-sample-ready]')).toBeNull();
+  });
+
+  it('intercepts the main hero link only after the player can start the same recording in the page', async () => {
+    await act(async () => root.render(<><HeroListenLink /><SamplePlayer /></>));
+    const link = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
+    const media = container.querySelector<HTMLAudioElement>('audio[data-sample-ready]')!;
+    const intercepted: boolean[] = [];
+    function capture(event: MouseEvent) {
+      if (event.target !== link) return;
+      intercepted.push(event.defaultPrevented);
+      event.preventDefault();
+    }
+    document.addEventListener('click', capture);
+    try {
+      delete media.dataset.sampleReady;
+      await act(async () => link.click());
+      expect(media.play).not.toHaveBeenCalled();
+      media.dataset.sampleReady = '';
+      await act(async () => link.click());
+      expect(media.play).toHaveBeenCalledOnce();
+      expect(window.location.hash).toBe('#sample-player');
+      expect(intercepted).toEqual([false, true]);
+    } finally {
+      document.removeEventListener('click', capture);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  });
+
+  it('warms the same recording on either hero entry before the user starts playback', async () => {
+    await act(async () => root.render(<><HeroListenLink /><HeroListenLink bassCue /><SamplePlayer /></>));
+    const media = container.querySelector<HTMLAudioElement>('#sample-player audio')!;
+    const fullTrack = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
+    const bass = container.querySelector<HTMLAnchorElement>('.record-audition')!;
+    expect(media.preload).toBe('none');
+    await act(async () => fullTrack.focus());
+    expect(media.preload).toBe('auto');
+    media.preload = 'none';
+    await act(async () => bass.dispatchEvent(new Event('pointerover', { bubbles: true })));
+    expect(media.preload).toBe('auto');
+    expect(media.play).not.toHaveBeenCalled();
+    expect(media.load).not.toHaveBeenCalled();
+    expect(media.currentTime).toBe(0);
+  });
+
+  it('locates the guide at the three marked passages in the original arrangement', () => {
+    const arrangement = WELCOME_SCORE_ARRANGEMENT;
+    expect(demo.tempo).toBe(arrangement.tempo);
+    for (const cue of demoCues) {
+      const index = arrangement.sections.findIndex(section => section.measure === cue.firstBar - 1);
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(arrangement.sections[index + 1]?.measure).toBe(cue.lastBar);
+    }
+    expect(demoCues.map(cue => cueButton(cue.id).querySelector('.sample-cue-time')?.textContent)).toEqual(['0:42', '0:49', '0:56']);
+  });
+
+  it('starts a passage and switches passages on the same playing recording', async () => {
+    await mediaEvent('loadedmetadata');
+    await act(async () => cueButton('bridge').click());
+    expect(audio.currentTime).toBeCloseTo(24 * 4 * 60 / 136);
+    expect(cueButton('bridge').getAttribute('aria-current')).toBe('true');
+    expect(cueButton('bridge').textContent).toContain('第 25–28 小节');
+    await act(async () => cueButton('guitar').click());
+    expect(audio.currentTime).toBeCloseTo(32 * 4 * 60 / 136);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(cueButton('guitar').getAttribute('aria-current')).toBe('true');
+    await act(async () => root.render(<SamplePlayer locale="en" />));
+    expect(audio).toBe(container.querySelector('audio'));
+    expect(cueButton('guitar').querySelector('strong')?.textContent).toBe('Guitar solo');
+    expect(cueButton('guitar').hasAttribute('aria-label')).toBe(false);
+    const descriptionId = cueButton('guitar').getAttribute('aria-describedby')!;
+    expect(document.getElementById(descriptionId)?.textContent).toContain('Bars 33–36');
+    expect(container.querySelector('.sample-cues-title')?.textContent).toBe('Listening guide');
+    audio.currentTime = cueRange(demoCues[2]).end;
+    await mediaEvent('timeupdate');
+    expect(container.querySelector('[data-sample-cue][aria-current]')).toBeNull();
+    audio.currentTime = Math.floor(cueRange(demoCues[1]).start * 1_000_000) / 1_000_000;
+    await mediaEvent('timeupdate');
+    expect(cueButton('bass').getAttribute('aria-current')).toBe('true');
+  });
+
+  it('seeks to the most recently requested cold-start passage once metadata arrives', async () => {
+    let resolvePlayback!: () => void;
+    vi.mocked(audio.play).mockImplementationOnce(() => new Promise<void>(resolve => { resolvePlayback = resolve; }));
+    await act(async () => cueButton('bridge').click());
+    await act(async () => cueButton('bass').click());
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.currentTime).toBe(0);
+    await mediaEvent('loadedmetadata');
+    expect(audio.currentTime).toBeCloseTo(28 * 4 * 60 / 136);
+    expect(cueButton('bass').getAttribute('aria-current')).toBe('true');
+    await act(async () => resolvePlayback());
+  });
+
+  it('discards queued passage seeks on cancel or failure and allows retry', async () => {
+    let rejectPlayback!: (reason: Error) => void;
+    vi.mocked(audio.play).mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectPlayback = reject; }));
+    await act(async () => cueButton('guitar').click());
+    await clickPlay();
+    await act(async () => rejectPlayback(new Error('aborted')));
+    await mediaEvent('loadedmetadata');
+    expect(audio.currentTime).toBe(0);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await mediaEvent('emptied');
+    vi.mocked(audio.play).mockRejectedValueOnce(new Error('failed'));
+    await act(async () => cueButton('bass').click());
+    await mediaEvent('loadedmetadata');
+    expect(audio.currentTime).toBe(0);
+    expect(container.querySelector('[role="alert"]')).toBeTruthy();
+    await act(async () => cueButton('bridge').click());
+    expect(audio.currentTime).toBeCloseTo(24 * 4 * 60 / 136);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('renders English playback controls and errors from the same demo', async () => {
     await act(async () => root.render(<SamplePlayer locale="en" />));
-    expect(container.querySelector('.sample-title')?.textContent).toBe('Daybreak Drive');
+    expect(container.querySelector('.sample-title')?.textContent).toBe('Daybreak');
     expect(audio.getAttribute('src')).toBe(demo.audioUrl);
     expect(button().getAttribute('aria-label')).toBe('Play demo');
     expect(container.querySelector('input[type="range"]')?.getAttribute('aria-label')).toBe('Playback position');
@@ -69,8 +201,8 @@ describe('website sample playback', () => {
   });
 
   it('only starts on request and follows native play and pause events', async () => {
-    expect(audio.getAttribute('src')).toBe('/audio/daybreak-drive.mp3');
-    expect(container.querySelector('.sample-title')?.textContent).toBe('破晓脉冲');
+    expect(audio.getAttribute('src')).toBe(`/audio/daybreak-drive.mp3?v=${demo.audioSha256Prefix}`);
+    expect(container.querySelector('.sample-title')?.textContent).toBe('破晓');
     expect(container.querySelector('#sample-player [data-sample-toggle]')).toBe(button());
     expect(button().dataset.samplePlaying).toBe('false');
     expect(audio.play).not.toHaveBeenCalled();
@@ -85,8 +217,53 @@ describe('website sample playback', () => {
     expect(button().getAttribute('aria-label')).toBe('播放示范曲');
   });
 
-  it('animates only for actual playback and keeps buffered playback active when fetching stalls', async () => {
-    const equalizer = container.querySelector<HTMLElement>('.sample-equalizer')!;
+  it('toggles looping on the same full audio track without starting or rewinding it', async () => {
+    const loop = container.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    audio.currentTime = 23;
+    expect(loop.getAttribute('aria-label')).toBe('循环播放全曲');
+    expect(audio.loop).toBe(false);
+    await act(async () => loop.click());
+    expect(audio.loop).toBe(true);
+    expect(loop.getAttribute('aria-pressed')).toBe('true');
+    expect(audio.currentTime).toBe(23);
+    expect(audio.play).not.toHaveBeenCalled();
+    await act(async () => loop.click());
+    expect(audio.loop).toBe(false);
+    expect(loop.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('applies the selected playback speed, retains it on reload, and follows native rate changes', async () => {
+    const speed = container.querySelector('select')!;
+    expect([...speed.options].map(option => option.value)).toEqual(['0.75', '1', '1.25', '1.5']);
+    expect(speed.value).toBe('1');
+    await act(async () => {
+      speed.value = '0.75';
+      speed.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(audio.playbackRate).toBe(0.75);
+    expect(audio.defaultPlaybackRate).toBe(0.75);
+    expect(audio.play).not.toHaveBeenCalled();
+    audio.playbackRate = 1.25;
+    await mediaEvent('ratechange');
+    expect(speed.value).toBe('1.25');
+    await act(async () => root.render(<SamplePlayer locale="en" />));
+    expect(speed.getAttribute('aria-label')).toBe('Playback speed');
+    expect(speed.value).toBe('1.25');
+    expect(container.querySelector('button[aria-pressed]')?.getAttribute('aria-label')).toBe('Loop full track');
+  });
+
+  it('moves to exact boundaries with Home and End without changing playback state', async () => {
+    await mediaEvent('loadedmetadata');
+    const progress = container.querySelector<HTMLInputElement>('input[type="range"]')!;
+    for (const [key, position] of [['End', demo.duration], ['Home', 0]] as const) {
+      await act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+      expect(audio.currentTime).toBe(position);
+    }
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it('lights the signal only for actual playback and keeps buffered playback active when fetching stalls', async () => {
+    const signal = container.querySelector<HTMLElement>('.sample-signal')!;
     let resolvePlayback!: () => void;
     vi.mocked(audio.play).mockImplementationOnce(() => new Promise<void>(resolve => {
       resolvePlayback = resolve;
@@ -94,30 +271,32 @@ describe('website sample playback', () => {
 
     await clickPlay();
     expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(button().textContent).toBe('取消');
+    expect(button().getAttribute('aria-label')).toBe('取消加载示范曲');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('正在加载音频…');
     expect(container.querySelector('.sample-play-icon')?.getAttribute('data-loading')).toBe('true');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
 
     paused = false;
     await mediaEvent('play');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
     await mediaEvent('playing');
     await act(async () => resolvePlayback());
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('正在播放');
 
     Object.defineProperty(audio, 'readyState', { configurable: true, value: HTMLMediaElement.HAVE_FUTURE_DATA });
     await mediaEvent('stalled');
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
 
     await mediaEvent('waiting');
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
     expect(button().getAttribute('aria-busy')).toBe('true');
     await mediaEvent('playing');
-    expect(equalizer.dataset.playing).toBe('true');
+    expect(signal.dataset.playing).toBe('true');
 
     await clickPlay();
-    expect(equalizer.dataset.playing).toBe('false');
+    expect(signal.dataset.playing).toBe('false');
   });
 
   it('enables seeking after metadata and reflects native time updates', async () => {
@@ -267,6 +446,9 @@ describe('website sample playback', () => {
     Object.defineProperty(audio, 'duration', { configurable: true, value: demo.duration });
     await mediaEvent('loadedmetadata');
     expect(progress.disabled).toBe(false);
+    Object.defineProperty(audio, 'duration', { configurable: true, value: Infinity });
+    await mediaEvent('durationchange');
+    expect(progress.disabled).toBe(true);
     await mediaEvent('error');
     expect(progress.disabled).toBe(true);
     expect(container.querySelector('[role="status"]')?.textContent).toBe('试听暂时不可用');
@@ -300,9 +482,11 @@ describe('website sample playback', () => {
     vi.mocked(audio.play).mockRejectedValueOnce(new Error('network unavailable'));
     await clickPlay();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('重试');
+    expect(container.querySelector('.sample-error a[download]')?.getAttribute('href')).toBe(demo.audioUrl);
     expect(button().getAttribute('aria-label')).toBe('播放示范曲');
     await clickPlay();
     expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('.sample-error a')).toBeNull();
     paused = true;
     Object.defineProperty(audio, 'error', { configurable: true, value: { code: 2 } });
     await mediaEvent('error');
@@ -318,7 +502,7 @@ describe('website sample playback', () => {
     await clickPlay();
     await act(async () => root.render(<SamplePlayer locale="en" />));
     expect(container.querySelector('audio')).toBe(audio);
-    expect(container.querySelector('h3')?.textContent).toBe('Daybreak Drive');
+    expect(container.querySelector('h3')?.textContent).toBe('Daybreak');
     expect(button().getAttribute('aria-label')).toBe('Play demo');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Demo unavailable');
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Press play to retry.');

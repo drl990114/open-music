@@ -1,18 +1,5 @@
+import { WELCOME_SCORE_METADATA, WELCOME_SCORE_TITLES } from "@local-score/engine/welcome-score-info";
+
 export const localSnapshots = [
-  {
-    id: "watertower-last-train",
-    title: "末班车驶过水塔",
-    artist: "AI 原创器乐",
-    songId: -1,
-    revisionId: 1,
-    directory: "/sample/watertower-last-train",
-  },
-  {
-    id: "stairwell-dust",
-    title: "楼道里的灰",
-    artist: "AI 原创器乐",
-    songId: -2,
-    revisionId: 2,
-    directory: "/sample/stairwell-dust",
-  },
+  { id: "demo", ...WELCOME_SCORE_METADATA, titles: WELCOME_SCORE_TITLES },
 ] as const;

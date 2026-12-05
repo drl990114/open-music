@@ -1,5 +1,5 @@
 .homepage .main-nav a[aria-current='location'] {
-  color: var(--accent);
+  color: var(--header-accent);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 6px;
@@ -10,7 +10,7 @@
     position: absolute;
     inset: auto 0 -1px;
     height: 2px;
-    background: var(--accent);
+    background: var(--header-accent);
     transform: scaleX(var(--home-scroll-progress, 0));
     transform-origin: left;
     pointer-events: none;

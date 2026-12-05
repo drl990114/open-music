@@ -3,13 +3,13 @@ import { JSDOM } from "jsdom";
 import { createIndependentScorePlayer } from "../packages/engine/src/independent/player.ts";
 import type { IndependentAudioPlayer } from "../packages/engine/src/independent/audio.ts";
 import type { IndependentNotationView } from "../packages/engine/src/independent/notation.ts";
-import { createDemo } from "../packages/player-ui/src/sample.ts";
+import { createPlayerFixtureScore } from "./independent-score-fixture.ts";
 import type { ScorePlayer, ScoreSelection, SongDocument, TrackMix } from "@local-score/engine";
 import type { IndependentNotationConfiguration } from "../packages/engine/src/independent/notation.ts";
 
 const players: ScorePlayer[] = [];
 function ensemble() {
-  const song = createDemo();
+  const song = createPlayerFixtureScore();
   song.parts.push({ ...structuredClone(song.parts[0]), partId: 8, name: "Second guitar" });
   return song;
 }
@@ -89,7 +89,7 @@ function setup(readOnly = false) {
 
 it("applies follow toggles before another audio position update", async () => {
   const { player, audio, view } = setup();
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   audio.playing = true;
   view.moveCursor.mockClear();
   const off = player.configure({ follow: false });
@@ -110,8 +110,8 @@ it("a superseded layout reply cannot replace current geometry or document", asyn
         resolve = done;
       }),
   );
-  const first = player.load(createDemo());
-  const next = createDemo();
+  const first = player.load(createPlayerFixtureScore());
+  const next = createPlayerFixtureScore();
   next.title = "second session";
   await player.load(next);
   resolve({ lineCount: 500, diagnostics: [] });
@@ -127,14 +127,14 @@ it("destroy is idempotent and releases per-instance adapters", async () => {
   await first.player.destroy();
   expect(first.audio.destroy).toHaveBeenCalledTimes(1);
   expect(first.view.destroy).toHaveBeenCalledTimes(1);
-  await expect(first.player.load(createDemo())).rejects.toThrow("已销毁");
-  await second.player.load(createDemo());
+  await expect(first.player.load(createPlayerFixtureScore())).rejects.toThrow("已销毁");
+  await second.player.load(createPlayerFixtureScore());
   expect(second.player.getState().phase).toBe("ready");
 });
 
 it("a slow earlier audio configuration cannot overwrite later presentation settings", async () => {
   const { player, audio } = setup();
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   let resolve!: () => void;
   audio.configure.mockImplementationOnce(
     () =>
@@ -151,7 +151,7 @@ it("a slow earlier audio configuration cannot overwrite later presentation setti
 
 it("restores the selected non-default track consistently in the editor, notation and audio", async () => {
   const { player, view, audio } = setup();
-  const song = createDemo();
+  const song = createPlayerFixtureScore();
   const partId = song.parts[1].partId;
   const selection = { partId, measure: 1, voice: 0, beat: 0, string: 2 };
   await player.load(song, { selection });
@@ -202,7 +202,7 @@ it("filters multi-track notation in score order without changing audio, the docu
 it("rejects empty, duplicate and unknown visibility selections before changing presentation or audio", async () => {
   const { player, audio, view } = setup();
   await expect(player.configure({ visibleTrackIds: [0] })).rejects.toThrow("曲谱尚未载入");
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   const before = player.getState();
   audio.configure.mockClear(); audio.selectTrack.mockClear(); view.render.mockClear();
   for (const ids of [[], [-999], [before.trackId, before.trackId], [before.trackId + 0.5], Array<number>(1)]) {
@@ -232,7 +232,7 @@ it("retains the multi-track subset across isolated-track presentation", async ()
 
 it("keeps a short visible part's playhead and seek on the padded score timeline", async () => {
   const { player, audio, view, notationConfiguration } = setup();
-  const song = createDemo();
+  const song = createPlayerFixtureScore();
   const short = song.parts[1];
   short.measures = short.measures.slice(0, 1);
   await player.load(song);
@@ -253,7 +253,7 @@ it("keeps a short visible part's playhead and seek on the padded score timeline"
 
 it("publishes context selection independently of score revision, playback and notation work", async () => {
   const { player, audio, view, notationConfiguration } = setup();
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   const before = player.getState(), selected = vi.fn();
   player.on("selection", selected);
   audio.pause.mockClear(); audio.seek.mockClear(); view.render.mockClear();
@@ -274,7 +274,7 @@ it("publishes context selection independently of score revision, playback and no
 
 it("rejects invalid context ranges without replacing the valid selection", async () => {
   const { player } = setup();
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   const partId = player.getState().trackId, selection = { partId, startMeasure: 0, endMeasure: 0 };
   player.setContextSelection(selection);
   for (const invalid of [{ ...selection, partId: -999 }, { ...selection, startMeasure: -1 }, { ...selection, startMeasure: .5 }, { ...selection, endMeasure: 9999 }, { ...selection, startMeasure: 1 }]) {
@@ -285,7 +285,7 @@ it("rejects invalid context ranges without replacing the valid selection", async
 
 it("starts a loop for the selected score passage on demand and clears the available selection on replacement", async () => {
   const { player, audio } = setup();
-  const song = createDemo();
+  const song = createPlayerFixtureScore();
   await player.load(song);
   await expect(player.playContextSelectionLoop()).rejects.toThrow("请先选择");
 
@@ -368,7 +368,7 @@ it("does not restore a cleared passage when a pending locate layout completes", 
 
 it("keeps passive preview gestures disabled while allowing historical context highlighting", async () => {
   const { player, notationConfiguration } = setup(true);
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   const original = player.getState().song;
   player.setContextSelection({ partId: player.getState().trackId, startMeasure: 0, endMeasure: 0 });
   expect(notationConfiguration.contextSelection).toBe(false);
@@ -379,7 +379,7 @@ it("keeps passive preview gestures disabled while allowing historical context hi
 
 it("loads saved revision metadata and clears stale context when a new document is adopted", async () => {
   const { player, audio } = setup();
-  await player.load(createDemo());
+  await player.load(createPlayerFixtureScore());
   const before = player.getState();
   player.setContextSelection({ partId: before.trackId, startMeasure: 0, endMeasure: 1 });
   const song = structuredClone(before.song) as SongDocument; song.title = "AI candidate";

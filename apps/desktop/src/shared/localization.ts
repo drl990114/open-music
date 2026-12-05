@@ -1,7 +1,13 @@
 import { localizeYue2AbcDiagnostic } from '@local-score/importers/yue2-abc-diagnostics';
-import type { AppSettings, ScoreRevision } from './contracts';
+import { WELCOME_SCORE_ID, WELCOME_SCORE_TITLE, WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
+import type { AppSettings, Project, ScoreRevision } from './contracts';
 
 export type Translate = (zh: string, en: string) => string;
+
+export function localizeProjectTitle(project: Project, t: Translate): string {
+  const defaultName = project.title === WELCOME_SCORE_TITLE || project.title === '破晓脉冲 / Daybreak Drive';
+  return project.builtinDemo === WELCOME_SCORE_ID && defaultName ? t(WELCOME_SCORE_TITLE, WELCOME_SCORE_TITLES.en) : project.title;
+}
 
 export function translatorFor(language?: AppSettings['language']): Translate {
   return language === 'en' ? (_zh, en) => en : zh => zh;
@@ -117,7 +123,8 @@ export function localizeRevision(summary: string, t: Translate): string {
   if (example) {
     const label = t('内置示范曲新版编配', 'Updated built-in arrangement');
     const note = example[2] ? t(' · 待试听，当前修改保持不变', ' · Preview before applying; your edits are kept') : '';
-    return `${label} · ${example[1]}${note}`;
+    const title = example[1] === WELCOME_SCORE_TITLE ? t(WELCOME_SCORE_TITLE, WELCOME_SCORE_TITLES.en) : example[1];
+    return `${label} · ${title}${note}`;
   }
   if (summary.startsWith('导入 ')) return `${t('导入', 'Imported')} ${summary.slice(3)}`;
   if (summary.startsWith('恢复版本 ')) return `${t('恢复版本', 'Restored revision')} ${summary.slice(5)}`;

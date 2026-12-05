@@ -660,100 +660,112 @@
       r.2
       r.8
     |
-      (2.4{st} 2.5{st} 0.6{st}).8
       r.8
-      2.4.8
-      (2.4{st} 2.5{st} 0.6{st}).8
-      2.5.8
-      (2.4 2.5 0.6).8
-      r.8
-    |
-      (3.2{st} 2.3{st} 0.4{st}).8
-      r.8
-      3.2.8
-      (3.2{st} 2.3{st} 0.4{st}).8
-      1.2.8
-      (3.2 2.3 0.4).8
+      0.6{pm}.16{dy mp}
+      r.16
+      2.5{pm}.8{dy mp}
+      (2.4 2.5 0.6).8{d dy mf}
+      r.16
+      (2.4{st} 2.5{st} 0.6{st}).8{dy f}
       r.8
     |
-      (2.3{st} 2.4{st} 0.5{st}).8
+      (3.2{st} 2.3{st} 0.4{st}).8{dy mf}
       r.8
-      2.3.8
-      (2.3{st} 2.4{st} 0.5{st}).8
-      2.4.8
-      (2.3 2.4 0.5).8
+      0.4{pm}.16{dy mp}
+      r.16
+      (3.2{st} 2.3{st} 0.4{st}).8{dy f}
+      r.8
+      (3.2 2.3 0.4).8{d dy mf}
+      r.16
+    |
+      r.8
+      0.5{pm}.16{dy mp}
+      r.16
+      2.4{pm}.8{dy mp}
+      (2.3 2.4 0.5).8{d dy mf}
+      r.16
+      (2.3{st} 2.4{st} 0.5{st}).8{dy f}
       r.8
     |
-      (1.2{st} 0.3{st} 3.5{st}).8
+      (1.2{st} 0.3{st} 3.5{st}).8{dy mf}
       r.8
-      1.2.8
-      (1.2{st} 0.3{st} 3.5{st}).8
-      3.3.8
-      (1.2 0.3 3.5).8
+      3.5{pm}.16{dy mp}
+      r.16
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
       r.8
-    |
-      (2.4{st} 2.5{st} 0.6{st}).8
-      r.8
-      2.4.8
-      (2.4{st} 2.5{st} 0.6{st}).8
-      2.5.8
-      (2.4 2.5 0.6).8
+      (1.2 0.3 3.5).8{dy mf}
       r.8
     |
-      (3.2{st} 2.3{st} 0.4{st}).8
       r.8
-      3.2.8
-      (3.2{st} 2.3{st} 0.4{st}).8
-      1.2.8
-      (3.2 2.3 0.4).8
-      r.8
-    |
-      (2.3{st} 2.4{st} 0.5{st}).8
-      r.8
-      2.3.8
-      (2.3{st} 2.4{st} 0.5{st}).8
-      2.4.8
-      (2.3 2.4 0.5).8
+      0.6{pm}.16{dy mp}
+      r.16
+      2.5{pm}.8{dy mp}
+      (2.4 2.5 0.6).8{d dy mf}
+      r.16
+      (2.4{st} 2.5{st} 0.6{st}).8{dy f}
       r.8
     |
-      (0.2{st} 4.4{st} 2.5{st}).8
+      (3.2{st} 2.3{st} 0.4{st}).8{dy mf}
       r.8
-      0.2.8
-      (0.2{st} 4.4{st} 2.5{st}).8
-      2.3.8
-      (0.2 4.4 2.5).8
+      0.4{pm}.16{dy mp}
+      r.16
+      (3.2{st} 2.3{st} 0.4{st}).8{dy f}
+      r.8
+      (3.2 2.3 0.4).8{d dy mf}
+      r.16
+    |
+      r.8
+      0.5{pm}.16{dy mp}
+      r.16
+      2.4{pm}.8{dy mp}
+      (2.3 2.4 0.5).8{d dy mf}
+      r.16
+      (2.3{st} 2.4{st} 0.5{st}).8{dy f}
       r.8
     |
-      (2.4{st} 2.5{st} 0.6{st}).8
+      (0.2{st} 4.4{st} 2.5{st}).8{dy mf}
       r.8
-      2.4.8
-      (2.4{st} 2.5{st} 0.6{st}).8
-      2.5.8
-      (2.4 2.5 0.6).8
+      2.5{pm}.16{dy mp}
+      r.16
+      (0.2{st} 4.4{st} 2.5{st}).8{dy f}
       r.8
-    |
-      (0.3{st} 0.4{st} 3.6{st}).8
-      r.8
-      0.3.8
-      (0.3{st} 0.4{st} 3.6{st}).8
-      3.4.8
-      (0.3 0.4 3.6).8
+      (0.2 4.4 2.5).8{dy mf}
       r.8
     |
-      (2.3{st} 2.4{st} 0.5{st}).8
       r.8
-      2.3.8
-      (2.3{st} 2.4{st} 0.5{st}).8
-      2.4.8
-      (2.3 2.4 0.5).8
+      0.6{pm}.16{dy mp}
+      r.16
+      2.5{pm}.8{dy mp}
+      (2.4 2.5 0.6).8{d dy mf}
+      r.16
+      (2.4{st} 2.5{st} 0.6{st}).8{dy f}
       r.8
     |
-      (0.2{st} 4.4{st} 2.5{st}).8
+      (0.3{st} 0.4{st} 3.6{st}).8{dy mf}
       r.8
-      0.2.8
-      (0.2{st} 4.4{st} 2.5{st}).8
-      2.3.8
-      (0.2 4.4 2.5).8
+      3.6{pm}.16{dy mp}
+      r.16
+      (0.3{st} 0.4{st} 3.6{st}).8{dy f}
+      r.8
+      (0.3 0.4 3.6).8{d dy mf}
+      r.16
+    |
+      r.8
+      0.5{pm}.16{dy mp}
+      r.16
+      2.4{pm}.8{dy mp}
+      (2.3 2.4 0.5).8{d dy mf}
+      r.16
+      (2.3{st} 2.4{st} 0.5{st}).8{dy f}
+      r.8
+    |
+      (0.2{st} 4.4{st} 2.5{st}).8{dy mf}
+      r.8
+      2.5{pm}.16{dy mp}
+      r.16
+      (0.2{st} 4.4{st} 2.5{st}).8{dy f}
+      r.8
+      (0.2 4.4 2.5).8{dy mf}
       r.8
     |
       r.2{d dy p}
@@ -844,113 +856,135 @@
       4.4.8
       2.3.8
     |
-      (2.4 2.5 0.6).4
+      (2.4 2.5 0.6).8{d dy f}
+      r.16
       r.8
-      (2.4 2.5 0.6).8
-      (2.4 2.5 0.6).4
-      (2.4{st} 2.5{st} 0.6{st}).8
-      (2.4{st} 2.5{st} 0.6{st}).8
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
+      (2.4 2.5 0.6).8{d dy f}
+      0.6{pm}.16{dy mp}
+      r.8
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
     |
-      (1.2 0.3 3.5).4
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
+      3.5{pm}.16{dy mp}
+      r.16
       r.8
-      (1.2 0.3 3.5).8
-      (1.2 0.3 3.5).4
-      (1.2{st} 0.3{st} 3.5{st}).8
-      (1.2{st} 0.3{st} 3.5{st}).8
+      3.5{pm}.16{dy mf}
+      (1.2{st} 0.3{st} 3.5{st}).16{dy f}
+      (1.2 0.3 3.5).4{dy mf}
+      r.8
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
     |
-      (0.3 0.4 3.6).4
+      (0.3 0.4 3.6).4{dy f}
       r.8
-      (0.3 0.4 3.6).8
-      (0.3 0.4 3.6).4
-      (0.3{st} 0.4{st} 3.6{st}).8
-      (0.3{st} 0.4{st} 3.6{st}).8
+      (0.3{st} 0.4{st} 3.6{st}).8{dy mf}
+      3.6{pm}.8{dy mp}
+      (0.3 0.4 3.6).8{d dy f}
+      r.16
+      0.4{pm}.8{dy mf}
     |
-      (4.4 4.5 2.6).4{d}
+      (4.4 4.5 2.6).4{d dy f}
       r.8
-      (4.4 4.5 2.6).4
-      (4.4 4.5 2.6).8
-      r.8
+      (4.4{st} 4.5{st} 2.6{st}).8{dy mf}
+      2.6{pm}.8{dy mp}
+      r.4
     |
-      (2.3 2.4 0.5).4
+      (2.3 2.4 0.5).8{d dy f}
+      r.16
       r.8
-      (2.3 2.4 0.5).8
-      (2.3 2.4 0.5).4
-      (2.3{st} 2.4{st} 0.5{st}).8
-      (2.3{st} 2.4{st} 0.5{st}).8
+      (2.3{st} 2.4{st} 0.5{st}).8{dy mf}
+      (2.3 2.4 0.5).8{d dy f}
+      0.5{pm}.16{dy mp}
+      r.8
+      (2.3{st} 2.4{st} 0.5{st}).8{dy mf}
     |
-      (1.2 0.3 3.5).4
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
+      3.5{pm}.16{dy mp}
+      r.16
       r.8
-      (1.2 0.3 3.5).8
-      (1.2 0.3 3.5).4
-      (1.2{st} 0.3{st} 3.5{st}).8
-      (1.2{st} 0.3{st} 3.5{st}).8
+      3.5{pm}.16{dy mf}
+      (1.2{st} 0.3{st} 3.5{st}).16{dy f}
+      (1.2 0.3 3.5).4{dy mf}
+      r.8
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
     |
-      (0.2 4.4 2.5).4
+      (0.2 4.4 2.5).4{dy f}
       r.8
-      (0.2 4.4 2.5).8
-      (0.2 4.4 2.5).4
-      (0.2{st} 4.4{st} 2.5{st}).8
-      (0.2{st} 4.4{st} 2.5{st}).8
+      (0.2{st} 4.4{st} 2.5{st}).8{dy mf}
+      2.5{pm}.8{dy mp}
+      (0.2 4.4 2.5).8{d dy f}
+      r.16
+      4.4{pm}.8{dy mf}
     |
-      (2.4 2.5 0.6).4{d}
+      (2.4 2.5 0.6).4{d dy f}
       r.8
-      (2.4 2.5 0.6).4
-      (2.4 2.5 0.6).8
-      r.8
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
+      0.6{pm}.8{dy mp}
+      r.4
     |
-      (2.4 2.5 0.6).4
+      (2.4 2.5 0.6).8{d dy f}
+      r.16
       r.8
-      (2.4 2.5 0.6).8
-      (2.4 2.5 0.6).4
-      (2.4{st} 2.5{st} 0.6{st}).8
-      (2.4{st} 2.5{st} 0.6{st}).8
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
+      (2.4 2.5 0.6).8{d dy f}
+      0.6{pm}.16{dy mp}
+      r.8
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
     |
-      (1.2 0.3 3.5).4
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
+      3.5{pm}.16{dy mp}
+      r.16
       r.8
-      (1.2 0.3 3.5).8
-      (1.2 0.3 3.5).4
-      (1.2{st} 0.3{st} 3.5{st}).8
-      (1.2{st} 0.3{st} 3.5{st}).8
+      3.5{pm}.16{dy mf}
+      (1.2{st} 0.3{st} 3.5{st}).16{dy f}
+      (1.2 0.3 3.5).4{dy mf}
+      r.8
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
     |
-      (0.3 0.4 3.6).4
+      (0.3 0.4 3.6).4{dy f}
       r.8
-      (0.3 0.4 3.6).8
-      (0.3 0.4 3.6).4
-      (0.3{st} 0.4{st} 3.6{st}).8
-      (0.3{st} 0.4{st} 3.6{st}).8
+      (0.3{st} 0.4{st} 3.6{st}).8{dy mf}
+      3.6{pm}.8{dy mp}
+      (0.3 0.4 3.6).8{d dy f}
+      r.16
+      0.4{pm}.8{dy mf}
     |
-      (4.4 4.5 2.6).4{d}
+      (4.4 4.5 2.6).4{d dy f}
       r.8
-      (4.4 4.5 2.6).4
-      (4.4 4.5 2.6).8
-      r.8
+      (4.4{st} 4.5{st} 2.6{st}).8{dy mf}
+      2.6{pm}.8{dy mp}
+      r.4
     |
-      (2.3 2.4 0.5).4
+      (2.3 2.4 0.5).8{d dy f}
+      r.16
       r.8
-      (2.3 2.4 0.5).8
-      (2.3 2.4 0.5).4
-      (2.3{st} 2.4{st} 0.5{st}).8
-      (2.3{st} 2.4{st} 0.5{st}).8
+      (2.3{st} 2.4{st} 0.5{st}).8{dy mf}
+      (2.3 2.4 0.5).8{d dy f}
+      0.5{pm}.16{dy mp}
+      r.8
+      (2.3{st} 2.4{st} 0.5{st}).8{dy mf}
     |
-      (1.2 0.3 3.5).4
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
+      3.5{pm}.16{dy mp}
+      r.16
       r.8
-      (1.2 0.3 3.5).8
-      (1.2 0.3 3.5).4
-      (1.2{st} 0.3{st} 3.5{st}).8
-      (1.2{st} 0.3{st} 3.5{st}).8
+      3.5{pm}.16{dy mf}
+      (1.2{st} 0.3{st} 3.5{st}).16{dy f}
+      (1.2 0.3 3.5).4{dy mf}
+      r.8
+      (1.2{st} 0.3{st} 3.5{st}).8{dy f}
     |
-      (0.2 4.4 2.5).4
+      (0.2 4.4 2.5).4{dy f}
       r.8
-      (0.2 4.4 2.5).8
-      (0.2 4.4 2.5).4
-      (0.2{st} 4.4{st} 2.5{st}).8
-      (0.2{st} 4.4{st} 2.5{st}).8
+      (0.2{st} 4.4{st} 2.5{st}).8{dy mf}
+      2.5{pm}.8{dy mp}
+      (0.2 4.4 2.5).8{d dy f}
+      r.16
+      4.4{pm}.8{dy mf}
     |
-      (2.4 2.5 0.6).4{d}
-      r.8
-      (2.4 2.5 0.6).4
-      (2.4 2.5 0.6).8
-      r.8
+      (2.4 2.5 0.6).2{dy f}
+      (2.4{st} 2.5{st} 0.6{st}).8{dy mf}
+      r.4{d}
     |
       (1.2 0.3 3.5).2{dy mf}
       r.2
@@ -1126,101 +1160,107 @@
       0.3.8
       1.4.8
     |
-      0.4.8
-      0.4.8
-      2.3.8
-      2.2.8
-      0.2.8
-      2.3.8
-      4.3.8
+      0.4.8{d dy f}
+      r.16
+      2.3.8{dy mp}
+      2.2.8{dy mf}
+      r.16
+      0.2.16{dy mp}
+      2.3.8{dy mf}
+      r.16
+      4.3.16{dy mp}
     |
-      0.2.8
-      0.2.8
-      2.1.8
-      7.1.8
-      5.1.8
-      2.1.8
-      1.3.8
+      0.2.4{dy f}
+      r.8
+      7.1.8{dy mf}
+      5.1.8{dy mp}
+      2.1.8{d dy mf}
+      1.3.16{dy mp}
     |
-      0.3.8
-      0.3.8
-      2.2.8
-      2.1.8
-      0.1.8
-      2.2.8
-      2.3.8
+      0.3.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.1.8{dy mf}
+      r.16
+      0.1.16{dy mp}
+      2.2.8{dy mf}
+      r.16
+      2.3.16{dy mp}
     |
-      3.3.8
-      3.3.8
-      0.1.8
-      5.1.8
-      3.1.8
-      0.1.8
-      1.4.8
+      3.3.4{dy f}
+      r.8
+      5.1.8{dy mf}
+      3.1.8{dy mp}
+      0.1.8{dy mf}
+      1.4.8{dy mp}
     |
-      0.4.8
-      0.4.8
-      2.3.8
-      2.2.8
-      0.2.8
-      2.3.8
-      4.3.8
+      0.4.8{d dy f}
+      r.16
+      2.3.8{dy mp}
+      2.2.8{dy mf}
+      r.16
+      0.2.16{dy mp}
+      2.3.8{dy mf}
+      r.16
+      4.3.16{dy mp}
     |
-      0.2.8
-      0.2.8
-      2.1.8
-      7.1.8
-      5.1.8
-      2.1.8
-      1.3.8
+      0.2.4{dy f}
+      r.8
+      7.1.8{dy mf}
+      5.1.8{dy mp}
+      2.1.8{d dy mf}
+      1.3.16{dy mp}
     |
-      0.3.8
-      0.3.8
-      2.2.8
-      2.1.8
-      0.1.8
-      2.2.8
-      1.3.8
+      0.3.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.1.8{dy mf}
+      r.16
+      0.1.16{dy mp}
+      2.2.8{dy mf}
+      r.16
+      1.3.16{dy mp}
     |
-      2.3.8
-      2.3.8
-      4.2.8
-      4.1.8
-      2.1.8
-      4.2.8
-      1.4.8
+      2.3.4{dy f}
+      r.8
+      4.1.8{dy mf}
+      2.1.8{dy mp}
+      4.2.8{dy mf}
+      1.4.8{dy mp}
     |
-      0.4.8
-      0.4.8
-      2.3.8
-      2.2.8
-      0.2.8
-      2.3.8
-      2.4.8
+      0.4.8{d dy f}
+      r.16
+      2.3.8{dy mp}
+      2.2.8{dy mf}
+      r.16
+      0.2.16{dy mp}
+      2.3.8{dy mf}
+      r.16
+      2.4.16{dy mp}
     |
-      3.4.8
-      3.4.8
-      0.2.8
-      0.1.8
-      3.2.8
-      0.2.8
-      4.4.8
+      3.4.4{dy f}
+      r.8
+      0.1.8{dy mf}
+      3.2.8{dy mp}
+      0.2.8{d dy mf}
+      4.4.16{dy mp}
     |
-      0.3.8
-      0.3.8
-      2.2.8
-      2.1.8
-      0.1.8
-      2.2.8
-      1.3.8
+      0.3.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.1.8{dy mf}
+      r.16
+      0.1.16{dy mp}
+      2.2.8{dy mf}
+      r.16
+      1.3.16{dy mp}
     |
-      2.3.8
-      2.3.8
-      4.2.8
-      4.1.8
-      2.1.8
-      4.2.8
-      2.3.8
+      2.3.4{dy f}
+      r.8
+      4.1.8{dy mf}
+      2.1.8{dy mp}
+      4.2.8{dy mf}
+      2.3.8{dy mp}
     |
       3.3.2{d dy p}
     |
@@ -1318,121 +1358,141 @@
       4.2.8
       1.4.8
     |
-      0.4.4
-      2.2.8
-      2.3.8
-      0.4.4
-      2.3.8
-      2.3.8
+      0.4.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.3.8{dy mf}
+      0.4.8{d dy f}
+      r.16
+      2.3.8{dy mp}
+      2.3.8{dy mf}
     |
-      3.3.4
-      5.1.8
-      0.1.8
-      3.3.4
-      0.1.8
-      4.4.8
+      3.3.4{dy f}
+      r.8
+      0.1.16{dy mp}
+      5.1.16{dy mf}
+      3.3.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      4.4.8{dy mf}
     |
-      3.4.4
-      0.1.8
-      0.2.8
-      3.4.4
-      0.2.8
-      3.4.8
+      3.4.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      0.2.8{dy mf}
+      3.4.8{dy f}
+      0.2.8{d dy mf}
+      r.16
+      3.4.8{dy mp}
     |
-      2.4.4
-      4.3.8
-      4.2.8
-      2.2.8
-      4.3.8
-      2.3.8
-      4.4.8
+      2.4.4{dy f}
+      4.3.8{dy mp}
+      4.2.8{dy mf}
+      2.2.8{d dy mf}
+      4.3.16{dy mp}
+      2.3.8{dy mf}
+      4.4.8{dy mp}
     |
-      0.3.4
-      2.1.8
-      2.2.8
-      0.3.4
-      2.2.8
-      2.3.8
+      0.3.8{d dy f}
+      r.16
+      2.1.8{dy mp}
+      2.2.8{dy mf}
+      0.3.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.3.8{dy mf}
     |
-      3.3.4
-      5.1.8
-      0.1.8
-      3.3.4
-      0.1.8
-      3.3.8
+      3.3.4{dy f}
+      r.8
+      0.1.16{dy mp}
+      5.1.16{dy mf}
+      3.3.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      3.3.8{dy mf}
     |
-      2.3.4
-      4.1.8
-      4.2.8
-      2.3.4
-      4.2.8
-      1.4.8
+      2.3.8{d dy f}
+      r.16
+      4.1.8{dy mp}
+      4.2.8{dy mf}
+      2.3.8{dy f}
+      4.2.8{d dy mf}
+      r.16
+      1.4.8{dy mp}
     |
-      0.4.4
-      2.3.8
-      2.2.8
-      0.2.8
-      2.3.8
-      0.3.8
-      1.4.8
+      0.4.4{dy f}
+      2.3.8{dy mp}
+      2.2.8{dy mf}
+      0.2.8{d dy mf}
+      2.3.16{dy mp}
+      0.3.8{dy mf}
+      1.4.8{dy mp}
     |
-      0.4.4
-      2.2.8
-      2.3.8
-      0.4.4
-      2.3.8
-      2.3.8
+      0.4.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.3.8{dy mf}
+      0.4.8{d dy f}
+      r.16
+      2.3.8{dy mp}
+      2.3.8{dy mf}
     |
-      3.3.4
-      5.1.8
-      0.1.8
-      3.3.4
-      0.1.8
-      4.4.8
+      3.3.4{dy f}
+      r.8
+      0.1.16{dy mp}
+      5.1.16{dy mf}
+      3.3.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      4.4.8{dy mf}
     |
-      3.4.4
-      0.1.8
-      0.2.8
-      3.4.4
-      0.2.8
-      3.4.8
+      3.4.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      0.2.8{dy mf}
+      3.4.8{dy f}
+      0.2.8{d dy mf}
+      r.16
+      3.4.8{dy mp}
     |
-      2.4.4
-      4.3.8
-      4.2.8
-      2.2.8
-      4.3.8
-      2.3.8
-      4.4.8
+      2.4.4{dy f}
+      4.3.8{dy mp}
+      4.2.8{dy mf}
+      2.2.8{d dy mf}
+      4.3.16{dy mp}
+      2.3.8{dy mf}
+      4.4.8{dy mp}
     |
-      0.3.4
-      2.1.8
-      2.2.8
-      0.3.4
-      2.2.8
-      2.3.8
+      0.3.8{d dy f}
+      r.16
+      2.1.8{dy mp}
+      2.2.8{dy mf}
+      0.3.8{d dy f}
+      r.16
+      2.2.8{dy mp}
+      2.3.8{dy mf}
     |
-      3.3.4
-      5.1.8
-      0.1.8
-      3.3.4
-      0.1.8
-      3.3.8
+      3.3.4{dy f}
+      r.8
+      0.1.16{dy mp}
+      5.1.16{dy mf}
+      3.3.8{d dy f}
+      r.16
+      0.1.8{dy mp}
+      3.3.8{dy mf}
     |
-      2.3.4
-      4.1.8
-      4.2.8
-      2.3.4
-      4.2.8
-      1.4.8
+      2.3.8{d dy f}
+      r.16
+      4.1.8{dy mp}
+      4.2.8{dy mf}
+      2.3.8{dy f}
+      4.2.8{d dy mf}
+      r.16
+      1.4.8{dy mp}
     |
-      0.4.4
-      2.3.8
-      2.2.8
-      0.2.8
-      2.3.8
-      0.3.8
-      2.3.8
+      0.4.2{dy f}
+      0.4.8{dy mf}
+      r.4{d}
     |
       3.3.1{dy mf}
     |
@@ -1637,107 +1697,113 @@
       "Very Low Tom (hit)".16{dy mf}
       ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
+      ("Crash high (hit)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      "Hi-Hat (closed)".16{dy p}
+      "Kick (hit) 2".16{dy mp}
+    |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
-      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      ("Mid Tom (hit)" "Kick (hit) 2").8{dy mf}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      "Snare (hit) 2".16{dy mp}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
-      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      "Hi-Hat (closed)".16{dy p}
+      "Kick (hit) 2".16{dy mp}
+    |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
-      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      ("Mid Tom (hit)" "Kick (hit) 2").8{dy mf}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      "Snare (hit) 2".16{dy mp}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
+      ("Crash high (hit)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      "Hi-Hat (closed)".16{dy p}
+      "Kick (hit) 2".16{dy mp}
+    |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
+      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
+      "Hi-Hat (closed)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy mf}
       "Hi-Hat (open)".8{dy mp}
     |
       ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
+      "Hi-Hat (closed)".8{dy p}
       "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
       ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
       "Hi-Hat (closed)".8{dy mp}
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
-      ("Hi-Hat (closed)" "Kick (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Hi-Hat (closed)".8
-      ("Hi-Hat (closed)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (closed)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      ("Mid Tom (hit)" "Kick (hit) 2").8{dy mf}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      r.16{dy mp}
     |
       r.2{d dy p}
     |
@@ -1851,10 +1917,21 @@
       "Very Low Tom (hit)".16{dy mf}
       ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
+      ("Crash high (hit)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+    |
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Kick (hit) 2".16{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
@@ -1863,36 +1940,38 @@
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      "Ride (middle)".8{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
+      "Ride (middle)".16{dy p}
+      "Snare (hit) 2".16{dy pp}
     |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      "Mid Tom (hit)".8{dy mp}
+      "Snare (hit) 2".8{dy f}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      "Kick (hit) 2".16{dy mp}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+    |
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Kick (hit) 2".16{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
@@ -1901,36 +1980,38 @@
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      "Ride (middle)".8{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
+      "Ride (middle)".16{dy p}
+      "Snare (hit) 2".16{dy pp}
     |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      "Mid Tom (hit)".8{dy mp}
+      "Snare (hit) 2".8{dy f}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      "Kick (hit) 2".16{dy mp}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
+      ("Crash high (hit)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+    |
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Kick (hit) 2".16{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
@@ -1939,36 +2020,38 @@
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      "Ride (middle)".8{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
+      "Ride (middle)".16{dy p}
+      "Snare (hit) 2".16{dy pp}
     |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
+      "Mid Tom (hit)".8{dy mp}
+      "Snare (hit) 2".8{dy f}
       "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      "Kick (hit) 2".16{dy mp}
     |
-      ("Crash high (hit)" "Kick (hit) 2").8
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Snare (hit) 2".16{dy pp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+    |
+      ("Ride (middle)" "Kick (hit) 2").8{dy f}
+      "Ride (middle)".8{dy mp}
+      ("Ride (middle)" "Snare (hit) 2").8{dy f}
+      "Ride (middle)".16{dy mp}
+      "Kick (hit) 2".16{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
@@ -1977,31 +2060,19 @@
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
+      ("Ride (middle)" "Kick (hit) 2").8{dy mf}
+      "Ride (middle)".8{dy mf}
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
+      "Ride (middle)".16{dy p}
+      "Snare (hit) 2".16{dy pp}
     |
       ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
       ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
       "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      "Hi-Hat (open)".8{dy mp}
-    |
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      ("Ride (middle)" "Snare (hit) 2").8{dy f}
-      ("Ride (middle)" "Kick (hit) 2").8{dy mp}
-      ("Ride (middle)" "Kick (hit) 2").8{dy f}
-      "Ride (middle)".8{dy mp}
-      "Mid Tom (hit)".16{dy mf}
-      ("Mid Tom (hit)" "Low Tom (hit)").16{dy f}
-      "Very Low Tom (hit)".16{dy mf}
-      ("Very Low Tom (hit)" "Kick (hit) 2").16{dy f}
+      ("Crash high (hit)" "Kick (hit) 2").8{dy f}
+      r.4{d}
     |
       ("Crash high (hit)" "Kick (hit) 2").4{dy mp}
       r.4{dy mf}

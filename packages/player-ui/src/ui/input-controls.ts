@@ -9,7 +9,7 @@ import {
   localSnapshots,
   validateSong,
 } from "../input";
-import { createBlankScore, createDemo } from "../sample";
+import { createBlankScore } from "../sample";
 import { loadTrackSoundfontPreferences } from "../track-soundfonts";
 import { automaticTrackDefaults } from "../soundfonts";
 import type { PlayerShell } from "./shell";
@@ -28,39 +28,27 @@ export function bindInput(
 ) {
   const { element, listen, fail, panels, clearError, i18n } = shell;
   const { t } = i18n;
+  const [sample] = localSnapshots;
+  const samplePicker = element<HTMLSelectElement>("samples");
+  const sampleOption = document.createElement("option");
+  sampleOption.value = sample.id;
+  samplePicker.append(sampleOption);
   const title = element("title");
   const refreshTitle = ({ song }: ReturnType<ScorePlayer["getState"]>) => {
-    const label = song?.title || t("正在准备曲谱…");
+    const label = song?.title === sample.title && samplePicker.value === sample.id
+      ? sample.titles[i18n.locale] : song?.title || t("正在准备曲谱…");
     if (title.textContent !== label) title.textContent = label;
     if (song && !options.host?.managesPersistence) {
-      const pageTitle = `${song.title} · OpenMusic`;
+      const pageTitle = `${label} · OpenMusic`;
       if (title.ownerDocument.title !== pageTitle) title.ownerDocument.title = pageTitle;
     }
   };
   const offTitle = player.on("state", refreshTitle);
-  const samplePicker = element<HTMLSelectElement>("samples");
   let sequence = 0,
     disposed = false;
-  for (const sample of [
-    ...localSnapshots,
-    {
-      id: "demo",
-      title: "四小节练习",
-      artist: "本地样例",
-    },
-  ]) {
-    const option = document.createElement("option");
-    option.value = sample.id;
-    option.textContent =
-      sample.id === "demo"
-        ? `${t("四小节练习")} · ${t("本地样例")}`
-        : `${sample.title} · ${sample.artist}`;
-    samplePicker.append(option);
-  }
   const refreshLanguage = () => {
     refreshTitle(player.getState());
-    samplePicker.querySelector('option[value="demo"]')!.textContent =
-      `${t("四小节练习")} · ${t("本地样例")}`;
+    sampleOption.textContent = sample.titles[i18n.locale];
     setSelectValue(samplePicker, samplePicker.value);
     const warning = element("notice").querySelector("[data-warnings]");
     if (warning)
@@ -76,6 +64,7 @@ export function bindInput(
   const load = async (
     input: SongDocument | File | Promise<SongDocument>,
     recovery?: ScoreLoadRecovery,
+    sampleId = "",
   ) => {
     const revision = ++sequence;
     importRequest?.abort();
@@ -104,14 +93,8 @@ export function bindInput(
         ),
       });
       if (revision !== sequence || disposed) return;
-      setSelectValue(
-        samplePicker,
-        localSnapshots.find(
-          (snapshot) =>
-            snapshot.songId === song.songId &&
-            snapshot.revisionId === song.revisionId,
-        )?.id ?? "",
-      );
+      setSelectValue(samplePicker, sampleId);
+      refreshTitle(player.getState());
       const notice = element("notice");
       notice.replaceChildren();
       if (song.warnings?.length) {
@@ -138,11 +121,10 @@ export function bindInput(
   };
   const chooseSample = async (id: string) => {
     const revision = sequence + 1;
-    await load(id === "demo" ? createDemo() : loadSnapshot(id));
+    await load(loadSnapshot(id), undefined, sample.id);
     if (revision !== sequence || disposed) return;
-    setSelectValue(samplePicker, id);
     const url = new URL(window.location.href);
-    url.searchParams.set("sample", id);
+    url.searchParams.set("sample", sample.id);
     window.history.replaceState(null, "", url);
   };
   listen("samples", "change", (event) => {
@@ -222,13 +204,7 @@ export function bindInput(
         "sample",
       );
       if (requested === "blank") return newScore();
-      return chooseSample(
-        requested &&
-          (requested === "demo" ||
-            localSnapshots.some((snapshot) => snapshot.id === requested))
-          ? requested
-          : localSnapshots[0].id,
-      );
+      return chooseSample(sample.id);
     },
     destroy: () => {
       importRequest?.abort();

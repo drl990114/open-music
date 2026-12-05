@@ -9,7 +9,9 @@ import { bindPlayback } from "../packages/player-ui/src/ui/playback-controls.ts"
 import { bindTracks } from "../packages/player-ui/src/ui/tracks.ts";
 import { createShell } from "../packages/player-ui/src/ui/shell.ts";
 import type { PlayerHost, PlayerRecordingPlayback } from "../packages/player-ui/src/host.ts";
-import { createDemo } from "../packages/player-ui/src/sample.ts";
+import { createPlayerFixtureScore } from "./independent-score-fixture.ts";
+import { createWelcomeScore, WELCOME_SCORE_TITLES } from "@local-score/engine/welcome-score";
+import { loadSnapshot } from "../packages/player-ui/src/input";
 import { defaultSoundfont } from "../packages/player-ui/src/soundfonts.ts";
 import { mountPlayer } from "../packages/player-ui/src/mount-player.ts";
 import { createIndependentPlayerAssets } from "../packages/player-ui/src/independent-assets.ts";
@@ -159,9 +161,9 @@ async function fixture({ load = true, withInput = false, withPlayback = false, h
   cleanup.push(destroy);
   if (load) {
     if (input) await input.loadSample("demo");
-    else await player.load(createDemo());
+    else await player.load(createPlayerFixtureScore());
   }
-  return { root, shell, player, audio, view, destroy };
+  return { root, shell, player, audio, view, input, destroy };
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 function key(
@@ -182,6 +184,47 @@ function key(
   return event;
 }
 describe("independent SDK with the selectable player UI", () => {
+  it.each(["", "demo", "stairwell-dust", "watertower-last-train"])("opens the one bundled score from the player URL %s", async oldSample => {
+    window.history.replaceState(null, "", oldSample ? `?sample=${oldSample}&import=1` : "?import=1");
+    const { shell, player, input } = await fixture({ withInput: true, load: false });
+    await input!.start();
+    const picker = shell.element<HTMLSelectElement>("samples");
+    expect([...picker.options].filter(option => !option.disabled).map(option => option.value)).toEqual(["demo"]);
+    expect(picker.value).toBe("demo");
+    expect(player.getState().song?.title).toBe(WELCOME_SCORE_TITLES["zh-CN"]);
+    expect(player.getState().song?.parts).toEqual(createWelcomeScore().parts);
+    expect(new URL(window.location.href).searchParams.get("sample")).toBe("demo");
+    expect(new URL(window.location.href).searchParams.has("import")).toBe(true);
+    shell.i18n.setLocale("en");
+    expect(picker.selectedOptions[0].textContent).toBe(WELCOME_SCORE_TITLES.en);
+    expect(shell.element("title").textContent).toBe(WELCOME_SCORE_TITLES.en);
+  });
+
+  it("keeps imported copies distinct from a built-in opened by an older host", async () => {
+    const { shell, input } = await fixture({ withInput: true, load: false });
+    await input!.loadSample("watertower-last-train");
+    const picker = shell.element<HTMLSelectElement>("samples");
+    expect(picker.value).toBe("demo");
+    shell.i18n.setLocale("en");
+    const trigger = shell.element("samples-trigger");
+    expect(trigger.textContent).toBe(WELCOME_SCORE_TITLES.en);
+    expect(trigger.dataset.tooltip).toBe("Local scores · Daybreak");
+    const saved = createWelcomeScore();
+    const bytes = new TextEncoder().encode(JSON.stringify(saved));
+    const file = Object.assign(new File([bytes], "my-score.json"), { arrayBuffer: async () => bytes.buffer });
+    await input!.load(file);
+    expect(picker.value).toBe("");
+    expect(shell.element("title").textContent).toBe(saved.title);
+    expect(picker.selectedOptions[0].textContent).toBe("Imported score");
+    expect(trigger.getAttribute("aria-label")).toBe("Local scores");
+    expect(trigger.textContent).toBe("Imported score");
+    expect(trigger.dataset.tooltip).toBe("Local scores · Imported score");
+  });
+
+  it("preserves promise-based snapshot loading for new and legacy callers", async () => {
+    await expect(loadSnapshot("stairwell-dust").then(song => song.title)).resolves.toBe(WELCOME_SCORE_TITLES["zh-CN"]);
+    await expect(loadSnapshot("unknown")).rejects.toThrow("未找到这份本地曲谱");
+  });
   it("uses the recorded bank after an upgrade and leaves saved soundfont preferences intact", async () => {
     const { player, root } = await fixture({ load: false });
     const storage = dom.window.localStorage;
@@ -408,7 +451,7 @@ describe("independent SDK with the selectable player UI", () => {
     const { shell, player } = await fixture({ withInput: true, host: { managesPersistence: true } });
     expect(shell.element("title").textContent).toBe(player.getState().song!.title);
 
-    await player.replaceDocument({ ...createDemo(), title: "Revised arrangement" });
+    await player.replaceDocument({ ...createPlayerFixtureScore(), title: "Revised arrangement" });
 
     expect(shell.element("title").textContent).toBe("Revised arrangement");
     expect(document.title).toBe("My project — OpenMusic");

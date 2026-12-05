@@ -1,0 +1,27 @@
+.audition { color: var(--paper, #f6f2e8); min-width: 0; padding-block: 14px 4px; }
+.caption { display: flex; align-items: baseline; gap: .75rem; margin-block-end: .45rem; }
+.caption > strong { font: 600 .88rem/1.45 var(--font-sans); }
+.caption > span { color: var(--quiet, #beb8b6); font: 450 .73rem/1.45 var(--font-mono); font-variant-numeric: tabular-nums; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.controls .play {
+  min-height: 44px; min-width: 6rem; gap: 5px; justify-content: center;
+  border: 1px solid var(--tint, #ffb496); border-radius: 2rem;
+  padding: 6px 14px; background: var(--tint, #ffb496); color: #281a19; font: 600 .82rem/1.35 var(--font-sans);
+}
+.controls .play:hover { background: #ffd1bb; color: #281a19; }
+.parts { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.parts label { display: inline-flex; position: relative; cursor: pointer; }
+.parts input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.parts span {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+  padding-inline: 9px; border-block-end: 2px solid transparent; color: var(--quiet, #beb8b6); font: 520 .8rem/1.3 var(--font-sans);
+}
+.parts input:checked + span { border-color: var(--tint, #ffb496); color: var(--paper, #f6f2e8); }
+.parts input:focus + span { outline: 2px solid var(--tint, #ffb496); outline-offset: -2px; border-radius: 3px; }
+@media (hover: hover) and (pointer: fine) { .parts label:hover span { color: var(--paper, #f6f2e8); } }
+.error p { margin-top: .5rem; color: var(--quiet, #beb8b6); font-size: .85rem; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.links a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--tint, #ffb496); font-size: .84rem; text-decoration: underline; text-underline-offset: 3px; }
+.links small { color: var(--quiet, #beb8b6); font: .66rem var(--font-mono); }
+@media (scripting: none) { .controls { display: none; } }
+@media (forced-colors: active) { .parts input:checked + span { border-color: Highlight; } }

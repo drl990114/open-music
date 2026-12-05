@@ -1,0 +1,15 @@
+{
+  "tempo": 96,
+  "beatsPerBar": 4,
+  "beatUnit": 4,
+  "sources": {
+    "original": "/audio/night-drive-original.wav",
+    "candidate": "/audio/night-drive-candidate.wav"
+  },
+  "bars": [
+    { "chord": "Em", "lead": [67, 71, 69, 72], "bass": [40, 40, 47, 40], "rests": [] },
+    { "chord": "Cmaj7", "lead": [71, 67, 65, 69], "bass": [36, 36, 43, 36], "rests": [2, 4] },
+    { "chord": "G", "lead": [67, 71, 72, 69], "bass": [31, 31, 38, 31], "rests": [2, 4] },
+    { "chord": "D", "lead": [65, 67, 71, 69], "bass": [38, 38, 45, 38], "rests": [] }
+  ]
+}

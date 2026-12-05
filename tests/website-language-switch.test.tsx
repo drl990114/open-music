@@ -72,4 +72,21 @@ describe('language menu navigation', () => {
     expect(menu.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
   });
+
+  it.each([
+    ['', '#models'],
+    ['#practice', '#models'],
+    ['#model-route-song', '#model-route-song'],
+  ])('keeps the chapter being read after manually scrolling with fragment "%s"', async (oldFragment, destination) => {
+    window.history.replaceState(null, '', '/zh?ref=reader' + oldFragment);
+    await act(() => root.render(<>
+      <LanguageSwitch locale="zh-CN" page="home" />
+      <main><section id="practice" /><section id="models" data-home-current-chapter=""><article id="model-route-song" /></section></main>
+    </>));
+    const link = container.querySelector<HTMLAnchorElement>('[hreflang="en"]')!;
+    await act(() => { link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); });
+    const url = new URL(link.href);
+    expect(url.searchParams.get('ref')).toBe('reader');
+    expect(url.hash).toBe(destination);
+  });
 });

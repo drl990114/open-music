@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { bundledSoundfont, prepareSoundfont } from './prepare-soundfonts.mjs';
+import { WELCOME_SCORE_TITLE } from '@local-score/engine/welcome-score-info';
 
 const root = join(import.meta.dirname, '..');
 const website = join(root, 'apps/website');
@@ -55,11 +56,12 @@ let temporary;
 let backend;
 
 try {
-  const [{ createBackend }, { atomicFile }, { WELCOME_SCORE_ARRANGEMENT }, { importGuitarPro }] = await Promise.all([
+  const [{ createBackend }, { atomicFile, hashBytes }, { WELCOME_SCORE_ARRANGEMENT }, { importGuitarPro }, { exportScore }] = await Promise.all([
     vite.ssrLoadModule('/apps/desktop/src/backend/index.ts'),
     vite.ssrLoadModule('/apps/desktop/src/backend/store.ts'),
     vite.ssrLoadModule('/apps/desktop/src/backend/welcome-score.ts'),
     vite.ssrLoadModule('/packages/importers/src/guitar-pro.ts'),
+    vite.ssrLoadModule('/packages/score-tools/src/exporter.ts'),
   ]);
   temporary = await mkdtemp(join(tmpdir(), 'openmusic-website-demo-'));
   backend = await createBackend({
@@ -74,11 +76,11 @@ try {
   if (!revision) throw new Error('无法取得桌面端内置示范曲');
 
   const selection = { projectId: detail.project.id, revisionId: revision.id };
-  const gp = await backend.invoke('exports.create', { ...selection, format: 'gp' });
-  const gpBytes = await readFile(gp.path);
+  const { title, parts } = revision.song;
+  if (title !== WELCOME_SCORE_TITLE) throw new Error('桌面示范曲的标题与官网资源不一致');
+  const { bytes: gpBytes } = exportScore(revision.song, { format: 'gp' });
   const imported = await importGuitarPro(gpBytes);
   const { tempo, measures } = WELCOME_SCORE_ARRANGEMENT;
-  const { title, parts } = revision.song;
   if (imported.title !== title || imported.parts.length !== parts.length
     || imported.parts.some(part => part.measures.length !== measures)) {
     throw new Error('Guitar Pro 回读结果与示范曲不一致');
@@ -94,13 +96,14 @@ try {
   execFileSync('ffmpeg', [
     '-v', 'error', '-nostdin', '-i', wav.path, '-c:a', 'libmp3lame', '-q:a', '2',
     '-metadata', `title=${title}`, '-metadata', 'artist=OpenMusic',
-    '-metadata', `comment=Source credits: ${basename}-credits.txt, distributed with the OpenMusic website.`,
+    '-metadata', `comment=GP SHA-256 ${hashBytes(gpBytes)}. Source credits: ${basename}-credits.txt, distributed with the OpenMusic website.`,
     mp3Path,
   ], { stdio: 'inherit' });
 
   const audio = readEnvelope(mp3Path);
-  const metadata = { title, measures, tracks: parts.length, tempo, ...audio };
   const mp3Bytes = await readFile(mp3Path);
+  const audioSha256Prefix = hashBytes(mp3Bytes).slice(0, 16);
+  const metadata = { measures, tracks: parts.length, tempo, audioSha256Prefix, ...audio };
   const outputs = [
     [join(website, 'public/audio', `${basename}.mp3`), mp3Bytes],
     [join(website, 'public/scores', `${basename}.gp`), gpBytes],

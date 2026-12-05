@@ -31,6 +31,41 @@ function phrase(start: number) {
   return song;
 }
 
+it.each([0, 28])('sounds both bass and kit on the downbeat and sustains the low E at listening entry bar index %i', async start => {
+  const soundfont = await readFile(join(resolve(import.meta.dirname, '../public'), defaultSoundfont.sf2Url));
+  const song = phrase(start);
+  const framesPerBeat = sampleRate * 60 / WELCOME_SCORE_ARRANGEMENT.tempo;
+  function meanSquare(pcm: ReturnType<typeof samples>, fromBeat: number, toBeat: number) {
+    const first = Math.round(framesPerBeat * fromBeat), end = Math.round(framesPerBeat * toBeat);
+    let energy = 0;
+    for (let frame = first; frame < end; frame++) energy += pcm.at(frame, 0) ** 2 + pcm.at(frame, 1) ** 2;
+    return energy / (2 * (end - first));
+  }
+  for (const instrument of [34, 1024]) {
+    const mix = song.parts.map(part => ({ partId: part.partId, volume: part.volume ?? 100, solo: part.instrumentId === instrument, muted: false }));
+    const result = await renderScoreWav(song, { soundfont, sampleRate, mix, gain: defaultSoundfont.gain, tailSeconds: 0 });
+    expect(result.warnings).toEqual([]);
+    const pcm = samples(result.bytes);
+    // Probe the stems separately so a kick cannot hide a missing bass attack, or vice versa.
+    for (const downbeat of [0, 4]) {
+      expect(meanSquare(pcm, downbeat, downbeat + 0.08)).toBeGreaterThan(0.0001);
+    }
+    if (instrument === 34) {
+      const attack = meanSquare(pcm, 0.05, 0.3);
+      expect(meanSquare(pcm, 0.72, 0.96)).toBeGreaterThan(attack / 16);
+      if (start === 0) {
+        // The second bar used to fall silent late in beat one and on the downstroke of beat four.
+        // Compare with a nearby note in the same stem to allow quieter plucks.
+        for (const [before, after] of [[4.5, 4.9], [6.7, 7.34]]) {
+          const reference = meanSquare(pcm, before, before + 0.15);
+          expect(meanSquare(pcm, after, after + 0.09), `bar 2 beat ${after - 3}`)
+            .toBeGreaterThan(Math.max(reference / 32, attack / 128));
+        }
+      }
+    }
+  }
+});
+
 it('renders a contrasting bridge, stronger chorus and untruncated cadence, with measurable bass contribution in the actual recorded mix', async () => {
   const soundfont = new Uint8Array(await readFile(join(resolve(import.meta.dirname, '../public'), defaultSoundfont.sf2Url)));
   const options = { soundfont, sampleRate, gain: defaultSoundfont.gain };

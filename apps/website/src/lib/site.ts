@@ -1,6 +1,7 @@
 import type { SiteLocale } from './locale';
 
 export const githubRepositoryUrl = 'https://github.com/drl990114/open-music';
+export const officialReleaseUrl = `${githubRepositoryUrl}/releases/latest`;
 
 export type WebsiteLinkEnvironment = {
   WEBSITE_DOWNLOAD_URL?: string;
@@ -29,7 +30,7 @@ function publicHttpsUrl(value: string | undefined): string | null {
 
 export function getWebsiteLinks(env: WebsiteLinkEnvironment) {
   return {
-    download: publicHttpsUrl(env.WEBSITE_DOWNLOAD_URL),
+    download: publicHttpsUrl(env.WEBSITE_DOWNLOAD_URL) ?? officialReleaseUrl,
     source: publicHttpsUrl(env.WEBSITE_SOURCE_URL),
     guide: publicHttpsUrl(env.WEBSITE_GUIDE_URL),
     feedback: publicHttpsUrl(env.WEBSITE_FEEDBACK_URL),
@@ -59,7 +60,7 @@ export const faqs = {
     },
     {
       question: '支持哪些文件格式？',
-      answer: '可以导入 JSON 和 Guitar Pro 曲谱，并导出 JSON、Guitar Pro、MIDI 或器乐 WAV。生成的歌曲可在「生成歌曲」中另存为 FLAC。',
+      answer: '可以导入 Guitar Pro、OpenMusic JSON 和 YuE2 双声部 ABC 曲谱。曲谱可导出为 Guitar Pro、JSON、MIDI 或器乐 WAV。生成的人声歌曲可另存为 FLAC。',
     },
     {
       question: '使用 AI 怎么收费？',
@@ -81,7 +82,7 @@ export const faqs = {
     },
     {
       question: 'Which file formats can I use?',
-      answer: 'Import JSON or Guitar Pro scores and export JSON, Guitar Pro, MIDI, or instrumental WAV. To save a generated song as FLAC, open Generate song.',
+      answer: 'Import Guitar Pro, OpenMusic JSON, or two-voice YuE2 ABC scores. Export scores as Guitar Pro, JSON, MIDI, or instrumental WAV. Songs generated with vocals can also be saved as FLAC.',
     },
     {
       question: 'What does using AI cost?',

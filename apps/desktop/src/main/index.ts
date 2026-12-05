@@ -20,6 +20,7 @@ import type { ProjectsDirectoryState } from '../backend/store';
 import { ProjectFileOperations, trashProjectDirectory } from './project-files';
 import { AppUpdates, detectLinuxUpdatePackage } from './app-updates';
 import { configureDevelopmentDataRoot } from './dev-data-root';
+import { installCliLauncher } from './cli-launcher';
 import { applicationMenu } from './application-menu';
 import { localizeDiagnostic, translatorFor } from '../shared/localization';
 
@@ -231,6 +232,13 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
 }
 
 async function bootstrap() {
+  const temporaryMacApp = process.platform === 'darwin' && (process.execPath.includes('/AppTranslocation/') || process.execPath.startsWith('/Volumes/'));
+  if (app.isPackaged && !temporaryMacApp) {
+    void installCliLauncher({
+      resourcesPath: process.resourcesPath, executable: process.execPath, home: app.getPath('home'), platform: process.platform,
+      appImage: process.env.APPIMAGE, localAppData: process.env.LOCALAPPDATA,
+    }).catch(error => console.warn('Could not install the OpenMusic CLI launcher:', error));
+  }
   const dataRoot = app.getPath('userData');
   await mkdir(dataRoot, { recursive: true });
   const settings = await readSettings(settingsPath(), () => defaultProjectsDirectory(dataRoot, () => join(app.getPath('documents'), 'OpenMusic')), systemLanguage);

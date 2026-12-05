@@ -163,7 +163,7 @@ export async function createBackend(options: BackendOptions) {
     catalog.event({ type: 'project', projectId: project.id, payload: project });
     return project;
   }
-  async function writeRevision(store: ProjectStore, snapshot: ScoreSnapshot, info: Pick<ScoreRevision, 'source' | 'status' | 'summary' | 'parentId' | 'runId' | 'musicRunId' | 'changedMeasures' | 'changedPassages'> & { id?: string }, compareCurrent = false) {
+  async function writeRevision(store: ProjectStore, snapshot: ScoreSnapshot, info: Pick<ScoreRevision, 'source' | 'status' | 'summary' | 'parentId' | 'runId' | 'musicRunId' | 'changedMeasures' | 'changedPassages'> & { id?: string }, compareCurrent = false, previousDefaultTitle?: string) {
     const checked = normalizeSnapshot(snapshot);
     const revision: ScoreRevision = { ...checked, id: info.id ?? randomUUID(), projectId: store.project().id, createdAt: now(), hash: documentHash(checked.song), ...info };
     if (info.source === 'ai-edit' && info.parentId) {
@@ -175,7 +175,11 @@ export async function createBackend(options: BackendOptions) {
       if (compareCurrent) currentMatches(store, info.parentId);
       store.put('revision', revision.id, revision);
       if (info.source === 'song' && info.musicRunId) store.put(musicScoreRevisionRecord, info.musicRunId, revision.id);
-      if (revision.status === 'accepted') store.put('project', 'current', { ...store.project(), currentRevisionId: revision.id, updatedAt: now() });
+      if (revision.status === 'accepted') {
+        const project = store.project();
+        const title = project.title === previousDefaultTitle ? revision.song.title : project.title;
+        store.put('project', 'current', { ...project, title, currentRevisionId: revision.id, updatedAt: now() });
+      }
     });
     if (info.source === 'song' && info.musicRunId) {
       catalog.event({ type: 'music', projectId: revision.projectId, runId: info.musicRunId, payload: { scoreRevisionId: revision.id } });
@@ -246,7 +250,7 @@ export async function createBackend(options: BackendOptions) {
     const info = { id, source: 'manual' as const, parentId, summary: `内置示范曲新版编配 · Updated built-in arrangement · ${snapshot.song.title}` };
     if (pristine) {
       try {
-        await writeRevision(store, snapshot, { ...info, status: 'accepted' }, true);
+        await writeRevision(store, snapshot, { ...info, status: 'accepted' }, true, seed.project.title);
         return;
       } catch (error) {
         // Saving while the update file was written wins. Offer the complete
@@ -284,7 +288,7 @@ export async function createBackend(options: BackendOptions) {
       if (!store.get<ScoreRevision>('revision', seed.revisionId)) {
         if (store.project().currentRevisionId) throw new Error('示范曲已有编辑版本，初始化已停止，未替换当前曲谱。');
         const snapshot = welcomeSnapshot();
-        await writeRevision(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true);
+        await writeRevision(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true, seed.project.title);
       }
       if (!store.get<ComposerDraft>('composer-draft', 'current')) store.put('composer-draft', 'current', { id: randomUUID(), prompt: '', kind: 'edit', version: 2 });
       catalog.completeWelcome(seed);

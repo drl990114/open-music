@@ -1,4 +1,5 @@
 import { localizeDiagnostic } from '../shared/localization';
+import { WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, FolderOpen, Guitar, Library, MoreHorizontal, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
@@ -116,7 +117,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
         {!configuredProfiles && settings ? <p className="om-home-offline-note">{t('无需模型也能新建、导入、浏览和试听曲谱。', 'Create, import, browse and play scores without a model.')}</p> : null}
       </section>
 
-      {onWelcome ? <section className="om-resume-project om-welcome-project" aria-label={t('原创示范曲', 'Original example')}><div><span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span><strong>{t('破晓脉冲 · Daybreak Drive', 'Daybreak Drive')}</strong><small>{t('贝斯驱动的 5 轨乐队 · 136 BPM · 约 85 秒。无需配置模型，直接试听、选取片段与导出。', 'A bass-driven five-piece band · 136 BPM · about 85 seconds. Listen, select passages and export without a model.')}</small></div><Button disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button></section> : null}
+      {onWelcome ? <section className="om-resume-project om-welcome-project" aria-label={t('原创示范曲', 'Original example')}><div><span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span><strong>{t(WELCOME_SCORE_TITLES['zh-CN'], WELCOME_SCORE_TITLES.en)}</strong><small>{t('贝斯驱动的 5 轨乐队 · 136 BPM · 约 85 秒。无需配置模型，直接试听、选取片段与导出。', 'A bass-driven five-piece band · 136 BPM · about 85 seconds. Listen, select passages and export without a model.')}</small></div><Button disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button></section> : null}
 
       <section className="om-inspiration" aria-labelledby="inspiration-title">
         <div className="om-section-heading"><h2 id="inspiration-title"><Sparkles size={15} />{t('给灵感一个起点', 'A little inspiration')}</h2><span>{t('选一个想法，再加上你的风格', 'Pick an idea. Add your own touch.')}</span></div>
