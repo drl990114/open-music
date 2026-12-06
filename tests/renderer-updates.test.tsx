@@ -77,6 +77,37 @@ it('runs check, download and explicit install without blocking the settings clos
   expect(button('Save and restart to update')?.disabled).toBe(false);
 });
 
+it('opens formatted notes for the offered version without starting the update', async () => {
+  const releaseNotes = '### Score editing\n\n- **Better selection** across tracks.\n\n<p id="remote-note"><a href="https://example.com">Details</a><img src="https://example.com/image.png"></p>';
+  const { invoke } = bridge(method => method === 'updates.check'
+    ? { ...initial, phase: 'available', availableVersion: '0.2.0', releaseNotes, revision: 1 } : undefined);
+  await act(async () => root.render(<Settings profiles={[]} settings={{ projectsDirectory: '/projects', language: 'en', theme: 'light' }} onProfiles={vi.fn()} onSettings={vi.fn()} onClose={vi.fn()} t={t} initialSection="updates" updates={<UpdateSettings t={t} />} />));
+  expect(button('View release notes')).toBeUndefined();
+
+  await click('Check for updates');
+  await click('View release notes');
+  await act(async () => vi.dynamicImportSettled());
+  const notes = document.querySelector('.om-release-notes');
+  const dialog = notes?.closest('[role="dialog"]');
+  expect(dialog?.textContent).toContain('OpenMusic 0.2.0');
+  expect(notes?.querySelector('h3')?.textContent).toBe('Score editing');
+  expect(notes?.querySelector('li strong')?.textContent).toBe('Better selection');
+  expect(notes?.textContent).toContain('Details');
+  expect(notes?.querySelector('a, img, #remote-note')).toBeNull();
+  expect(invoke.mock.calls.map(([method]) => method)).toEqual(['updates.getState', 'updates.check']);
+
+  const close = dialog?.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+  await act(async () => close?.click());
+  expect(document.querySelector('.om-release-notes')).toBeNull();
+  await click('View release notes');
+  expect(document.querySelector('.om-release-notes')).not.toBeNull();
+  await emit({ phase: 'available', availableVersion: '0.3.0', revision: 2 });
+  expect(document.querySelector('.om-release-notes')).toBeNull();
+  expect(button('View release notes')).toBeUndefined();
+  expect(button('Download update')).toBeDefined();
+  expect(button('Open releases page')).toBeDefined();
+});
+
 it('offers only manual installation for an unsigned Mac and disables checks in development', async () => {
   const { invoke } = bridge(method => method === 'updates.getState' ? { ...initial, mode: 'manual', reason: 'unsigned-mac', phase: 'available', availableVersion: '0.2.0' } : undefined);
   await act(async () => root.render(<UpdateSettings t={t} />));

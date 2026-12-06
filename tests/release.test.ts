@@ -68,6 +68,20 @@ describe('release identity and builder metadata', () => {
     expect(JSON.parse(await readFile(env.BUILDER_CONFIG, 'utf8'))).toMatchObject({ mac: { forceCodeSigning: false }, win: { forceCodeSigning: true }, electronVersion, electronDownload: { force: false, checksums: electronChecksums } });
     await expect(main(['validate'], { cwd: f.root, env, readGitCommit: (_cwd, ref) => ref === 'HEAD' ? sha : 'b'.repeat(40) })).rejects.toThrow('does not point to HEAD');
   });
+  it('writes only the tagged version’s changelog entry into the update configuration', async () => {
+    const f = await fixture();
+    await releaseProject(f.root);
+    const notes = '### Score editing\n\n- **修复** 导入曲谱。\n\n```md\n## Example heading\n```';
+    const changelog = ['# 更新日志', '## 1.2.3', '- Future changes.', `## ${valid.packageVersion}`, notes, '## 1.2.2', '- Older changes.'].join('\n\n');
+    await asset(f.root, 'CHANGELOG.md', changelog.replaceAll('\n', '\r\n'));
+    const outputPath = join(f.root, 'builder.json');
+    const env = { RELEASE_TAG: tag, GITHUB_REPOSITORY: valid.repository, UPDATE_REPOSITORY: valid.repository, BUILDER_CONFIG: outputPath };
+    await main(['prepare'], { cwd: f.root, env, readGitCommit: () => sha });
+    expect(JSON.parse(await readFile(outputPath, 'utf8')).releaseInfo).toEqual({ releaseNotes: notes });
+    await asset(f.root, 'CHANGELOG.md', '# 更新日志\n\n## 1.2.2\n\n- Older changes.');
+    await main(['prepare'], { cwd: f.root, env, readGitCommit: () => sha });
+    expect(JSON.parse(await readFile(outputPath, 'utf8')).releaseInfo).toBeUndefined();
+  });
   it.each([
     { visibility: 'public', override: '', expected: valid.repository },
     { visibility: 'private', override: '', expected: '' },

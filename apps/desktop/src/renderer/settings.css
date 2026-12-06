@@ -142,6 +142,16 @@
 .om-settings-model-footer .om-settings-feedback { max-height: min(6rem, 16dvh); margin: 0; overflow: auto; }
 .om-settings-progress { display: flex; gap: 7px; align-items: center; margin-top: 8px; color: var(--muted); font-size: var(--om-type-caption); }
 .om-settings-model-footer .om-settings-progress { margin: 0; }
+.om-release-notes { font-size: var(--om-type-body); line-height: 1.65; overflow-wrap: anywhere; }
+.om-release-notes > * + * { margin-block-start: 10px; }
+.om-release-notes :is(h1, h2, h3, h4, h5, h6) { font-weight: 600; }
+.om-release-notes :is(ol, ul) { padding-inline-start: 1.5em; }
+.om-release-notes ul { list-style: disc; }
+.om-release-notes ol { list-style: decimal; }
+.om-release-notes :is(blockquote, pre) { padding: 8px 12px; border-radius: var(--radius-control); background: var(--surface-inset); }
+.om-release-notes pre { white-space: pre-wrap; }
+.om-release-notes :is(td, th) { padding: 4px 8px; border-bottom: 1px solid var(--divider); text-align: start; }
+.om-release-notes summary { cursor: pointer; }
 .om-settings-directory { display: grid; gap: 10px; min-width: 0; margin-top: 18px; padding: 14px; border: 1px solid var(--divider); border-radius: var(--radius-panel); background: var(--surface-inset); }
 .om-settings-directory > div > span { display: block; margin-bottom: 5px; font-size: var(--om-type-label); }
 .om-settings-directory .om-directory { display: block; padding: 0; background: transparent; font-size: var(--om-type-caption); line-height: 1.55; white-space: normal; overflow-wrap: anywhere; }

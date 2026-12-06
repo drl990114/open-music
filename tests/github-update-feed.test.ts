@@ -35,12 +35,16 @@ it.each([
     url, size: Buffer.byteLength(url), sha512: createHash('sha512').update(url).digest('base64'),
   }));
   const installer = files.find(file => file.url.endsWith(extension))!.url;
-  const manifest = updateManifestName(tag, target);
+  const manifestPath = `${releases}/download/${tag}/${updateManifestName(tag, target)}`;
   const downloadPath = `${releases}/download/${tag}/${installer}`;
+  const stableNotes = '<p>Improved score editing.</p>';
+  const manifestNotes = '- **Score editing:** improved selection.';
+  const betaEntry = `<entry><link href="https://github.com${releases}/tag/v1.3.0-beta.1"/><title>Beta</title><content>Preview release notes</content></entry>`;
+  const stableEntry = `<entry><link href="https://github.com${releases}/tag/${tag}"/><title>Release</title><content type="html">&lt;p&gt;Improved score editing.&lt;/p&gt;</content></entry>`;
   const responses = new Map([
-    [`${releases}.atom`, `<feed><entry><link href="https://github.com${releases}/tag/v1.3.0-beta.1"/><title>Beta</title></entry><entry><link href="https://github.com${releases}/tag/${tag}"/><title>Release</title></entry></feed>`],
+    [`${releases}.atom`, `<feed>${betaEntry}${stableEntry}</feed>`],
     [`${releases}/latest`, JSON.stringify({ tag_name: tag })],
-    [`${releases}/download/${tag}/${manifest}`, dump({ version, files })],
+    [manifestPath, dump({ version, files })],
     [downloadPath, 'corrupt download'],
   ]);
   const paths: string[] = [];
@@ -60,7 +64,7 @@ it.each([
   vi.spyOn(transport, 'createRequest').mockImplementation((options, callback) => {
     expect(options.hostname).toBe('github.com');
     expect(options.headers?.authorization).toBeUndefined();
-    return request({ hostname: '127.0.0.1', port, path: options.path, headers: options.headers }, callback) as unknown as Electron.ClientRequest;
+    return request({ hostname: '127.0.0.1', port, path: options.path, headers: options.headers, agent: false }, callback) as unknown as Electron.ClientRequest;
   });
   if (platform === 'linux') {
     vi.stubEnv('APPIMAGE', extension === '.AppImage' ? join(directory, 'OpenMusic.AppImage') : undefined);
@@ -78,11 +82,17 @@ it.each([
     emit: vi.fn(), install: vi.fn(), installationFailed: vi.fn(), openExternal: vi.fn() });
   onTestFinished(() => service.dispose());
 
-  expect(await service.check()).toMatchObject({ phase: 'available', mode: 'automatic', availableVersion: version });
-  expect(paths).toEqual([`${releases}.atom`, `${releases}/latest`, `${releases}/download/${tag}/${manifest}`]);
+  expect(await service.check()).toMatchObject({ phase: 'available', mode: 'automatic', availableVersion: version, releaseNotes: stableNotes });
+  expect(paths).toEqual([`${releases}.atom`, `${releases}/latest`, manifestPath]);
+  responses.set(`${releases}.atom`, `<feed>${betaEntry}</feed>`);
+  expect(await service.check()).toMatchObject({ phase: 'available', availableVersion: version, releaseNotes: undefined });
+  paths.length = 0;
+  responses.set(manifestPath, dump({ version, files, releaseNotes: manifestNotes }));
+  expect(await service.check()).toMatchObject({ phase: 'available', availableVersion: version, releaseNotes: manifestNotes });
+  expect(paths).toEqual([`${releases}.atom`, `${releases}/latest`, manifestPath]);
   expect(await service.download()).toMatchObject({ phase: 'error', error: expect.stringMatching(/checksum mismatch/i) });
   responses.set(downloadPath, installer);
-  expect(await service.download()).toMatchObject({ phase: 'downloaded', availableVersion: version });
+  expect(await service.download()).toMatchObject({ phase: 'downloaded', availableVersion: version, releaseNotes: manifestNotes });
   expect(paths.slice(3)).toEqual([downloadPath, downloadPath]);
   expect(await readFile(join(directory, 'update-cache', 'pending', installer), 'utf8')).toBe(installer);
 });

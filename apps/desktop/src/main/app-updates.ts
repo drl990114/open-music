@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AppUpdater } from 'electron-updater';
+import type { AppUpdater, UpdateInfo } from 'electron-updater';
 import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
 import type { AppUpdateState } from '../shared/contracts';
 import { safeError } from './security';
 
-export type UpdateBackend = Pick<AppUpdater, 'on' | 'removeListener' | 'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowPrerelease' | 'allowDowngrade' | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>;
+export type UpdateBackend = Pick<AppUpdater, 'on' | 'removeListener' | 'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowPrerelease' | 'allowDowngrade' | 'fullChangelog' | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>;
 type LinuxUpdatePackage = 'appimage' | 'deb';
 
 export async function detectLinuxUpdatePackage(resourcesPath: string, appImage?: string): Promise<LinuxUpdatePackage | undefined> {
@@ -46,6 +46,11 @@ export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'pa
   return { ...common, mode: 'automatic' };
 }
 
+function notesForRelease({ version, releaseNotes }: UpdateInfo): string | undefined {
+  const notes = Array.isArray(releaseNotes) ? releaseNotes.find(entry => entry?.version === version)?.note : releaseNotes;
+  return typeof notes === 'string' ? notes.trim() || undefined : undefined;
+}
+
 /** Owns library state in the main process. Renderers receive snapshots, never download URLs or installer paths. */
 export class AppUpdates {
   private state: AppUpdateState;
@@ -82,26 +87,29 @@ export class AppUpdates {
       updater.allowPrerelease = false;
       // The channel setter enables downgrades; override that after selecting the feed.
       updater.allowDowngrade = false;
+      // Ask GitHub for versioned Atom entries so we can select the offered release's notes.
+      updater.fullChangelog = true;
       const listen = <K extends keyof AppUpdaterEvents>(event: K, handler: AppUpdaterEvents[K]) => {
         updater.on(event, handler);
         this.listeners.push(() => updater.removeListener(event, handler));
       };
       listen('error', (error: Error) => this.fail(error));
-      listen('update-available', (info: { version: string }) => {
+      listen('update-available', info => {
         if (this.downloaded || this.state.phase !== 'checking') return;
-        this.change({ phase: 'available', availableVersion: info.version, progress: undefined, error: undefined });
+        this.change({ phase: 'available', availableVersion: info.version, releaseNotes: notesForRelease(info), progress: undefined, error: undefined });
       });
       listen('update-not-available', () => {
         if (this.downloaded || this.state.phase !== 'checking') return;
-        this.change({ phase: 'not-available', availableVersion: undefined, progress: undefined, error: undefined });
+        this.change({ phase: 'not-available', availableVersion: undefined, releaseNotes: undefined, progress: undefined, error: undefined });
       });
       listen('download-progress', (progress: NonNullable<AppUpdateState['progress']>) => {
         if (this.state.phase === 'downloading') this.change({ progress: { percent: Math.min(100, Math.max(0, progress.percent)), transferred: progress.transferred, total: progress.total, bytesPerSecond: progress.bytesPerSecond } });
       });
-      listen('update-downloaded', (info: { version: string }) => {
+      listen('update-downloaded', info => {
         if (this.state.mode !== 'automatic' || this.state.phase !== 'downloading') return;
         this.downloaded = true;
-        this.change({ phase: 'downloaded', availableVersion: info.version, progress: undefined, error: undefined });
+        const releaseNotes = notesForRelease(info) ?? (info.version === this.state.availableVersion ? this.state.releaseNotes : undefined);
+        this.change({ phase: 'downloaded', availableVersion: info.version, releaseNotes, progress: undefined, error: undefined });
       });
       this.updater = updater;
       return updater;
@@ -149,7 +157,10 @@ export class AppUpdates {
   }
   async openRelease(): Promise<void> {
     // A canonical URL derived from trusted build metadata, never an IPC argument or release note.
-    if (this.state.releasesUrl) await this.options.openExternal(this.state.releasesUrl);
+    const { releasesUrl, availableVersion } = this.state;
+    if (!releasesUrl) return;
+    const url = availableVersion ? new URL(`tag/v${encodeURIComponent(availableVersion)}`, releasesUrl).href : releasesUrl;
+    await this.options.openExternal(url);
   }
   start() {
     if (this.disposed || this.state.mode === 'disabled' || this.timer) return;

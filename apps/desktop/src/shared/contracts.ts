@@ -123,6 +123,7 @@ export interface AppUpdateState {
   phase: 'disabled' | 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'installing' | 'error';
   currentVersion: string;
   availableVersion?: string;
+  releaseNotes?: string;
   mode: 'automatic' | 'manual' | 'disabled';
   reason?: 'development' | 'unconfigured' | 'unsigned-mac' | 'unsupported-package';
   releasesUrl?: string;

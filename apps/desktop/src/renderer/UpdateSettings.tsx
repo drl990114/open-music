@@ -1,8 +1,27 @@
+import { lazy, Suspense, useState } from 'react';
 import { localizeDiagnostic } from '../shared/localization';
-import { Download, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Download, ExternalLink, FileText, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { AppUpdateState } from '../shared/contracts';
-import { Button, type Translate } from './ui';
+import { Button, Dialog, type Translate } from './ui';
 import { useAppUpdates } from './use-app-updates';
+
+const UpdateReleaseNotes = lazy(() => import('./UpdateReleaseNotes'));
+
+export function UpdateReleaseNotesDialog({ version, notes, t, onClose }: { version: string; notes: string; t: Translate; onClose: () => void }) {
+  return <Dialog title={t('更新日志', 'Release notes')} description={`OpenMusic ${version}`} closeLabel={t('关闭', 'Close')} onClose={onClose}>
+    <Suspense fallback={<p className="om-help" role="status">{t('正在显示更新日志…', 'Loading release notes…')}</p>}>
+      <UpdateReleaseNotes notes={notes} emptyLabel={t('此版本暂无更新日志。', 'No release notes for this version.')} />
+    </Suspense>
+  </Dialog>;
+}
+
+function ReleaseNotesAction({ version, notes, t }: { version: string; notes: string; t: Translate }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button tone="ghost" onClick={() => setOpen(true)}><FileText size={15} />{t('查看更新日志', 'View release notes')}</Button>
+    {open ? <UpdateReleaseNotesDialog version={version} notes={notes} t={t} onClose={() => setOpen(false)} /> : null}
+  </>;
+}
 
 function updateStatus(state: AppUpdateState, t: Translate): string {
   switch (state.phase) {
@@ -40,6 +59,7 @@ export function UpdateSettings({ t }: { t: Translate }) {
       {canCheck ? <Button disabled={busy} onClick={() => void run(state ? 'updates.check' : 'updates.getState')}>{phase === 'checking' ? <LoaderCircle size={15} className="om-spin" /> : <RefreshCw size={15} />}{t('检查更新', 'Check for updates')}</Button> : null}
       {canDownload ? <Button tone="primary" disabled={busy} onClick={() => void run('updates.download')}><Download size={15} />{t('下载更新', 'Download update')}</Button> : null}
       {state?.mode === 'automatic' && phase === 'downloaded' ? <Button tone="primary" disabled={busy} onClick={() => void run('updates.install')}><RefreshCw size={15} />{t('保存并重启更新', 'Save and restart to update')}</Button> : null}
+      {state?.availableVersion && state.releaseNotes ? <ReleaseNotesAction key={state.availableVersion} version={state.availableVersion} notes={state.releaseNotes} t={t} /> : null}
       {state?.releasesUrl ? <Button tone="ghost" disabled={!!pending || phase === 'installing'} onClick={() => void run('updates.openRelease')}><ExternalLink size={15} />{t('打开发布页面', 'Open releases page')}</Button> : null}
     </div>
   </section>;

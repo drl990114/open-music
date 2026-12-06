@@ -58,6 +58,8 @@ CI 继续使用 `electron-builder --publish never`，此参数只禁止 builder 
 - macOS DMG/ZIP 和 Windows EXE 的 `.blockmap`；AppImage 使用包内 blockmap。
 - 七个安装包及涵盖以上全部文件的 `SHA256SUMS`。
 
+准备发布时，在 `CHANGELOG.md` 的 `## X.Y.Z` 标题下填写该版本的用户可见变更。发布流程会把对应版本的 Markdown 写入更新清单，桌面端发现更新后可在「应用更新」中查看。清单没有日志时，桌面端使用 GitHub 发布订阅中对应版本的正文，仍无正文时可打开该版本的发布页。
+
 两个 macOS job 会生成同名 `latest-mac.yml`，收集脚本验证版本、目标文件名、SHA-512 和文件大小后合并 `files[]`，保留 arm64/x64 两套安装包。其他重复文件、缺失清单或差分文件、错误版本或校验和均阻止公开。`vX.Y.Z-beta.1` / `rc.1` 使用 `beta*.yml` / `rc*.yml` 并发布为 Prerelease，不写稳定版 `latest*.yml`。当前客户端统一检查稳定版 `latest` 通道，不接收预发布或降级；预览版也可以发现后续更高版本的正式发布。
 
 Windows NSIS、Linux AppImage 和官方 Debian 包支持应用内下载安装。Debian 安装时由系统包管理器确认权限。macOS 自动安装需要 Developer ID 签名的应用和对应架构的 ZIP。仅使用 ad-hoc 签名的 Mac 会提示新版本，用户从发布页下载安装。应用启动十秒后检查，随后每四小时检查一次。用户可以在设置中主动检查、下载并选择保存后重启。重启前先保存作品和草稿，再停止后台任务。保存失败或用户取消时会保留当前会话。

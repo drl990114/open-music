@@ -66,10 +66,12 @@ describe('update policy', () => {
   });
   it('allows manual builds to discover a version and open only the configured GitHub page', async () => {
     const h = harness({ platform: 'darwin', configuration: { repository: 'example/releases', macSigned: false } });
+    await h.service.openRelease();
+    expect(h.openExternal).toHaveBeenLastCalledWith('https://github.com/example/releases/releases/latest');
     expect(await h.service.check()).toMatchObject({ phase: 'available', mode: 'manual' });
     await h.service.download(); await h.service.install(); await h.service.openRelease();
     expect(h.backend.downloadUpdate).not.toHaveBeenCalled(); expect(h.install).not.toHaveBeenCalled();
-    expect(h.openExternal).toHaveBeenCalledWith('https://github.com/example/releases/releases/latest');
+    expect(h.openExternal).toHaveBeenLastCalledWith('https://github.com/example/releases/releases/tag/v1.1.0');
   });
 });
 
@@ -87,8 +89,13 @@ describe('update lifecycle', () => {
   });
   it('reports no-update and inactive feeds without remaining stuck checking', async () => {
     const h = harness();
+    h.backend.checkForUpdates.mockImplementationOnce(async () => {
+      h.backend.emit('update-available', { version: '1.1.0', releaseNotes: 'Improved score editing.' });
+      return {};
+    });
+    expect(await h.service.check()).toMatchObject({ phase: 'available', releaseNotes: 'Improved score editing.' });
     h.backend.checkForUpdates.mockImplementationOnce(async () => { h.backend.emit('update-not-available', {}); return {}; });
-    expect((await h.service.check()).phase).toBe('not-available');
+    expect(await h.service.check()).toMatchObject({ phase: 'not-available', availableVersion: undefined, releaseNotes: undefined });
     h.backend.checkForUpdates.mockResolvedValueOnce(null);
     expect((await h.service.check()).phase).toBe('error');
   });

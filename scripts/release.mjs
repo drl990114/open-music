@@ -96,7 +96,7 @@ function electronDownloadOptions(electron, build) {
 }
 
 /** --config replaces package.json's build field, so carry the existing config forward. */
-export async function prepareBuilderConfig({ repository, updateRepository, tag, build, outputPath, electron, signingEnabled = false, notarizationEnabled = false, windowsSigningEnabled = false }) {
+export async function prepareBuilderConfig({ repository, updateRepository, tag, build, outputPath, electron, releaseNotes, signingEnabled = false, notarizationEnabled = false, windowsSigningEnabled = false }) {
   validateRepository(repository);
   if (updateRepository) validateRepository(updateRepository);
   if (!build || typeof build !== 'object' || Array.isArray(build)) throw new Error('package.json.build must be an object.');
@@ -129,12 +129,33 @@ export async function prepareBuilderConfig({ repository, updateRepository, tag, 
   if (updateRepository) {
     const [owner, repo] = updateRepository.split('/');
     config.publish = { provider: 'github', owner, repo, channel: updateChannel(tag) };
+    if (releaseNotes) config.releaseInfo = { ...build.releaseInfo, releaseNotes };
     config.extraMetadata.openMusicUpdates = { repository: updateRepository, macSigned: signingEnabled };
     config.generateUpdatesFilesForAllChannels = false;
   }
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, `${JSON.stringify(config, null, 2)}\n`, { flag: 'w' });
   return config;
+}
+
+async function readReleaseNotes(changelogPath, version) {
+  const changelog = await readFile(changelogPath, 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  });
+  if (!changelog) return undefined;
+  const { marked } = await import('marked');
+  const tokens = marked.lexer(changelog);
+  const isVersionHeading = token => token.type === 'heading' && token.depth === 2;
+  const start = tokens.findIndex(token => isVersionHeading(token) && token.text === version);
+  if (start === -1) return undefined;
+
+  const notes = [];
+  for (const token of tokens.slice(start + 1)) {
+    if (isVersionHeading(token)) break;
+    notes.push(token.raw);
+  }
+  return notes.join('').trim() || undefined;
 }
 
 async function requireAsset(path) {
@@ -294,6 +315,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   if (command === 'prepare') await prepareBuilderConfig({
     repository: metadata.repository, updateRepository, tag: release.tag, build: manifest.build, outputPath: env.BUILDER_CONFIG ? resolve(cwd, env.BUILDER_CONFIG) : undefined,
     electron: await lockedElectron(cwd, manifest, lock),
+    releaseNotes: updateRepository ? await readReleaseNotes(join(cwd, 'CHANGELOG.md'), metadata.version) : undefined,
     signingEnabled: env.MAC_SIGNING_ENABLED === 'true', notarizationEnabled: env.MAC_NOTARIZATION_ENABLED === 'true', windowsSigningEnabled: env.WIN_SIGNING_ENABLED === 'true',
   });
   if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `tag=${metadata.tag}\nversion=${metadata.version}\nprerelease=${metadata.prerelease}\nsha=${metadata.sha}\nupdate_repository=${updateRepository || ''}\n`);
