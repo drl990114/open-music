@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, AppUpdateState, ProviderProfile } from '../apps/desktop/src/shared/contracts';
 import { UpdateNotice, UpdateSettings } from '../apps/desktop/src/renderer/UpdateSettings';
+import { UpdateToast } from '../apps/desktop/src/renderer/UpdateToast';
 import { Settings, type SettingsHandle } from '../apps/desktop/src/renderer/Settings';
 
 let root: Root;
@@ -54,6 +55,65 @@ it('shares one subscription and keeps newer events when the initial snapshot arr
   expect(open).toHaveBeenCalledOnce();
   await act(async () => root.unmount()); root = createRoot(container);
   expect(listeners.size).toBe(0);
+});
+
+it('announces a discovered update, keeps its notes reopenable, and remembers a dismissal for the same version', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const offer = { phase: 'available', availableVersion: '0.2.0', releaseNotes: '### Score editing' } as const;
+  const { invoke } = bridge(method => method === 'updates.getState' ? { ...initial, ...offer, revision: 1 } : undefined);
+  const onOpen = vi.fn();
+  await act(async () => root.render(<UpdateToast t={t} onOpenUpdates={onOpen} />));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  const card = () => document.querySelector('.om-update-toast');
+  expect(card()?.textContent).toContain('OpenMusic 0.2.0');
+  expect(card()?.closest('[data-sonner-toaster]')?.getAttribute('data-y-position')).toBe('bottom');
+
+  await click('View release notes');
+  await act(async () => vi.dynamicImportSettled());
+  expect(document.querySelector('.om-release-notes h3')?.textContent).toBe('Score editing');
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+  expect(card()).not.toBeNull();
+  await click('View release notes');
+  expect(document.querySelector('.om-release-notes')).not.toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+  expect(invoke.mock.calls).toEqual([['updates.getState', undefined]]);
+  expect(onOpen).not.toHaveBeenCalled();
+
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss update notification"]')!.click());
+  await act(async () => vi.advanceTimersByTimeAsync(32));
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(card()).toBeNull();
+  await emit({ ...offer, phase: 'checking', revision: 2 });
+  await emit({ ...offer, revision: 3 });
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(card()).toBeNull();
+
+  await emit({ phase: 'available', availableVersion: '0.3.0', revision: 4 });
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(card()?.textContent).toContain('OpenMusic 0.3.0');
+  expect(document.querySelectorAll('.om-update-toast')).toHaveLength(1);
+});
+
+it.each([
+  { mode: 'automatic' as const, label: 'Download update', method: 'updates.download' },
+  { mode: 'manual' as const, label: 'Open releases page', method: 'updates.openRelease' },
+])('offers the $mode update action from the toast', async ({ mode, label, method }) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const { invoke } = bridge();
+  const onOpen = vi.fn();
+  await act(async () => root.render(<UpdateToast t={t} onOpenUpdates={onOpen} />));
+  await emit({ phase: 'not-available', revision: 1 });
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(document.querySelector('.om-update-toast')).toBeNull();
+
+  await emit({ phase: 'available', mode, availableVersion: '0.2.0', revision: 2 });
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  await click(label);
+  expect(onOpen).toHaveBeenCalledTimes(mode === 'automatic' ? 1 : 0);
+  expect(invoke.mock.calls).toEqual([['updates.getState', undefined], [method, '0.2.0']]);
+  await act(async () => vi.advanceTimersByTimeAsync(32));
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(document.querySelector('.om-update-toast')).toBeNull();
 });
 
 it('runs check, download and explicit install without blocking the settings close handshake', async () => {

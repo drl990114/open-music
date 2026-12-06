@@ -61,6 +61,7 @@ export class AppUpdates {
   private installing?: Promise<AppUpdateState>;
   private downloaded = false;
   private disposed = false;
+  private started = false;
   private timer?: ReturnType<typeof setTimeout>;
   private listeners: Array<() => void> = [];
   constructor(private readonly options: UpdateOptions) { this.state = updatePolicy(options); }
@@ -130,7 +131,8 @@ export class AppUpdates {
     }).finally(() => { this.checking = undefined; });
     return this.checking;
   }
-  download(): Promise<AppUpdateState> {
+  download(expectedVersion?: string): Promise<AppUpdateState> {
+    if (expectedVersion !== undefined && expectedVersion !== this.state.availableVersion) return Promise.resolve(this.getState());
     if (this.downloading) return this.downloading;
     if (this.disposed || this.state.mode !== 'automatic' || this.checking || this.installing || this.downloaded || !this.state.availableVersion || !['available', 'error'].includes(this.state.phase)) return Promise.resolve(this.getState());
     this.change({ phase: 'downloading', progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 }, error: undefined });
@@ -155,23 +157,24 @@ export class AppUpdates {
     }).finally(() => { this.installing = undefined; });
     return this.installing;
   }
-  async openRelease(): Promise<void> {
+  async openRelease(expectedVersion?: string): Promise<void> {
     // A canonical URL derived from trusted build metadata, never an IPC argument or release note.
     const { releasesUrl, availableVersion } = this.state;
-    if (!releasesUrl) return;
+    if (!releasesUrl || (expectedVersion !== undefined && expectedVersion !== availableVersion)) return;
     const url = availableVersion ? new URL(`tag/v${encodeURIComponent(availableVersion)}`, releasesUrl).href : releasesUrl;
     await this.options.openExternal(url);
   }
   start() {
-    if (this.disposed || this.state.mode === 'disabled' || this.timer) return;
-    const schedule = (delay: number) => {
-      this.timer = setTimeout(() => {
-        this.timer = undefined;
-        void this.check().finally(() => { if (!this.disposed) schedule(4 * 60 * 60 * 1000); });
-      }, delay);
-      this.timer.unref?.();
+    if (this.disposed || this.state.mode === 'disabled' || this.started) return;
+    this.started = true;
+    const check = () => {
+      void this.check().finally(() => {
+        if (this.disposed) return;
+        this.timer = setTimeout(check, 4 * 60 * 60 * 1000);
+        this.timer.unref?.();
+      });
     };
-    schedule(10000);
+    check();
   }
   dispose() {
     this.disposed = true;

@@ -144,9 +144,9 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
     case 'window.getState': return readWindowState(window!, process.platform);
     case 'updates.getState': return updates.getState();
     case 'updates.check': return updates.check();
-    case 'updates.download': return updates.download();
+    case 'updates.download': return updates.download(z.string().optional().parse(input));
     case 'updates.install': return updates.install();
-    case 'updates.openRelease': return updates.openRelease();
+    case 'updates.openRelease': return updates.openRelease(z.string().optional().parse(input));
     case 'providers.list': return vault!.list();
     case 'providers.save': return vault!.save(input as ProviderInput);
     case 'providers.remove': return vault!.remove(z.object({ id: z.string() }).strict().parse(input).id);

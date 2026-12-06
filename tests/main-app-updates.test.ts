@@ -69,7 +69,9 @@ describe('update policy', () => {
     await h.service.openRelease();
     expect(h.openExternal).toHaveBeenLastCalledWith('https://github.com/example/releases/releases/latest');
     expect(await h.service.check()).toMatchObject({ phase: 'available', mode: 'manual' });
-    await h.service.download(); await h.service.install(); await h.service.openRelease();
+    await h.service.openRelease('1.0.9');
+    expect(h.openExternal).toHaveBeenCalledOnce();
+    await h.service.download(); await h.service.install(); await h.service.openRelease('1.1.0');
     expect(h.backend.downloadUpdate).not.toHaveBeenCalled(); expect(h.install).not.toHaveBeenCalled();
     expect(h.openExternal).toHaveBeenLastCalledWith('https://github.com/example/releases/releases/tag/v1.1.0');
   });
@@ -144,10 +146,18 @@ describe('update lifecycle', () => {
     h.backend.emit('error', new Error('Native update failed later'));
     expect(h.service.getState().phase).toBe('downloaded'); expect(h.failed).toHaveBeenCalledTimes(2);
   });
-  it('delays startup checking, repeats every four hours, and stops when disposed', async () => {
-    vi.useFakeTimers(); const h = harness(); h.service.start(); h.service.start();
-    await vi.advanceTimersByTimeAsync(9999); expect(h.loadUpdater).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1); expect(h.backend.checkForUpdates).toHaveBeenCalledOnce();
+  it('checks immediately on start, schedules one retry loop, and stops when disposed', async () => {
+    vi.useFakeTimers();
+    const h = harness(); const gate = deferred<unknown>();
+    h.backend.checkForUpdates.mockImplementationOnce(() => gate.promise);
+    h.service.start(); h.service.start();
+    expect(h.service.getState().phase).toBe('checking');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.backend.checkForUpdates).toHaveBeenCalledOnce();
+    h.service.start();
+    h.backend.emit('update-available', { version: '1.1.0' }); gate.resolve({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000); expect(h.backend.checkForUpdates).toHaveBeenCalledTimes(2);
     h.service.dispose(); await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000);
     expect(h.backend.checkForUpdates).toHaveBeenCalledTimes(2); expect(h.backend.eventNames()).toEqual([]);

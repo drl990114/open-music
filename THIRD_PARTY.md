@@ -8,6 +8,7 @@
 | jschardet 4.1.0 | 旧版 Guitar Pro 文本编码识别，仅在需要时加载 | 0BSD；`public/notices/jschardet-0BSD.txt`；[上游](https://github.com/aadsm/jschardet) |
 | lrc-kit 1.2.1 | 解析歌词与 LRC 时间戳 | MIT，许可见 `public/notices/lrc-kit-MIT.txt`。[上游](https://github.com/weirongxu/lrc-kit) |
 | Marked / DOMPurify | 解析和清理发布日志 | Marked 的 MIT 许可及署名见 `public/notices/marked-LICENSE.txt`。DOMPurify © Cure53 和贡献者，分发采用 Apache-2.0，许可全文见 `public/notices/independent/SpessaSynth-Apache-2.0.txt`。 |
+| Sonner | 应用更新通知 | MIT，许可见 `public/notices/sonner-MIT.txt`。 |
 | 标准鼓谱位置表 | 独立编辑内核鼓谱映射 | MPL-2.0；完整修改源 `public/notices/independent/percussion.ts` |
 | SpessaSynth Core 4.3.22 / stb-vorbis | 实时与离线 SF2/SF3 合成 | Apache-2.0 及解码器原始许可；`public/notices/independent/` |
 | Immer 11.2.6 | 不可变曲谱、原子编辑与撤销 | MIT；`public/notices/independent/Immer-MIT.txt` |

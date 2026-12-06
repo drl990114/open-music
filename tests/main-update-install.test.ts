@@ -65,9 +65,12 @@ it.each(installs)('routes $expectedUpdater through renderer saving and recovers 
     const trusted = { sender: webContents, senderFrame: { url: 'openmusic://app/', parent: null } };
     const command = (method: string) => invoke(trusted, method);
     await expect(invoke({ ...trusted, sender: {} }, 'updates.install')).rejects.toThrow('不允许');
-    expect(await command('updates.check')).toMatchObject({ phase: 'available' });
+    await vi.waitFor(async () => expect(await command('updates.getState')).toMatchObject({ phase: 'available', availableVersion: '1.1.0' }));
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce();
     expect(selectUpdater).toHaveBeenCalledExactlyOnceWith(expectedUpdater);
-    expect(await command('updates.download')).toMatchObject({ phase: 'downloaded' });
+    expect(await invoke(trusted, 'updates.download', '1.0.9')).toMatchObject({ phase: 'available' });
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(await invoke(trusted, 'updates.download', '1.1.0')).toMatchObject({ phase: 'downloaded' });
     const requests = () => webContents.send.mock.calls.filter(([channel]) => channel === 'openmusic:flush-request');
     const reply = (ok: boolean, reason?: string) => ipcMain.emit('openmusic:flush-response', { sender: webContents }, requests().at(-1)![1], ok, reason);
 

@@ -61,6 +61,7 @@
     "marked": "18.4.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "sonner": "2.0.8",
     "tailwind-merge": "3.7.0",
     "zod": "4.6.5"
   },

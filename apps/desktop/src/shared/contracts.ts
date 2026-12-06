@@ -136,9 +136,9 @@ export interface ApiMap {
   'window.getState': { input: void; output: AppWindowState };
   'updates.getState': { input: void; output: AppUpdateState };
   'updates.check': { input: void; output: AppUpdateState };
-  'updates.download': { input: void; output: AppUpdateState };
+  'updates.download': { input: string | void; output: AppUpdateState };
   'updates.install': { input: void; output: AppUpdateState };
-  'updates.openRelease': { input: void; output: void };
+  'updates.openRelease': { input: string | void; output: void };
   'projects.list': { input: void; output: Project[] };
   'projects.welcome': { input: { explicit?: boolean } | void; output: ProjectDetail | null };
   'projects.create': { input: { title: string; template: TemplateId; constraints?: string }; output: ProjectDetail };
