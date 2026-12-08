@@ -2,6 +2,7 @@
   "name": "openmusic",
   "version": "0.0.2",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "A local AI music workspace with your own model API",
   "main": "out/main/index.js",
@@ -129,6 +130,10 @@
           "!soundfont/generaluser/**",
           "!sample/**"
         ]
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
       },
       {
         "from": "THIRD_PARTY.md",

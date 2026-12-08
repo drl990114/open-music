@@ -1,6 +1,8 @@
 # OpenMusic 第三方代码与资源
 
-实录音源由 MuseScore General HQ 基础音色和 FreePats 实录预设组成，集成记录与文件哈希见 `public/soundfont/recorded-gm/integration.json`。本文件不为应用代码另行指定开源许可。
+OpenMusic 自有源代码采用 [Apache-2.0](./LICENSE)。以下是随项目分发的第三方代码与资源的许可。
+
+实录音源由 MuseScore General HQ 基础音色和 FreePats 实录预设组成，集成记录与文件哈希见 `public/soundfont/recorded-gm/integration.json`。
 
 | 组件 | 用途 | 许可与随附材料 |
 | --- | --- | --- |

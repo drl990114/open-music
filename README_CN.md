@@ -49,3 +49,7 @@ npx skills add drl990114/open-music --skill open-music -g
 - [打包与发布](./docs/RELEASE.md) · [第三方署名与许可证](./THIRD_PARTY.md)
 
 运行 `npm run dev:website` 可本地启动官网，运行 `npm run check` 可执行项目检查。
+
+## 开源许可证
+
+OpenMusic 自有源代码采用 [Apache-2.0](./LICENSE)。第三方代码、字体和音源的授权见[第三方许可清单](./THIRD_PARTY.md)。OpenMusic 名称和标志、示范曲谱、录音及封面的使用遵循各自适用的商标与著作权条款。

@@ -49,3 +49,7 @@ Try asking your agent to “use `$open-music` to export this song.json to MIDI.�
 - [Packaging and releases](./docs/RELEASE.md) (Chinese) · [Third-party attributions and licenses](./THIRD_PARTY.md)
 
 To run the website locally, use `npm run dev:website`. To run the project's checks, use `npm run check`.
+
+## License
+
+OpenMusic's own source code is licensed under the [Apache License, Version 2.0](./LICENSE). Licenses for third-party code, fonts, and soundfonts are listed in [THIRD_PARTY.md](./THIRD_PARTY.md). Use of the OpenMusic name and logo, demo scores, recordings, and cover artwork is subject to the applicable trademark and copyright terms.
