@@ -176,7 +176,7 @@ describe('website entrance motion', () => {
   it('updates active navigation independently of reduced motion and releases the observer', async () => {
     reduced = true;
     await renderHome(<>
-      <nav className="main-nav"><a href="#workflow">如何创作</a><a href="#listen">试听</a></nav>
+      <nav className="main-nav"><a href="#workflow">如何创作</a><a href="#listen">试听</a><a href="#workflow-compare">改谱对比</a></nav>
       <main><section id="hero">首页</section><section id="workflow">创作流程</section><section id="listen">示范曲</section></main>
     </>);
     const workflow = container.querySelector('#workflow')!;
@@ -189,12 +189,14 @@ describe('website entrance motion', () => {
     observer.intersect(workflow, true);
     expect(workflow.hasAttribute('data-home-current-chapter')).toBe(true);
     expect(links[0].getAttribute('aria-current')).toBe('location');
+    expect(links[2].getAttribute('aria-current')).toBe('location');
     expect(links[1].hasAttribute('aria-current')).toBe(false);
     observer.intersect(listen, true);
     expect(workflow.hasAttribute('data-home-current-chapter')).toBe(false);
     expect(listen.hasAttribute('data-home-current-chapter')).toBe(true);
     observer.intersect(workflow, false);
     expect(links[0].hasAttribute('aria-current')).toBe(false);
+    expect(links[2].hasAttribute('aria-current')).toBe(false);
     expect(links[1].getAttribute('aria-current')).toBe('location');
     observer.intersect(listen, false);
     expect(links[1].hasAttribute('aria-current')).toBe(false);

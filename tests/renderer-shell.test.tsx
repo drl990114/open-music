@@ -5,9 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
 import { App } from '../apps/desktop/src/renderer/App';
 
-vi.mock('../apps/desktop/src/renderer/Workspace', () => ({ Workspace: forwardRef(function FakeWorkspace(_: unknown, ref) {
+vi.mock('../apps/desktop/src/renderer/Workspace', () => ({ Workspace: forwardRef(function FakeWorkspace({ onChatOpenChange }: { onChatOpenChange(open: boolean): void }, ref) {
   useImperativeHandle(ref, () => ({ flush: async () => {} }));
-  return <div data-testid="workspace">Score editor</div>;
+  return <div data-testid="workspace">Score editor
+    <button id="show-chat" onClick={() => onChatOpenChange(true)}>Show</button>
+    <button id="hide-chat" onClick={() => onChatOpenChange(false)}>Hide</button>
+  </div>;
 }) }));
 let root: Root;
 let container: HTMLDivElement;
@@ -85,6 +88,30 @@ it('persists collapsed navigation and tolerates unavailable preference storage',
   try { await click('[aria-label="Expand sidebar"]'); expect(document.querySelector('.om-sidebar-collapsed')).toBeNull(); } finally { blocked.mockRestore(); }
 });
 
+it('temporarily folds the library for narrow three-pane editing and respects manual expansion', async () => {
+  const width = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal('matchMedia', (query: string) => query.includes('max-width') ? width : { ...width, matches: false });
+  const song = project('a', 'Nocturne');
+  bridge(method => method === 'projects.list' ? [song] : method === 'projects.open' ? detail(song) : undefined);
+  await act(async () => root.render(<App />));
+  const expanded = () => document.querySelector('.om-sidebar-toggle')?.getAttribute('aria-expanded');
+  await click('.om-nav-project');
+  expect(expanded()).toBe('true');
+  await click('#show-chat');
+  expect(expanded()).toBe('false');
+  expect(localStorage.getItem('openmusic.sidebar-collapsed')).toBe('false');
+  await click('#hide-chat');
+  expect(expanded()).toBe('true');
+  await click('#show-chat');
+  await click('[aria-label="Expand sidebar"]');
+  expect(expanded()).toBe('true');
+  await click('[aria-label="Collapse sidebar"]');
+  expect(localStorage.getItem('openmusic.sidebar-collapsed')).toBe('false');
+  width.matches = false;
+  await act(async () => width.addEventListener.mock.calls[0]![1]());
+  expect(expanded()).toBe('true');
+});
+
 it('filters the sidebar independently, clears with Escape, and focuses an already active project without reopening', async () => {
   const a = project('a', 'Nocturne'); const b = project('b', 'Morning');
   const invoke = bridge((method, value) => method === 'projects.list' ? [a, b] : method === 'projects.open' ? detail((value as { projectId: string }).projectId === 'a' ? a : b) : undefined);
@@ -158,7 +185,10 @@ it('keeps the default band and retained details when reopening a creation draft'
   await input('[role=dialog] input', 'Retained name');
   await key('Escape');
   expect(document.querySelector('.om-instrument-picker')).toBeNull();
-  await click('.om-composer-tray button:last-child');
+  const blank = Array.from(document.querySelectorAll<HTMLButtonElement>('.om-composer-tray button'))
+    .find(button => button.textContent === 'Start with a blank score');
+  expect(blank).toBeDefined();
+  await act(async () => blank!.click());
   expect(document.querySelector('[role=dialog] .om-template-preview')?.textContent).toContain('lead guitar, rhythm guitar, bass and drums');
   expect(document.querySelector<HTMLInputElement>('[role=dialog] input')?.value).toBe('Retained name');
 });

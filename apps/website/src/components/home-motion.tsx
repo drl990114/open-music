@@ -24,7 +24,7 @@ function observeNavigation(root: HTMLElement) {
     current = active;
     current?.setAttribute('data-home-current-chapter', '');
     for (const link of links) {
-      if (current && link.hash === `#${current.id}`) link.setAttribute('aria-current', 'location');
+      if (current && (link.hash === `#${current.id}` || (current.id === 'workflow' && link.hash === '#workflow-compare'))) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
     }
   }
@@ -202,13 +202,6 @@ export function HomeMotion({ children }: { children: ReactNode }) {
       ref={rootRef}
       className="homepage"
       id="top"
-      onPlayCapture={event => {
-        const current = event.target;
-        if (!(current instanceof HTMLMediaElement) || current.paused) return;
-        event.currentTarget.querySelectorAll<HTMLMediaElement>('audio, video').forEach(media => {
-          if (media !== current && !media.paused) media.pause();
-        });
-      }}
       onClick={event => {
         if (!(event.target instanceof Element) || event.defaultPrevented) return;
         const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');

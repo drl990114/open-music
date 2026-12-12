@@ -9,24 +9,24 @@ const guitarProFiles = ['.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.gp7'].map((exte
 const copy = {
   'zh-CN': {
     title: '本地项目',
-    lead: <>曲谱、对话和歌曲都保存在这部作品的 <code>.openmusic</code> 文件夹中。</>,
+    lead: <>曲谱、对话和歌曲保存在项目的 <code>.openmusic</code> 文件夹中。</>,
     summary: '文件格式与版本恢复',
     rows: [
-      ['导入曲谱', <>在工作台点「导入曲谱」，选择 OpenMusic JSON、YuE2 双声部 ABC 或 Guitar Pro 文件（{guitarProFiles}）。</>],
-      ['导出曲谱', '将当前版本导出为 Guitar Pro 或 JSON 继续编辑，或将 MIDI 带入音乐工作站。器乐 WAV 根据当前混音渲染，附带音源署名文件。'],
-      ['保存歌曲', 'YuE2-Turbo 生成的人声和伴奏可一起另存为 FLAC。歌曲附带 ABC 时，可另存曲谱，或在桌面端继续编辑。'],
-      ['恢复版本', '打开「历史」可预览旧版，点「恢复」会创建一个新版本，早先的记录都保留。'],
+      ['导入曲谱', <>支持 OpenMusic JSON、YuE2 双声部 ABC 和 Guitar Pro（{guitarProFiles}）。</>],
+      ['导出曲谱', '导出 Guitar Pro、JSON、MIDI 或器乐 WAV。WAV 按当前混音渲染，附带音源署名。'],
+      ['保存歌曲', 'YuE2-Turbo 歌曲可另存为 FLAC。附带 ABC 时，可保存或编辑曲谱。'],
+      ['恢复版本', '在「历史」预览旧版。点「恢复」会创建新版本，原有记录都保留。'],
     ],
   },
   en: {
     title: 'Local projects',
-    lead: <>Each project has a local <code>.openmusic</code> folder for its scores, conversations and songs.</>,
+    lead: <>Scores, chats and songs stay in your local <code>.openmusic</code> folder.</>,
     summary: 'File formats & version history',
     rows: [
-      ['Import a score', <>Choose Import score on the home screen, then select an OpenMusic JSON, two-voice YuE2 ABC or Guitar Pro file ({guitarProFiles}).</>],
-      ['Export a score', 'Save the current revision as Guitar Pro or JSON for editing, or take MIDI into your DAW. Instrumental WAV renders your mix and includes a soundfont credits file.'],
-      ['Save a song', 'Save vocals and accompaniment from YuE2-Turbo together as FLAC. If the take includes ABC, save that score or open it for editing.'],
-      ['Restore a revision', 'Open History to preview an earlier take. Choose Restore to save a new revision alongside the earlier ones.'],
+      ['Import a score', <>Import OpenMusic JSON, two-voice YuE2 ABC or Guitar Pro ({guitarProFiles}).</>],
+      ['Export a score', 'Export Guitar Pro, JSON, MIDI or instrumental WAV. WAV uses your current mix and includes soundfont credits.'],
+      ['Save a song', 'Save a YuE2-Turbo song as FLAC. If the take includes ABC, save or edit its score.'],
+      ['Restore a revision', 'Preview a take in History. Restore saves a new revision alongside earlier ones.'],
     ],
   },
 } as const;

@@ -3,9 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SamplePlayer } from '../apps/website/src/components/sample-player';
-import { HeroListenLink } from '../apps/website/src/components/hero-listen-link';
-import { cueRange, demo, demoCues } from '../apps/website/src/lib/demo';
+import { SampleConsole, SamplePlayer } from '../apps/website/src/components/sample-player';
+import { HeroRecording } from '../apps/website/src/components/hero-recording';
+import { cueRange, demo, demoCues, formatDemoTime } from '../apps/website/src/lib/demo';
 import { WELCOME_SCORE_ARRANGEMENT } from '../apps/desktop/src/backend/welcome-score';
 
 let root: Root;
@@ -13,6 +13,7 @@ let container: HTMLDivElement;
 let audio: HTMLAudioElement;
 let paused: boolean;
 let ended: boolean;
+const recordingLength = formatDemoTime(demo.duration);
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -63,10 +64,14 @@ function cueButton(id: typeof demoCues[number]['id']) {
   return container.querySelector<HTMLButtonElement>(`[data-sample-cue="${id}"]`)!;
 }
 
+function RecordingPage() {
+  return <SamplePlayer><HeroRecording /><SampleConsole /></SamplePlayer>;
+}
+
 describe('website sample playback', () => {
   it('offers native media destinations for both hero links and the console before hydration', () => {
     const template = document.createElement('template');
-    template.innerHTML = renderToStaticMarkup(<><HeroListenLink /><HeroListenLink bassCue /><SamplePlayer /></>);
+    template.innerHTML = renderToStaticMarkup(<RecordingPage />);
     const content = template.content;
     expect(content.querySelector('.site-cta-listen')?.getAttribute('href')).toBe(demo.audioUrl);
     expect(content.querySelector('.record-audition')?.getAttribute('href')).toBe(`${demo.audioUrl}#t=49.412`);
@@ -78,7 +83,7 @@ describe('website sample playback', () => {
   });
 
   it('intercepts the main hero link only after the player can start the same recording in the page', async () => {
-    await act(async () => root.render(<><HeroListenLink /><SamplePlayer /></>));
+    await act(async () => root.render(<RecordingPage />));
     const link = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
     const media = container.querySelector<HTMLAudioElement>('audio[data-sample-ready]')!;
     const intercepted: boolean[] = [];
@@ -95,7 +100,7 @@ describe('website sample playback', () => {
       media.dataset.sampleReady = '';
       await act(async () => link.click());
       expect(media.play).toHaveBeenCalledOnce();
-      expect(window.location.hash).toBe('#sample-player');
+      expect(window.location.hash).toBe('');
       expect(intercepted).toEqual([false, true]);
     } finally {
       document.removeEventListener('click', capture);
@@ -103,8 +108,39 @@ describe('website sample playback', () => {
     }
   });
 
+  it('keeps both waveforms, cue, cancel and pause on one recording without navigating', async () => {
+    await act(async () => root.render(<RecordingPage />));
+    expect(container.querySelectorAll('audio')).toHaveLength(1);
+    audio = container.querySelector('audio')!;
+    Object.defineProperties(audio, {
+      paused: { get: () => paused },
+      duration: { value: demo.duration },
+    });
+    const hero = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
+    const bass = container.querySelector<HTMLAnchorElement>('.record-audition')!;
+    const timelines = Array.from(container.querySelectorAll<HTMLInputElement>('.sample-progress'));
+    expect(timelines).toHaveLength(2);
+    await act(async () => bass.click());
+    await mediaEvent('loadedmetadata');
+    expect(audio.currentTime).toBeCloseTo(cueRange(demoCues[1]!).start);
+    expect(hero.getAttribute('aria-label')).toContain('暂停');
+    expect(cueButton('bass').getAttribute('aria-current')).toBe('true');
+    expect(container.querySelector('.sample-description[aria-hidden="false"]')?.textContent).toContain('低 E');
+    await act(async () => { timelines[0]!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' })); });
+    for (const timeline of timelines) expect(timeline.valueAsNumber).toBeCloseTo(44.412);
+    await act(async () => hero.click());
+    expect(paused).toBe(true);
+    expect(button().getAttribute('aria-label')).toBe('播放示范曲');
+    vi.mocked(audio.play).mockReturnValueOnce(new Promise(() => {}));
+    await clickPlay();
+    expect(hero.getAttribute('aria-label')).toContain('取消');
+    await act(async () => hero.click());
+    expect(hero.getAttribute('aria-busy')).toBe('false');
+    expect(window.location.hash).toBe('');
+  });
+
   it('warms the same recording on either hero entry before the user starts playback', async () => {
-    await act(async () => root.render(<><HeroListenLink /><HeroListenLink bassCue /><SamplePlayer /></>));
+    await act(async () => root.render(<RecordingPage />));
     const media = container.querySelector<HTMLAudioElement>('#sample-player audio')!;
     const fullTrack = container.querySelector<HTMLAnchorElement>('.site-cta-listen')!;
     const bass = container.querySelector<HTMLAnchorElement>('.record-audition')!;
@@ -192,6 +228,7 @@ describe('website sample playback', () => {
   it('renders English playback controls and errors from the same demo', async () => {
     await act(async () => root.render(<SamplePlayer locale="en" />));
     expect(container.querySelector('.sample-title')?.textContent).toBe('Daybreak');
+    expect(container.querySelector('.sample-meta')?.textContent).toContain('Arranged with GPT-6.3 Astra');
     expect(audio.getAttribute('src')).toBe(demo.audioUrl);
     expect(button().getAttribute('aria-label')).toBe('Play demo');
     expect(container.querySelector('input[type="range"]')?.getAttribute('aria-label')).toBe('Playback position');
@@ -203,6 +240,7 @@ describe('website sample playback', () => {
   it('only starts on request and follows native play and pause events', async () => {
     expect(audio.getAttribute('src')).toBe(`/audio/daybreak-drive.mp3?v=${demo.audioSha256Prefix}`);
     expect(container.querySelector('.sample-title')?.textContent).toBe('破晓');
+    expect(container.querySelector('.sample-meta')?.textContent).toContain('编曲 GPT-6.3 Astra');
     expect(container.querySelector('#sample-player [data-sample-toggle]')).toBe(button());
     expect(button().dataset.samplePlaying).toBe('false');
     expect(audio.play).not.toHaveBeenCalled();
@@ -243,8 +281,11 @@ describe('website sample playback', () => {
     expect(audio.playbackRate).toBe(0.75);
     expect(audio.defaultPlaybackRate).toBe(0.75);
     expect(audio.play).not.toHaveBeenCalled();
-    audio.playbackRate = 1.25;
-    await mediaEvent('ratechange');
+    await act(async () => {
+      audio.playbackRate = 1.25;
+      audio.dispatchEvent(new Event('ratechange'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
     expect(speed.value).toBe('1.25');
     await act(async () => root.render(<SamplePlayer locale="en" />));
     expect(speed.getAttribute('aria-label')).toBe('Playback speed');
@@ -310,12 +351,12 @@ describe('website sample playback', () => {
       progress.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(audio.currentTime).toBe(65.5);
-    expect(progress.getAttribute('aria-valuetext')).toBe('1:05，共 1:26');
+    expect(progress.getAttribute('aria-valuetext')).toBe(`1:05，共 ${recordingLength}`);
     expect(progress.parentElement?.style.getPropertyValue('--sample-progress')).toBe(`${65.5 / demo.duration * 100}%`);
     audio.currentTime = 80;
     await mediaEvent('timeupdate');
     expect(progress.value).toBe('80');
-    expect(container.textContent).toContain('1:20 / 1:26');
+    expect(container.textContent).toContain(`1:20 / ${recordingLength}`);
   });
 
   it('keeps the waveform decorative and seeks in five-second increments from the latest playback position', async () => {
@@ -357,9 +398,8 @@ describe('website sample playback', () => {
     await preview(30.5);
     await mediaEvent('timeupdate');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('松开即可跳转');
-    const deck = container.querySelector<HTMLElement>('.sample-deck')!;
-    expect(deck.dataset.cued).toBe('true');
-    expect(parseFloat(deck.style.getPropertyValue('--sample-tonearm-angle'))).toBeCloseTo(31 + 19 * 2 / demo.duration);
+    expect(container.querySelector('.sample-time strong')?.textContent).toBe('0:30');
+    expect(container.querySelector('.sample-sleeve')).not.toBeNull();
     expect(input.valueAsNumber).toBe(30.5);
     expect(audio.currentTime).toBe(2);
     await pointer('pointerup');
@@ -428,7 +468,7 @@ describe('website sample playback', () => {
     const press = async (key: string) => act(async () => progress.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
     await press('ArrowRight');
     expect(audio.currentTime).toBe(5);
-    expect(progress.getAttribute('aria-valuetext')).toBe('0:05，共 1:26');
+    expect(progress.getAttribute('aria-valuetext')).toBe(`0:05，共 ${recordingLength}`);
     await press('ArrowLeft');
     await press('ArrowDown');
     expect(audio.currentTime).toBe(0);
@@ -508,7 +548,7 @@ describe('website sample playback', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Press play to retry.');
     const progress = container.querySelector('input[type="range"]');
     expect(progress?.getAttribute('aria-label')).toBe('Playback position');
-    expect(progress?.getAttribute('aria-valuetext')).toBe('0:00 of 1:26');
+    expect(progress?.getAttribute('aria-valuetext')).toBe(`0:00 of ${recordingLength}`);
   });
 
   it('ignores a canceled request rejection and pauses when unmounted', async () => {

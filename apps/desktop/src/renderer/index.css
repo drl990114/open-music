@@ -1,4 +1,5 @@
 @import '@local-score/player-ui/style.css';
+@import '@openmusic/ui/tokens.css';
 @import './theme.css';
 @import './home.css';
 @import './workspace.css';
@@ -21,7 +22,7 @@ textarea { resize: vertical; line-height: 1.65; }
 [hidden] { display: none !important; }
 .om-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .om-app {
-  --om-shell-gap: 8px;
+  --om-shell-gap: clamp(8px, .9vw, 12px);
   display: grid;
   grid-template-columns: var(--om-sidebar) minmax(0, 1fr);
   grid-template-rows: 40px minmax(0, 1fr);
@@ -30,17 +31,17 @@ textarea { resize: vertical; line-height: 1.65; }
   height: 100%;
   background: var(--canvas);
 }
-.om-titlebar { grid-column: 1 / -1; margin-inline: calc(-1 * var(--om-shell-gap)); }
-:where(.om-app) .ui-button { font-size: var(--om-type-label); }
-:where(.om-app) .ui-button:where(:not([data-size]), [data-size="default"]) { min-height: 34px; }
+.om-titlebar { grid-column: 1 / -1; margin-inline: calc(-1 * var(--om-shell-gap)); background: var(--canvas); }
+:where(.om-app, .om-dialog, .om-update-toast) .ui-button { font-size: var(--om-type-label); border-radius: var(--radius-control); }
+:where(.om-app, .om-dialog) .ui-button:where(:not([data-size]), [data-size="default"]) { min-height: 34px; }
 .om-app .lucide { flex-shrink: 0; stroke-width: 1.75; }
-.om-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 12px; background: var(--om-panel); border: 0; border-radius: var(--radius-panel); }
+.om-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 10px; background: var(--om-panel); border: 0; border-radius: var(--radius-panel); }
 .om-brand-row { display: flex; align-items: center; gap: 6px; min-height: 64px; padding-inline: 5px; }
 .om-brand { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--foreground); text-decoration: none; font-size: 17px; font-weight: 650; letter-spacing: -.6px; }
 .om-brand-mark { display: block; flex: none; }
 .om-brand-row .om-sidebar-toggle { margin-left: auto; padding: 5px; min-width: 28px; min-height: 28px; color: var(--muted); }
 .om-sidebar-top { display: grid; gap: 4px; }
-.om-sidebar-top .om-new-project { margin-bottom: 8px; background: var(--surface-inset); border: 0; box-shadow: none; border-radius: var(--radius-control); }
+.om-sidebar-top .om-new-project { color: var(--muted); }
 .om-sidebar-top .om-new-project:hover:not(:disabled) { background: var(--om-hover); }
 .om-new-project > svg { color: currentColor; }
 .om-sidebar-top > .ui-button { justify-content: flex-start; min-height: 38px; padding-left: 12px; }
@@ -73,6 +74,7 @@ textarea { resize: vertical; line-height: 1.65; }
 .om-local-dot { width: 5px; height: 5px; flex: none; background: var(--success); border-radius: 50%; }
 .om-main { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; border-radius: var(--radius-panel); overflow: hidden; background: var(--surface); }
 .om-sidebar-collapsed { --om-sidebar: 64px; }
+.om-main:has(.om-home) { border: 1px solid var(--divider); }
 .om-sidebar-collapsed .om-sidebar { padding-inline: 10px; }
 .om-sidebar-collapsed .om-sidebar-label { display: none; }
 .om-sidebar-collapsed .om-brand-row { flex-direction: column; justify-content: center; gap: 12px; padding: 18px 0; }
@@ -139,15 +141,15 @@ textarea { resize: vertical; line-height: 1.65; }
 .om-history strong { font-size: 12px; font-weight: 500; }
 .om-history small { display: block; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .om-badge { font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 5px 8px; border-radius: 5px; }
-.om-export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.om-export-grid > button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 18px; border: 1px solid var(--divider); border-radius: 9px; }
+.om-export-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.om-export-grid > button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 14px 16px; border: 1px solid var(--divider); border-radius: var(--radius-control); }
 .om-export-grid > button:hover { background: var(--canvas); border-color: var(--accent-border); }
-.om-export-grid > button > svg { color: var(--accent); margin-bottom: 16px; }
+.om-export-grid > button > svg { color: var(--accent); margin-bottom: 10px; }
 .om-export-grid strong { font-size: 13px; font-weight: 500; }
 .om-export-grid span { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .om-artifacts { margin-top: 24px; }
 .om-artifact-item > button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 0; font-size: 12px; border-top: 1px solid var(--divider); }
-.om-artifact-item > button > span { flex: 1; text-align: left; }
+.om-artifact-item > button > span { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .om-spin { animation: om-spin 1.2s linear infinite; }
 @keyframes om-spin { to { transform: rotate(360deg); } }
 .om-export-notice { white-space: pre-line; font-size: 12px; line-height: 1.8; margin-top: 14px; }

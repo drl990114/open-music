@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelRole } from '@local-score/music-generation/model';
 import { createBackend } from './index';
-import type { ProviderTestTarget, ResolvedMusicService, ResolvedProvider } from '../shared/contracts';
-import { safeError } from '../main/security';
+import type { BackendRequest } from '../shared/backend-contracts';
+import type { ResolvedMusicService, ResolvedProvider } from '../shared/contracts';
+import { safeError } from '../shared/safe-error';
 
 interface ParentPort { on(event: 'message', listener: (event: { data: unknown }) => void): void; postMessage(message: unknown): void }
 const port = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort;
@@ -30,7 +31,9 @@ function requestCredential<T>(request: { type: 'credential-request'; profileId: 
 const resolveProvider = (profileId: string, roles: readonly ModelRole[]) => requestCredential<ResolvedProvider>({ type: 'credential-request', profileId, roles });
 const resolveMusicService = () => requestCredential<ResolvedMusicService>({ type: 'music-credential-request' });
 parent.on('message', async ({ data }) => {
-  const message = data as { type: string; id: string; method: string; input: unknown; dataRoot: string; assetRoot: string; projectsDirectory: string; value: unknown; error?: string };
+  const message = data as BackendRequest
+    | { type: 'init'; dataRoot: string; assetRoot: string; projectsDirectory: string }
+    | { type: 'trash-project-response' | 'credential-response'; id: string; value?: unknown; error?: string };
   if (message.type === 'trash-project-response') {
     const pending = trashRequests.get(message.id); trashRequests.delete(message.id);
     if (message.error) pending?.reject(new Error(message.error)); else pending?.resolve();
@@ -53,23 +56,13 @@ parent.on('message', async ({ data }) => {
     if (!backend) throw new Error('本地服务未就绪');
     let value: unknown;
     switch (message.method) {
-      case '__importFile': value = await backend.importFile(message.input as Parameters<typeof backend.importFile>[0]); break;
-      case '__artifactPath': {
-        const input = message.input as { projectId: string; artifactId: string };
-        value = await backend.artifactPath(input.projectId, input.artifactId); break;
-      }
-      case '__artifactInfo': {
-        const input = message.input as { projectId: string; artifactId: string };
-        value = await backend.artifactInfo(input.projectId, input.artifactId); break;
-      }
-      case '__musicAssetInfo': {
-        const input = message.input as { projectId: string; assetId: string };
-        value = await backend.musicAssetInfo(input.projectId, input.assetId); break;
-      }
-      case '__setProjectsDirectory': value = await backend.setProjectsDirectory(message.input as string); break;
-      case '__restoreProjectsDirectory': value = backend.restoreProjectsDirectory(message.input as Parameters<typeof backend.restoreProjectsDirectory>[0]); break;
+      case '__importFile': value = await backend.importFile(message.input); break;
+      case '__artifactInfo': value = await backend.artifactInfo(message.input.projectId, message.input.artifactId); break;
+      case '__musicAssetInfo': value = await backend.musicAssetInfo(message.input.projectId, message.input.assetId); break;
+      case '__setProjectsDirectory': value = await backend.setProjectsDirectory(message.input); break;
+      case '__restoreProjectsDirectory': value = backend.restoreProjectsDirectory(message.input); break;
       case '__directoryStatus': value = backend.storageError(); break;
-      case '__testProvider': value = await backend.testProvider(message.input as ProviderTestTarget); break;
+      case '__testProvider': value = await backend.testProvider(message.input); break;
       case '__testMusicService': value = await backend.testMusicService(await resolveMusicService()); break;
       case '__close': value = await backend.close(); break;
       default: value = await backend.invoke(message.method, message.input);

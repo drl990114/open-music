@@ -2,8 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { AppSettings } from '../shared/contracts';
-import { requireAbsoluteDirectory } from '../shared/workspace-paths';
-import type { ProjectsDirectoryState } from '../backend/store';
+import { requireAbsoluteDirectory, type ProjectsDirectoryState } from '../shared/workspace-paths';
 import { atomicWrite } from './vault';
 
 const schema = z.object({ projectsDirectory: z.string().min(1), theme: z.enum(['system', 'light', 'dark']), language: z.enum(['zh-CN', 'en']) });

@@ -1,10 +1,11 @@
+import { statSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { mkdir, readdir, readFile, rename, writeFile, rm, stat, lstat } from 'node:fs/promises';
 import { join, resolve, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import type { AppEvent, Conversation, Project, ScoreRevision } from '../shared/contracts.ts';
+import { EVENT_PAGE_SIZE, type AppEvent, type Conversation, type Project, type Run, type ScoreRevision } from '../shared/contracts.ts';
 import { revisionMatchesQuery } from '../shared/localization.ts';
-import { requireAbsoluteDirectory } from '../shared/workspace-paths.ts';
+import { requireAbsoluteDirectory, type ProjectsDirectoryState } from '../shared/workspace-paths.ts';
 
 export const now = () => new Date().toISOString();
 export const hashBytes = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -12,12 +13,23 @@ export function requireId(value: unknown): string {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw new Error('无效的项目或记录 ID');
   return value;
 }
-export async function atomicFile(path: string, contents: string | Uint8Array) {
+export async function stageFile(path: string, contents: string | Uint8Array) {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, contents, { flag: 'wx', mode: 0o600 });
-    await rename(temporary, path);
-  } finally { await rm(temporary, { force: true }); }
+    return temporary;
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+export async function atomicFile(path: string, contents: string | Uint8Array) {
+  const temporary = await stageFile(path, contents);
+  try { await rename(temporary, path); }
+  catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 function database(path: string, fileMustExist = false) {
   const db = new Database(path, { fileMustExist });
@@ -27,11 +39,14 @@ function database(path: string, fileMustExist = false) {
   return db;
 }
 
+const pendingRuns = "kind='run' AND json_extract(value,'$.status') IN ('running','created')";
+
 export class ProjectStore {
   readonly db: Database.Database;
   constructor(readonly directory: string, create = false) {
     this.db = database(join(directory, 'project.sqlite'), !create);
     this.db.exec('CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(kind,id)); CREATE INDEX IF NOT EXISTS records_kind_order ON records(kind)');
+    this.db.exec(`CREATE INDEX IF NOT EXISTS pending_runs ON records(kind) WHERE ${pendingRuns}`);
     this.db.function('revision_matches_query', { deterministic: true }, (summary: string | null, source: ScoreRevision['source'], query: string) =>
       Number(revisionMatchesQuery(summary ?? '', source, query)));
   }
@@ -57,6 +72,14 @@ export class ProjectStore {
   list<T>(kind: string): T[] {
     return (this.db.prepare('SELECT value FROM records WHERE kind=? ORDER BY rowid').all(kind) as Array<{ value: string }>).map(row => JSON.parse(row.value) as T);
   }
+  activeRuns(): Run[] {
+    const rows = this.db.prepare(`SELECT value FROM records WHERE ${pendingRuns} ORDER BY rowid DESC`).all() as Array<{ value: string }>;
+    return rows.map(row => JSON.parse(row.value) as Run);
+  }
+  needsRecovery() {
+    return !!this.db.prepare(`SELECT 1 FROM records WHERE ${pendingRuns} LIMIT 1`).get()
+      || !!this.db.prepare("SELECT 1 FROM records WHERE kind='event-outbox' LIMIT 1").get();
+  }
   project(): Project { return { ...this.require<Project>('project', 'current'), directory: this.directory }; }
   transaction<T>(operation: () => T): T { return this.db.transaction(operation)(); }
   close() { this.db.close(); }
@@ -65,28 +88,31 @@ export class ProjectStore {
 /** First release has one durable conversation per project; old workspaces
  * receive it without changing message/run IDs or their execution state. */
 export function defaultConversation(store: ProjectStore): Conversation {
+  const existing = store.page<Conversation>('conversation', { limit: 1 }).items[0];
+  const version = store.db.pragma('user_version', { simple: true }) as number;
+  if (existing && version >= 1) return existing;
   return store.transaction(() => {
-    let conversation = store.list<Conversation>('conversation')[0];
-    if (!conversation) {
-      conversation = { id: randomUUID(), projectId: store.project().id, title: '创作对话', createdAt: now() };
-      store.put('conversation', conversation.id, conversation);
-    }
-    for (const kind of ['message', 'run']) {
-      for (const record of store.list<{ id: string; conversationId?: string }>(kind)) {
-        if (!record.conversationId) store.put(kind, record.id, { ...record, conversationId: conversation.id });
-      }
-    }
+    const conversation = existing ?? { id: randomUUID(), projectId: store.project().id, title: '创作对话', createdAt: now() };
+    if (!existing) store.put('conversation', conversation.id, conversation);
+    store.db.prepare(`UPDATE records SET value=json_set(value,'$.conversationId',?)
+      WHERE kind IN ('message','run') AND coalesce(json_extract(value,'$.conversationId'),'')=''`).run(conversation.id);
+    if (version < 1) store.db.pragma('user_version = 1');
     return conversation;
   });
 }
 
 export interface WelcomeSeed { state: 'pending' | 'complete'; project: Project; revisionId: string }
 type WelcomeSeedState = WelcomeSeed | { state: 'skipped' };
-export interface ProjectsDirectoryState { directory: string; error?: string }
+
+interface SummaryRow { id: string; directory: string; summary: string; stamp: string }
+function stamp(file: import('node:fs').BigIntStats) {
+  return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join('-');
+}
 
 export class Catalog {
   private readonly db: Database.Database;
   private readonly open = new Map<string, ProjectStore>();
+  private onOpen?: (store: ProjectStore) => void;
   private readonly unavailable = new Set<string>();
   private readonly discoveredDirectories = new Set<string>();
   private directoryError?: string;
@@ -95,6 +121,11 @@ export class Catalog {
     this.db = database(join(dataRoot, 'catalog.sqlite'));
     this.db.exec('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, directory TEXT NOT NULL); CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS app_state(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
     if (!(this.db.pragma('table_info(events)') as Array<{ name: string }>).some(column => column.name === 'event_id')) this.db.exec('ALTER TABLE events ADD COLUMN event_id TEXT');
+    // Only cleanly closed stores have a reusable summary. A crashed process
+    // leaves no row, which also marks the project for task and outbox recovery.
+    this.db.exec(`CREATE TABLE IF NOT EXISTS project_summaries(
+      id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+      directory TEXT NOT NULL, stamp TEXT NOT NULL, summary TEXT NOT NULL)`);
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS events_event_id ON events(event_id)');
   }
   static async create(dataRoot: string, projectsDirectory: string, emit: (event: AppEvent) => void) {
@@ -102,10 +133,51 @@ export class Catalog {
     const projects = requireAbsoluteDirectory(projectsDirectory);
     await mkdir(root, { recursive: true });
     const catalog = new Catalog(root, projects, emit);
+    await catalog.validateSummaries();
     try { await catalog.prepareDirectory(projects); }
     catch { catalog.directoryError = '新项目存储目录不可用。请在设置中重新选择目录；已有作品仍可打开。'; catalog.event({ type: 'backend', payload: { status: 'projects-directory-unavailable', message: catalog.directoryError } }); }
     return catalog;
   }
+  private async validateSummaries() {
+    const rows = this.db.prepare('SELECT * FROM project_summaries').all() as SummaryRow[];
+    const forget = this.db.prepare('DELETE FROM project_summaries WHERE id=?');
+    for (let i = 0; i < rows.length; i += 24) {
+      await Promise.all(rows.slice(i, i + 24).map(async row => {
+        try {
+          const file = join(row.directory, 'project.sqlite');
+          const info = await stat(file, { bigint: true });
+          if (info.isFile() && stamp(info) === row.stamp && JSON.parse(row.summary).id === row.id
+            && !(await stat(file + '-wal').catch(error => { if (error.code !== 'ENOENT') throw error; }))) return;
+        } catch { /* Missing, changed or corrupt caches are rebuilt from the project. */ }
+        forget.run(row.id);
+      }));
+    }
+  }
+
+  // Called only between operations, never while an async command holds a store.
+  trimIdle(busy: (id: string) => boolean) {
+    for (const [id, store] of this.open) {
+      if (this.open.size <= 4) break;
+      if (!busy(id)) this.release(id, store);
+    }
+  }
+
+  private release(id: string, store: ProjectStore) {
+    this.open.delete(id);
+    let project: Project | undefined;
+    try { if (!store.needsRecovery()) project = store.project(); }
+    catch { /* Leave the project marked for recovery. */ }
+    finally { store.close(); }
+    if (!project) return;
+    try {
+      const file = join(store.directory, 'project.sqlite');
+      if (statSync(file + '-wal', { throwIfNoEntry: false })) return;
+      const signature = stamp(statSync(file, { bigint: true }));
+      this.db.prepare('INSERT OR REPLACE INTO project_summaries(id,directory,stamp,summary) VALUES(?,?,?,?)')
+        .run(id, store.directory, signature, JSON.stringify(project));
+    } catch { /* The summary is expendable. Recovery will read SQLite directly. */ }
+  }
+
   private async prepareDirectory(directory: string) {
     await mkdir(directory, { recursive: true });
     // A small temporary write checks actual access rather than guessing from
@@ -124,9 +196,11 @@ export class Catalog {
     }
   }
   async discover(directory: string) {
+    const known = new Set((this.db.prepare('SELECT directory FROM project_summaries').all() as {directory:string}[]).map(row => row.directory));
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (entry.name.endsWith('.openmusic')) this.discoveredDirectories.add(resolve(directory, entry.name));
       if (!entry.isDirectory() || !entry.name.endsWith('.openmusic')) continue;
+      if (known.has(resolve(directory, entry.name))) continue;
       try {
         const manifest = JSON.parse(await readFile(join(directory, entry.name, 'project.json'), 'utf8')) as Project;
         requireId(manifest.id);
@@ -156,31 +230,53 @@ export class Catalog {
   get(id: string) {
     requireId(id);
     let store = this.open.get(id);
-    if (store) return store;
+    if (store) { this.open.delete(id); this.open.set(id, store); return store; }
     const row = this.db.prepare('SELECT directory FROM projects WHERE id=?').get(id) as { directory: string } | undefined;
     if (!row) throw new Error('项目不存在');
+    this.db.prepare('DELETE FROM project_summaries WHERE id=?').run(id);
     store = new ProjectStore(row.directory);
-    try { if (store.project().id !== id) throw new Error('项目身份不匹配'); }
-    catch (error) { store.close(); throw error; }
-    this.open.set(id, store);
-    defaultConversation(store);
-    this.flushOutbox(store);
-    this.unavailable.delete(id);
-    return store;
+    try {
+      if (store.project().id !== id) throw new Error('项目身份不匹配');
+      defaultConversation(store);
+      this.open.set(id, store);
+      this.flushOutbox(store);
+      this.onOpen?.(store);
+      this.unavailable.delete(id);
+      return store;
+    } catch (error) {
+      this.open.delete(id);
+      store.close();
+      throw error;
+    }
+  }
+  private tryOpen(id: string) {
+    try { return this.get(id); }
+    catch {
+      if (!this.unavailable.has(id)) {
+        this.unavailable.add(id);
+        this.event({ type: 'backend', projectId: id, payload: { status: 'project-unavailable', message: '项目文件缺失或损坏，其他项目仍可使用；恢复原目录后可重新打开。' } });
+      }
+    }
+  }
+  recover(onOpen: (store: ProjectStore) => void) {
+    this.onOpen = onOpen;
+    const rows = this.db.prepare('SELECT id FROM projects EXCEPT SELECT id FROM project_summaries').all() as { id: string }[];
+    const seed = this.welcomeState();
+    for (const { id } of rows) {
+      if (this.open.has(id) || (seed?.state === 'pending' && seed.project.id === id)) continue;
+      const store = this.tryOpen(id);
+      if (store) this.release(id, store);
+    }
   }
   list() {
     const seed = this.welcomeState();
     const pendingId = seed?.state === 'pending' ? seed.project.id : undefined;
-    return (this.db.prepare('SELECT id FROM projects').all() as Array<{ id: string }>).flatMap(({ id }) => {
+    const rows = this.db.prepare('SELECT p.id,s.summary FROM projects p LEFT JOIN project_summaries s ON p.id=s.id AND p.directory=s.directory').all() as { id: string; summary: string | null }[];
+    return rows.flatMap(({ id, summary }) => {
       if (id === pendingId) return [];
-      try { return [this.get(id).project()]; }
-      catch {
-        if (!this.unavailable.has(id)) {
-          this.unavailable.add(id);
-          this.event({ type: 'backend', projectId: id, payload: { status: 'project-unavailable', message: '项目文件缺失或损坏，其他项目仍可使用；恢复原目录后可重新打开。' } });
-        }
-        return [];
-      }
+      if (summary) return [JSON.parse(summary) as Project];
+      const store = this.open.get(id) ?? this.tryOpen(id);
+      return store ? [store.project()] : [];
     }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   private welcomeState(): WelcomeSeedState | undefined {
@@ -275,6 +371,7 @@ export class Catalog {
     if (manifest.id !== id) throw new Error('作品身份不匹配，未执行删除');
     const opened = this.open.get(id);
     if (opened) { opened.close(); this.open.delete(id); }
+    this.db.prepare('DELETE FROM project_summaries WHERE id=?').run(id);
     // Reopen read-only to verify the actual file, even if an earlier cached
     // connection referred to a file that was subsequently replaced externally.
     const check = new Database(join(directory, 'project.sqlite'), { readonly: true, fileMustExist: true });
@@ -343,12 +440,15 @@ export class Catalog {
     }
     if (recovered && this.eventWarning) { this.eventWarning = false; this.publish({ seq: 0, type: 'backend', payload: { status: 'event-journal-recovered', message: '通知记录已恢复，作品内容已同步。' } }); }
   }
+  eventCursor() {
+    return (this.db.prepare('SELECT coalesce(MAX(seq),0) AS seq FROM events').get() as { seq: number }).seq;
+  }
   events(after: number): AppEvent[] {
     if (!Number.isSafeInteger(after) || after < 0) throw new Error('事件游标无效');
     for (const store of this.open.values()) this.flushOutbox(store);
-    return (this.db.prepare('SELECT seq,value FROM events WHERE seq>? ORDER BY seq LIMIT 1000').all(after) as Array<{ seq: number; value: string }>).map(row => ({ ...JSON.parse(row.value), seq: row.seq }));
+    return (this.db.prepare('SELECT seq,value FROM events WHERE seq>? ORDER BY seq LIMIT ?').all(after, EVENT_PAGE_SIZE) as Array<{ seq: number; value: string }>).map(row => ({ ...JSON.parse(row.value), seq: row.seq }));
   }
-  close() { for (const store of this.open.values()) store.close(); this.db.close(); }
+  close() { for (const [id, store] of this.open) this.release(id, store); this.db.close(); }
 }
 
 export function artifactFilename(value: string) {

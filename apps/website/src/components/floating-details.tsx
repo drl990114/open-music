@@ -21,6 +21,9 @@ export function FloatingDetails({ className, children, onKeyDown }: {
   }, []);
 
   return <details className={className} ref={ref}
+    onClick={event => {
+      if (event.target instanceof Element && event.target.closest('a[href]')) event.currentTarget.open = false;
+    }}
     onBlur={event => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
     }}

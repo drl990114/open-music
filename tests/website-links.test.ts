@@ -44,9 +44,14 @@ describe('website public destinations', () => {
     expect(document.querySelector('.site-header-actions a')?.getAttribute('href')).toBe(githubRepositoryUrl);
     expect(document.querySelector('.main-nav a[href="#download"]')).not.toBeNull();
     expect(document.querySelector('#download')).not.toBeNull();
-    for (const entry of ['.hero-actions', '.listen-foot']) {
-      expect(document.querySelector(`${entry} a[href="#workflow-compare"]`)).not.toBeNull();
+    for (const target of ['listen', 'workflow-compare', 'practice', 'models']) {
+      expect(document.getElementById(target)).not.toBeNull();
+      for (const entry of ['.header-links', '.mobile-nav']) {
+        expect(document.querySelector(`${entry} a[href="#${target}"]`)).not.toBeNull();
+      }
     }
+    expect(document.querySelector('.listen-foot a[href="#workflow-compare"]')).not.toBeNull();
+    expect(document.querySelector('#download a[href="#desktop-walkthrough"]')).not.toBeNull();
   });
 
   it('links to the official release when the download mirror is unconfigured', () => {

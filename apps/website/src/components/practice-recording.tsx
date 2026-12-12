@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, LoaderCircle, Pause, Play, Repeat2 } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { preloadVisibleRecording } from '../lib/media-preload';
-import { auditionStarted } from '../lib/media-events';
+import { useAudition } from './use-audition';
 import { SynchronizedLoop } from '../lib/synchronized-loop';
 import type { SiteLocale } from '../lib/locale';
 import styles from './practice-examples.module.css';
@@ -18,16 +18,18 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
   const text = labels[locale];
   const url = `/practice/${instrument}.mp3`;
   const audioRef = useRef<HTMLAudioElement>(null);
+  const { begin, release } = useAudition();
   const player = useRef<SynchronizedLoop<'study'> | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
   const [failed, setFailed] = useState(false);
 
   const stopLoop = useCallback(() => {
+    release();
     if (!player.current) return;
     player.current.dispose();
     player.current = null;
     setStatus('idle');
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -38,19 +40,11 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
       if (!audio.paused) audio.pause();
       stopLoop();
     };
-    const stopForOtherAudition = (event: Event) => { if (event.target !== audio) stopLoop(); };
-    const stopForRecording = (event: Event) => { if (event.target instanceof HTMLMediaElement && !event.target.paused) stopLoop(); };
     study.addEventListener('toggle', stopClosedStudy);
-    document.addEventListener(auditionStarted, stopForOtherAudition);
-    document.addEventListener('play', stopForRecording, true);
-    window.addEventListener('pagehide', stopLoop);
     const stopPreload = preloadVisibleRecording(audio);
     return () => {
       stopPreload?.();
       study.removeEventListener('toggle', stopClosedStudy);
-      document.removeEventListener(auditionStarted, stopForOtherAudition);
-      document.removeEventListener('play', stopForRecording, true);
-      window.removeEventListener('pagehide', stopLoop);
       player.current?.dispose();
       player.current = null;
     };
@@ -67,8 +61,7 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
       current = new SynchronizedLoop(['study'], () => url, range, 'study');
       player.current = current;
       setStatus('loading');
-      audio.dispatchEvent(new Event(auditionStarted, { bubbles: true }));
-      document.querySelectorAll<HTMLMediaElement>('audio, video').forEach(media => { if (!media.paused) media.pause(); });
+      begin(stopLoop);
       const buffers = await current.prepare();
       if (player.current !== current) return;
       range.end = buffers[0].duration;
@@ -76,6 +69,7 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
       setStatus('playing');
     } catch {
       if (player.current !== current) return;
+      release();
       current?.dispose();
       player.current = null;
       setStatus('failed');

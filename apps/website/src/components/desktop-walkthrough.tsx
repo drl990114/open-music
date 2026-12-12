@@ -12,23 +12,23 @@ const videoLoadHints = { loading: 'lazy', preload: 'none' } as const;
 
 const copy = {
   'zh-CN': {
-    title: '循环两小节，再恢复原版', format: 'OpenMusic 0.0.2 · macOS 开发环境实录',
+    title: '循环与恢复', format: 'OpenMusic 0.0.2 · macOS 开发版实录',
     duration: '16.8 秒', chapters: '跳到操作', zoom: '放大操作区',
-    download: '下载原始 MP4', error: '这段实录未能在页面中播放。你可以阅读操作步骤，或下载原始 MP4。',
+    download: '下载 MP4', error: '这段实录未能在页面中播放。你可以阅读操作步骤，或下载 MP4。',
     steps: [
-      ['选中两小节', '在从本地导入的 100 BPM 慢练版里，拖选拨片贝斯的第 1–2 小节。'],
-      ['循环试听', '点「循环试听」，听贝斯和鼓组反复演奏这两小节。'],
-      ['恢复原版', '暂停，打开「历史」，恢复 136 BPM 的示范曲原版。慢练版仍保留在历史中。'],
+      ['选中两小节', '在 100 BPM 慢练版中，选中贝斯第 1–2 小节。'],
+      ['循环试听', '点「循环试听」，听贝斯和鼓组配合。'],
+      ['恢复原版', '暂停后从「历史」恢复 136 BPM 原版。慢练版也会保留。'],
     ],
   },
   en: {
-    title: 'Loop two bars, then restore the original', format: 'OpenMusic 0.0.2 · Recorded in development on macOS',
+    title: 'Loop and restore', format: 'OpenMusic 0.0.2 · macOS dev recording',
     duration: '16.8 sec', chapters: 'Jump to a step', zoom: 'Focus on the workspace',
     download: 'Download the MP4', error: 'This recording could not play here. Read the steps or download the MP4.',
     steps: [
-      ['Select two bars', 'In the imported 100 BPM practice score, select bars 1–2 on the pick bass staff.'],
-      ['Loop the selection', 'Choose Loop selection to hear the bass and drums repeat those bars together.'],
-      ['Restore the original', 'Pause and open History. Restore the 136 BPM original. The practice score stays in the project history.'],
+      ['Select two bars', 'Select bass bars 1–2 in the 100 BPM practice score.'],
+      ['Loop the selection', 'Choose Loop selection to hear the bass and drums together.'],
+      ['Restore the original', 'Pause and restore the 136 BPM original from History. The practice version stays available.'],
     ],
   },
 } as const;
@@ -71,7 +71,7 @@ export function DesktopWalkthrough({ locale }: { locale: SiteLocale }) {
   return <section id="desktop-walkthrough" tabIndex={-1} className={styles.walkthrough} aria-labelledby="desktop-walkthrough-title">
     <header className={styles.heading}>
       <div>
-        <p className="site-kicker">{text.format}</p>
+        <p className={styles.format}>{text.format}</p>
         <h3 id="desktop-walkthrough-title">{text.title}</h3>
       </div>
       <p className={styles.byline}>{demo.titles[locale]}<span aria-hidden="true"> / </span>{text.duration}</p>

@@ -6,7 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { createBackend, type Backend } from '../apps/desktop/src/backend/index.ts';
-import { Catalog } from '../apps/desktop/src/backend/store.ts';
+import { Catalog, ProjectStore } from '../apps/desktop/src/backend/store.ts';
 import { GenerationManager } from '../apps/desktop/src/backend/generation.ts';
 import type { AppEvent, ScoreRevision } from '../apps/desktop/src/shared/contracts.ts';
 
@@ -316,6 +316,63 @@ describe('local project persistence and revision isolation', () => {
     expect(next.project.directory).toContain('recovered-projects');
   });
 
+  it('uses closed project summaries on startup, bounds idle handles and avoids full history reads', async () => {
+    const { backend, options } = await setup();
+    const ids: string[] = [];
+    const read = vi.spyOn(ProjectStore.prototype, 'project');
+    const list = vi.spyOn(ProjectStore.prototype, 'list');
+    try {
+      for (let index = 0; index < 12; index++) {
+        const { project, conversations } = await backend.invoke('projects.create', { title: 'Project ' + index, template: 'piano' });
+        ids.push(project.id);
+        const db = new Database(join(project.directory, 'project.sqlite'));
+        try {
+          const insert = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)');
+          db.transaction(() => {
+            for (let count = 0; count < 20; count++) {
+              const common = { projectId: project.id, conversationId: conversations![0].id };
+              const runId = randomUUID();
+              insert.run('run', runId, JSON.stringify({ ...common, id: runId, status: 'completed' }));
+              for (const role of ['user', 'assistant']) {
+                const id = randomUUID();
+                insert.run('message', id, JSON.stringify({ ...common, id, runId, role, text: 'Hello' }));
+              }
+            }
+          })();
+        } finally { db.close(); }
+      }
+      expect(new Set(read.mock.contexts.filter(store => store instanceof ProjectStore && store.db.open)).size).toBeLessThanOrEqual(4);
+      await backend.close();
+      read.mockClear(); list.mockClear();
+      const reopened = await createBackend(options); backends.push(reopened);
+      expect(await reopened.invoke('projects.list', undefined)).toHaveLength(12);
+      expect(read).not.toHaveBeenCalled();
+      expect(list.mock.calls.filter(([kind]) => kind === 'run' || kind === 'message')).toHaveLength(0);
+      const detail = await reopened.invoke('projects.open', { projectId: ids[0], compact: true });
+      expect(detail.messages).toHaveLength(20);
+      expect(detail.runs).toHaveLength(20);
+      expect(new Set(read.mock.contexts).size).toBe(1);
+      expect(list.mock.calls.filter(([kind]) => kind === 'run' || kind === 'message')).toHaveLength(0);
+      await reopened.invoke('projects.update', { projectId: ids[0], title: 'Updated' });
+      expect((await reopened.invoke('projects.list', undefined)).find(p => p.id === ids[0])?.title).toBe('Updated');
+    } finally { list.mockRestore(); read.mockRestore(); }
+  });
+
+  it('revalidates an externally changed database and recovers tasks before the project is opened', async () => {
+    const { backend, options } = await setup();
+    const { project } = await backend.invoke('projects.create', { title: 'Old', template: 'piano' });
+    await backend.close();
+    const db = new Database(join(project.directory, 'project.sqlite'));
+    const id = randomUUID();
+    try {
+      db.prepare("UPDATE records SET value=json_set(value,'$.title','External title') WHERE kind='project'").run();
+      db.prepare("INSERT INTO records VALUES('run',?,?)").run(id, JSON.stringify({ id, projectId: project.id, status: 'running' }));
+    } finally { db.close(); }
+    const reopened = await createBackend(options); backends.push(reopened);
+    expect((await reopened.invoke('runs.events', { after: 0 })).some(event => event.runId === id && (event.payload as {status: string}).status === 'interrupted')).toBe(true);
+    expect((await reopened.invoke('projects.list', undefined))[0].title).toBe('External title');
+  });
+
   it('returns bounded metadata pages and fetches full historical scores only on demand', async () => {
     const { backend } = await setup();
     const created = await backend.invoke('projects.create', { title: 'Long history', template: 'piano' });
@@ -335,6 +392,8 @@ describe('local project persistence and revision isolation', () => {
       })();
     } finally { database.close(); }
     const compact = await backend.invoke('projects.open', { projectId: created.project.id, compact: true });
+    expect(created).not.toHaveProperty('eventCursor');
+    expect(compact.eventCursor).toBeGreaterThan(0);
     expect(compact.revisions.map(revision => revision.id)).toEqual([original.id]);
     expect(compact.revisionSummaries).toHaveLength(40);
     expect(compact.revisionSummaries!.every(revision => !('song' in revision) && !('identity' in revision))).toBe(true);

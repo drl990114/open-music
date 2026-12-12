@@ -1,32 +1,37 @@
 .hero-art {
-  align-self: end;
-  justify-self: end;
-  width: min(100%, 330px);
-  margin-block-end: clamp(30px, 4.65vw, 76px);
-  color: var(--hero-ink);
+  --sample-accent: var(--hero-glow);
+  --wave-color: #fff9ebb0;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 10px clamp(14px, 1.8vw, 30px);
+  align-items: center;
+  padding-block: clamp(18px, 1.8vw, 26px);
+  border-top: 1px solid #fff2e238;
 }
-.record-caption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 9px; color: #f4e7d9; font-size: 12px; font-weight: 560; letter-spacing: .07em; }
-.record-caption span { font: 12px/1.5 var(--font-mono); letter-spacing: .01em; }
-.record-credit-row { position: relative; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; border-top: 1px solid #f4e7d990; padding-top: 10px; }
-.record-audition { display: flex; align-items: center; min-height: 52px; gap: 11px; }
-.record-audition:focus-visible { outline-offset: 4px; border-radius: 3px; }
-.record-preview-icon { flex: none; display: grid; place-items: center; width: 39px; height: 39px; color: #33251e; background: #fff3dc; border-radius: 50%; }
-.record-preview-icon svg { margin-left: 2px; }
-.record-take { display: grid; gap: 3px; }
-.record-title { font: 520 clamp(21px, 2.1vw, 32px)/1.05 var(--font-editorial); letter-spacing: -.045em; }
-.record-title:lang(en) { font-weight: 480; }
-.record-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em; color: #f8eadd; font-size: 12px; line-height: 1.5; }
-.record-preview-time { font: 12px/1.3 var(--font-mono); }
-.record-notes { min-width: 0; }
-.record-notes summary { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; list-style: none; color: #f7e9d9; font-size: 13px; font-weight: 550; }
+.hero-art .site-cta-listen {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--hero-glow);
+  color: var(--om-dark-on-playback);
+}
+.hero-art .site-cta-listen:hover { background: #ffcea8; color: var(--om-dark-on-playback); }
+.record-take { display: grid; gap: 2px; }
+.record-title { font: 560 clamp(22px, 2.1vw, 32px)/1.15 var(--font-editorial); letter-spacing: -.04em; }
+.record-timeline { display: flex; align-items: center; gap: clamp(12px, 1.8vw, 28px); }
+.record-audition { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding-inline: 12px; font-size: 12px; font-weight: 560; border-radius: var(--om-control-radius); border: 1px solid #fff8ed5c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.record-audition:hover { border-color: var(--hero-glow); color: var(--hero-glow); }
+.record-notes summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; list-style: none; color: #f7e9d9; font-size: 12px; white-space: nowrap; }
+.record-notes summary:hover { color: var(--hero-glow); }
 .record-notes summary::-webkit-details-marker { display: none; }
 .record-notes .close-notes, .record-notes[open] .open-notes { display: none; }
 .record-notes[open] .close-notes { display: inline; }
-.record-notes[open] summary svg { transform: rotate(45deg); }
 .record-notes-sheet {
   position: absolute;
   z-index: 2;
-  right: 0;
+  left: 0;
+  border-radius: var(--om-panel-radius);
   bottom: calc(100% + 2px);
   width: max-content;
   max-width: 100%;
@@ -40,18 +45,22 @@
 .record-notes-sheet ul { display: grid; gap: 3px; margin: 7px 0 10px; font-size: 14px; }
 .record-specs { padding-top: 9px; border-top: 1px solid var(--line); font: 12px/1.5 var(--font-mono); }
 .record-specs span { color: var(--muted); }
-@media (max-width: 680px) {
-  .hero-art { justify-self: start; width: min(calc(100% - 2 * var(--site-gutter)), 360px); margin: clamp(52px, 13vw, 85px) var(--site-gutter) 22px; }
-  .record-title { font-size: 24px; }
-  .record-caption { margin-bottom: 5px; }
-  .record-credit-row { padding-top: 6px; }
+
+@media (max-width: 760px) {
+  .hero-art { grid-template-columns: auto 1fr auto; gap: 4px 12px; padding-block: 20px 14px; }
+  .hero-art .site-cta-listen { width: 44px; height: 44px; }
+  .record-timeline { grid-column: 1 / -1; grid-row: 2; }
+  .record-audition { padding-inline: 9px; }
 }
-@media (hover: hover) and (pointer: fine) {
-  .record-audition:hover .record-preview-icon { background: var(--hero-glow); }
-  .record-audition:hover .record-title, .record-notes summary:hover { color: var(--hero-glow); }
+@media (max-width: 440px) {
+  .record-notes summary svg { display: none; }
+  .record-notes summary { text-decoration: underline dotted #fff6; text-underline-offset: 3px; }
+}
+@media (max-width: 360px) {
+  .hero-art { column-gap: 8px; }
+  .record-audition svg { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .record-notes[open] .record-notes-sheet { animation: notes-in 150ms ease-out; }
-  .record-notes summary svg { transition: transform 150ms ease-out; }
+  .record-notes[open] .record-notes-sheet { animation: notes-in 180ms ease-out; }
 }
 @keyframes notes-in { from { opacity: .55; transform: translateY(4px); } }

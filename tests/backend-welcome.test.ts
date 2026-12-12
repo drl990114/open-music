@@ -253,16 +253,16 @@ describe('durable, editable welcome demo initialization', () => {
   it('preserves a save racing the update and downgrades the new arrangement to a review candidate', async () => {
     const { backend } = await setup();
     const welcome = await legacyWelcome(backend), original = welcome.revisions[0];
-    const write = storeModule.atomicFile;
+    const write = storeModule.stageFile;
     let racingSaveId: string | undefined;
     let race = true;
-    vi.spyOn(storeModule, 'atomicFile').mockImplementation(async (path, contents) => {
+    vi.spyOn(storeModule, 'stageFile').mockImplementation(async (path, contents) => {
       if (race && dirname(path) === join(welcome.project.directory, 'revisions')) {
         race = false;
         const saved = await adoptSnapshotFixture(backend, { projectId: welcome.project.id, baseRevisionId: original.id, snapshot: { ...original, editorRevision: 1, song: { ...original.song, title: 'This concurrent save wins' } } });
         racingSaveId = saved.id;
       }
-      await write(path, contents);
+      return write(path, contents);
     });
     const updated = (await backend.invoke('projects.welcome', { explicit: true }))!;
     expect(racingSaveId).toBeDefined();

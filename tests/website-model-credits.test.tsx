@@ -22,13 +22,17 @@ describe.each(['zh-CN', 'en'] as const)('%s model routes and credits', locale =>
     expect(song.textContent).toMatch(/FLAC.*ABC/);
     expect(song.querySelector('blockquote')?.textContent).toBeTruthy();
     expect(song.querySelector('details')?.textContent).toContain('HTTPS');
-    expect(song.querySelector(`a[href="/${locale === 'en' ? 'en' : 'zh'}/works/light-up-the-night"]`)).not.toBeNull();
-    expect(song.querySelector('a[href$="#deploy-the-accelerated-service"]')).not.toBeNull();
+    const listen = song.querySelector(`a[href="/${locale === 'en' ? 'en' : 'zh'}/works/light-up-the-night"]`)!;
+    expect(listen.closest('details')).toBeNull();
+    expect(song.querySelector('details a[href$="#deploy-the-accelerated-service"]')).not.toBeNull();
   });
 
   it('resolves each contents link and associates each recording with its own license', () => {
     const document = new JSDOM(renderToStaticMarkup(<CreditsPage locale={locale} />)).window.document;
     const contents = Array.from(document.querySelectorAll('nav a'));
+    const credits = document.querySelector('section[aria-labelledby="music-resources"]')!;
+    expect(credits.querySelector('p')?.textContent).toMatch(/GPT-6\.2 Astra.*GPT-6\.3 Astra/);
+    expect(credits.textContent?.match(/GPT-6\.3 Astra/g)).toHaveLength(1);
     expect(contents).toHaveLength(4);
     for (const link of contents) {
       const heading = document.querySelector(link.getAttribute('href')!);

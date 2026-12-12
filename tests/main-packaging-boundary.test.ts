@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 import config from '../electron.vite.config';
+import { API_METHODS, isApiMethod, isBackendMethod } from '../apps/desktop/src/shared/contracts';
 import packageJson from '../package.json';
 
 const root = resolve(import.meta.dirname, '..');
@@ -45,4 +46,16 @@ it('keeps native SQLite external and available as an unpacked production depende
   if (mode && typeof mode === 'object') expect(mode.exclude ?? []).not.toContain('better-sqlite3');
   expect(packageJson.dependencies['better-sqlite3']).toBeTruthy();
   expect(packageJson.build.asarUnpack).toContain('**/*.node');
+});
+
+it('keeps the public command list exhaustive and worker-only methods private', () => {
+  for (const method of API_METHODS) expect(isApiMethod(method)).toBe(true);
+  for (const name of ['__importFile', '__testProvider', '__close', 'constructor', 'toString', null]) {
+    expect(isApiMethod(name)).toBe(false);
+    expect(isBackendMethod(name)).toBe(false);
+  }
+  expect(isBackendMethod('projects.page')).toBe(true);
+  expect(isBackendMethod('providers.save')).toBe(false);
+  expect(isBackendMethod('music.preview')).toBe(false);
+  expect(isBackendMethod('exports.saveAs')).toBe(false);
 });

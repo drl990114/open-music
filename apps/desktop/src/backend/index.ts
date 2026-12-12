@@ -9,12 +9,13 @@ import { validateDocumentIdentity } from '@local-score/engine';
 import type { RawPart, SongDocument } from '@local-score/engine/model';
 import { createScoreSnapshot, documentHash } from '@local-score/score-tools/edits';
 import { exportScore, renderScoreWav } from '@local-score/score-tools/exporter';
-import { defaultSoundfont } from '@local-score/player-ui/soundfonts';
-import { defaultTrackSoundfonts } from '@local-score/player-ui/track-soundfonts';
+import { defaultSoundfont, defaultTrackSoundfonts } from '@local-score/engine/soundfonts';
 import { Catalog, ProjectStore, atomicFile, now, hashBytes, artifactFilename, type WelcomeSeed } from './store.ts';
 import { GenerationManager, testProvider, type GenerationOptions } from './generation.ts';
-import { MusicManager, musicScoreRevisionRecord, testMusicService } from './music.ts';
-import type { ApiMap, ApiMethod, AppEvent, Artifact, ArtifactFileInfo, ComposerDraft, Conversation, ExportFormat, Message, MixSettings, Project, ProjectDetail, ResolvedMusicService, Run, RunInput, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot, TemplateId, WorkspacePage } from '../shared/contracts.ts';
+import { RevisionRepository } from './revisions.ts';
+import { MusicManager, testMusicService } from './music.ts';
+import { isBackendMethod } from '../shared/contracts.ts';
+import type { ApiMap, BackendMethod, AppEvent, Artifact, ArtifactFileInfo, ComposerDraft, Conversation, ExportFormat, Message, MixSettings, ProjectDetail, ResolvedMusicService, Run, RunInput, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot, TemplateId, WorkspacePage } from '../shared/contracts.ts';
 import { SCORE_IMPORT_EXTENSIONS } from '../shared/file-formats.ts';
 import { MUSIC_LYRICS_MAX_LENGTH, MUSIC_STYLE_MAX_LENGTH, normalizeMusicServiceURL } from '../shared/music-service.ts';
 import { createWelcomeScore, WELCOME_SCORE_ID, WELCOME_SCORE_TITLE } from './welcome-score.ts';
@@ -105,7 +106,11 @@ export async function createBackend(options: BackendOptions) {
     let finish!: () => void;
     const pending = new Promise<void>(resolve => { finish = resolve; });
     operations.add(pending);
-    const complete = () => { operations.delete(pending); finish(); };
+    const complete = () => {
+      operations.delete(pending);
+      finish();
+      if (!closed && !operations.size) catalog.trimIdle(id => generations.isBusy(id) || music.isBusy(id));
+    };
     // Register before entering synchronous callbacks, but start accepted work
     // immediately so a subsequent close drains it rather than rejecting it.
     try { return Promise.resolve(work()).finally(complete); }
@@ -144,50 +149,14 @@ export async function createBackend(options: BackendOptions) {
       const project = store.project();
       const pages = Object.fromEntries((['revisions', 'candidates', 'messages', 'runs', 'artifacts'] as const).map(collection => [collection, page(store, { projectId: project.id, collection, limit: 20 })]));
       const current = project.currentRevisionId ? store.get<ScoreRevision>('revision', project.currentRevisionId) : undefined;
-      const activeRuns = (store.db.prepare("SELECT value FROM records WHERE kind='run' AND json_extract(value,'$.status') IN ('running','created') ORDER BY rowid DESC").all() as Array<{ value: string }>).map(row => JSON.parse(row.value) as Run);
+      const activeRuns = store.activeRuns();
       const runs = [...new Map([...(pages.runs.runs ?? []), ...activeRuns].map(run => [run.id, run])).values()];
-      return { project, revisions: current ? [current] : [], revisionSummaries: [...(pages.revisions.revisions ?? []), ...(pages.candidates.candidates ?? [])], messages: pages.messages.messages ?? [], runs, artifacts: pages.artifacts.artifacts ?? [], pages: Object.fromEntries(Object.entries(pages).map(([key, value]) => [key, { ...(value.nextCursor ? { nextCursor: value.nextCursor } : {}) }])), conversations: store.list<Conversation>('conversation'), ...optional };
+      return { eventCursor: catalog.eventCursor(), project, revisions: current ? [current] : [], revisionSummaries: [...(pages.revisions.revisions ?? []), ...(pages.candidates.candidates ?? [])], messages: pages.messages.messages ?? [], runs, artifacts: pages.artifacts.artifacts ?? [], pages: Object.fromEntries(Object.entries(pages).map(([key, value]) => [key, { ...(value.nextCursor ? { nextCursor: value.nextCursor } : {}) }])), conversations: store.list<Conversation>('conversation'), ...optional };
     }
     return { project: store.project(), revisions: store.list<ScoreRevision>('revision').reverse(), messages: store.list<Message>('message'), runs: store.list<Run>('run').reverse(), artifacts: store.list<Artifact>('artifact').reverse(), conversations: store.list<Conversation>('conversation'), ...optional };
   }
-  async function updateProject(store: ProjectStore, update: Partial<Project>) {
-    const project = { ...store.project(), ...update, updatedAt: now() };
-    store.put('project', 'current', project);
-    // SQLite is authoritative. project.json is a discoverable, rebuildable
-    // manifest; a failed cache sync must not report a committed revision as
-    // rejected and leave the renderer stuck on its former CAS base.
-    try { await atomicFile(join(store.directory, 'project.json'), JSON.stringify(project, null, 2)); }
-    catch {
-      catalog.event({ type: 'backend', projectId: project.id, payload: { status: 'project-manifest-warning', message: '作品已保存到数据库，但 project.json 清单同步失败。请检查项目目录写权限；修复后再次保存会重建清单。' } });
-    }
-    catalog.event({ type: 'project', projectId: project.id, payload: project });
-    return project;
-  }
-  async function writeRevision(store: ProjectStore, snapshot: ScoreSnapshot, info: Pick<ScoreRevision, 'source' | 'status' | 'summary' | 'parentId' | 'runId' | 'musicRunId' | 'changedMeasures' | 'changedPassages'> & { id?: string }, compareCurrent = false, previousDefaultTitle?: string) {
-    const checked = normalizeSnapshot(snapshot);
-    const revision: ScoreRevision = { ...checked, id: info.id ?? randomUUID(), projectId: store.project().id, createdAt: now(), hash: documentHash(checked.song), ...info };
-    if (info.source === 'ai-edit' && info.parentId) {
-      const parent = store.db.prepare("SELECT json_extract(value,'$.musicRunId') AS musicRunId FROM records WHERE kind='revision' AND id=?").get(info.parentId) as { musicRunId: string | null } | undefined;
-      if (parent?.musicRunId) revision.musicRunId = parent.musicRunId;
-    }
-    await atomicFile(join(store.directory, 'revisions', `${revision.id}.json`), JSON.stringify(revision));
-    store.transaction(() => {
-      if (compareCurrent) currentMatches(store, info.parentId);
-      store.put('revision', revision.id, revision);
-      if (info.source === 'song' && info.musicRunId) store.put(musicScoreRevisionRecord, info.musicRunId, revision.id);
-      if (revision.status === 'accepted') {
-        const project = store.project();
-        const title = project.title === previousDefaultTitle ? revision.song.title : project.title;
-        store.put('project', 'current', { ...project, title, currentRevisionId: revision.id, updatedAt: now() });
-      }
-    });
-    if (info.source === 'song' && info.musicRunId) {
-      catalog.event({ type: 'music', projectId: revision.projectId, runId: info.musicRunId, payload: { scoreRevisionId: revision.id } });
-    }
-    await updateProject(store, {});
-    return revision;
-  }
-  const generations = new GenerationManager({ catalog, resolveProvider: options.resolveProvider, createModel: options.createModel, saveCandidate: (store, snapshot, { run, ...info }) => writeRevision(store, snapshot, { ...info, source: run.kind === 'compose' ? 'generation' : 'ai-edit', status: 'candidate', parentId: run.baseRevisionId, runId: run.id }) });
+  const revisions = new RevisionRepository(catalog, normalizeSnapshot);
+  const generations = new GenerationManager({ catalog, resolveProvider: options.resolveProvider, createModel: options.createModel, saveCandidate: (store, snapshot, { run, ...info }) => revisions.write(store, snapshot, { ...info, source: run.kind === 'compose' ? 'generation' : 'ai-edit', status: 'candidate', parentId: run.baseRevisionId, runId: run.id }) });
   generations.recover();
   const music = new MusicManager({
     resolveService: options.resolveMusicService ?? (async () => { throw new Error('请先在设置中配置成歌服务'); }),
@@ -207,7 +176,7 @@ export async function createBackend(options: BackendOptions) {
     const project = store.project();
     const conversion = music.scoreBytes(store, run).then(bytes => {
       const song = importYue2Abc(bytes, project.title);
-      return writeRevision(store, createScoreSnapshot(song), {
+      return revisions.write(store, createScoreSnapshot(song), {
         source: 'song', status: 'candidate', summary: 'YuE2 歌曲旋律与和弦',
         parentId: project.currentRevisionId, musicRunId: run.id,
       });
@@ -250,7 +219,7 @@ export async function createBackend(options: BackendOptions) {
     const info = { id, source: 'manual' as const, parentId, summary: `内置示范曲新版编配 · Updated built-in arrangement · ${snapshot.song.title}` };
     if (pristine) {
       try {
-        await writeRevision(store, snapshot, { ...info, status: 'accepted' }, true, seed.project.title);
+        await revisions.write(store, snapshot, { ...info, status: 'accepted' }, true, seed.project.title);
         return;
       } catch (error) {
         // Saving while the update file was written wins. Offer the complete
@@ -258,7 +227,7 @@ export async function createBackend(options: BackendOptions) {
         if (store.project().currentRevisionId === parentId || store.get('revision', id)) throw error;
       }
     }
-    await writeRevision(store, snapshot, { ...info, status: 'candidate', summary: `${info.summary} · 待试听，当前修改保持不变 / Preview before applying; your edits are kept` });
+    await revisions.write(store, snapshot, { ...info, status: 'candidate', summary: `${info.summary} · 待试听，当前修改保持不变 / Preview before applying; your edits are kept` });
   }
   function welcome(explicit: boolean): Promise<ProjectDetail | null> {
     if (closed) return Promise.reject(new Error('后端已关闭'));
@@ -288,7 +257,7 @@ export async function createBackend(options: BackendOptions) {
       if (!store.get<ScoreRevision>('revision', seed.revisionId)) {
         if (store.project().currentRevisionId) throw new Error('示范曲已有编辑版本，初始化已停止，未替换当前曲谱。');
         const snapshot = welcomeSnapshot();
-        await writeRevision(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true, seed.project.title);
+        await revisions.write(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true, seed.project.title);
       }
       if (!store.get<ComposerDraft>('composer-draft', 'current')) store.put('composer-draft', 'current', { id: randomUUID(), prompt: '', kind: 'edit', version: 2 });
       catalog.completeWelcome(seed);
@@ -299,9 +268,6 @@ export async function createBackend(options: BackendOptions) {
     welcomeTask = task; welcomeTaskExplicit = explicit;
     void task.finally(() => { if (welcomeTask === task) welcomeTask = undefined; }).catch(() => undefined);
     return task;
-  }
-  function currentMatches(store: ProjectStore, expected: string | undefined) {
-    if (store.project().currentRevisionId !== expected) throw new Error('当前曲谱版本已变化，请先保存或重新加载，不能覆盖其他修改');
   }
   async function readSoundfont(input: NonNullable<MixSettings['soundfont']>) {
     let raw = input.sf2Url;
@@ -372,9 +338,10 @@ export async function createBackend(options: BackendOptions) {
     const entry = { controller, task }; activeExports.add(entry);
     try { return await task; } finally { activeExports.delete(entry); }
   }
-  function invoke<K extends ApiMethod>(method: K, raw: ApiMap[K]['input']): Promise<ApiMap[K]['output']>;
+  function invoke<K extends BackendMethod>(method: K, raw: ApiMap[K]['input']): Promise<ApiMap[K]['output']>;
   function invoke(method: string, raw: unknown): Promise<unknown>;
   async function invoke(method: string, raw: unknown): Promise<unknown> {
+    if (!isBackendMethod(method)) throw new Error(`此方法由桌面主进程处理：${method}`);
     if (method === 'projects.delete') {
       if (closed) throw new Error('后端已关闭');
       const { projectId } = projectInput.strict().parse(raw);
@@ -388,166 +355,148 @@ export async function createBackend(options: BackendOptions) {
       deletion = task;
       return task;
     }
-    return operate(() => execute(method, raw));
+    return operate<ApiMap[typeof method]['output']>(() => handlers[method](raw));
   }
-  async function execute(method: string, raw: unknown): Promise<unknown> {
-    if (closed) throw new Error('后端已关闭');
-    let output: unknown;
-    switch (method) {
-      case 'projects.list': output = catalog.list(); break;
-      case 'projects.welcome': {
-        const result = await welcome(z.object({ explicit: z.boolean().optional() }).strict().parse(raw ?? {}).explicit ?? false);
-        if (result) music.recover(catalog.get(result.project.id));
-        output = result;
-        break;
-      }
-      case 'projects.create': {
-        const input = z.object({ title, template: z.enum(['piano', 'guitar', 'band']), constraints: z.string().max(16000).default('') }).parse(raw);
-        const store = await catalog.create(input);
-        await writeRevision(store, createScoreSnapshot(templateScore(input.template, input.title)), { source: 'manual', status: 'accepted', summary: '创建空白曲谱' });
-        output = detail(store); break;
-      }
-      case 'projects.open': {
-        const input = projectInput.extend({ compact: z.boolean().optional() }).parse(raw);
-        const store = catalog.get(input.projectId);
-        music.recover(store);
-        output = detail(store, input.compact);
-        break;
-      }
-      case 'projects.page': { const input = pageInput.parse(raw); output = page(catalog.get(input.projectId), input); break; }
-      case 'drafts.save': {
-        const { projectId, draft } = projectInput.extend({ draft: composerDraftSchema }).parse(raw);
-        catalog.get(projectId).put('composer-draft', 'current', draft);
-        output = draft; break;
-      }
-      case 'conversations.list': output = catalog.get(projectInput.parse(raw).projectId).list<Conversation>('conversation'); break;
-      case 'conversations.messages': {
-        const input = projectInput.extend({ conversationId: uuid }).parse(raw);
-        const store = catalog.get(input.projectId);
-        store.require<Conversation>('conversation', input.conversationId);
-        output = store.list<Message>('message').filter(message => message.conversationId === input.conversationId); break;
-      }
-      case 'projects.update': {
-        const { projectId, ...update } = projectInput.extend({ title: title.optional(), constraints: z.string().max(16000).optional() }).parse(raw);
-        output = await updateProject(catalog.get(projectId), update); break;
-      }
-      case 'revisions.get': { const input = projectInput.extend({ revisionId: uuid }).parse(raw); output = catalog.get(input.projectId).require<ScoreRevision>('revision', input.revisionId); break; }
-      case 'revisions.adopt': {
-        const input = projectInput.extend({ revisionId: uuid, expectedCurrentRevisionId: uuid.optional(), allowStaleBase: z.boolean().optional() }).parse(raw);
-        const store = catalog.get(input.projectId); currentMatches(store, input.expectedCurrentRevisionId);
-        const revision = store.require<ScoreRevision>('revision', input.revisionId);
-        if (revision.status !== 'candidate') throw new Error('只能采用候选版本');
-        if (revision.parentId !== store.project().currentRevisionId && !input.allowStaleBase) throw new Error('候选基于旧版本，请先试听并确认采用完整候选，或在最新版本上重新生成');
-        const accepted = { ...revision, status: 'accepted' as const };
-        await atomicFile(join(store.directory, 'revisions', `${revision.id}.json`), JSON.stringify(accepted));
-        store.transaction(() => {
-          currentMatches(store, input.expectedCurrentRevisionId);
-          if (store.require<ScoreRevision>('revision', revision.id).status !== 'candidate') throw new Error('候选状态已变化');
-          store.put('revision', accepted.id, accepted);
-          store.put('project', 'current', { ...store.project(), currentRevisionId: accepted.id, updatedAt: now() });
-        });
-        await updateProject(store, {}); output = accepted; break;
-      }
-      case 'revisions.discard': {
-        const input = projectInput.extend({ revisionId: uuid }).parse(raw); const store = catalog.get(input.projectId);
-        const revision = store.require<ScoreRevision>('revision', input.revisionId);
-        if (revision.status !== 'candidate') throw new Error('只能丢弃未采用候选');
-        revision.status = 'discarded';
-        const unlinkedRun = store.transaction(() => {
-          store.put('revision', revision.id, revision);
-          if (revision.source === 'song' && revision.musicRunId && store.get(musicScoreRevisionRecord, revision.musicRunId) === revision.id) {
-            store.delete(musicScoreRevisionRecord, revision.musicRunId);
-            return revision.musicRunId;
-          }
-        });
-        if (unlinkedRun) catalog.event({ type: 'music', projectId: input.projectId, runId: unlinkedRun, payload: { scoreRevisionId: null } });
-        await atomicFile(join(store.directory, 'revisions', `${revision.id}.json`), JSON.stringify(revision));
-        catalog.event({ type: 'project', projectId: input.projectId, payload: store.project() }); output = undefined; break;
-      }
-      case 'revisions.restore': {
-        const input = projectInput.extend({ revisionId: uuid, expectedCurrentRevisionId: uuid.optional() }).parse(raw); const store = catalog.get(input.projectId);
-        currentMatches(store, input.expectedCurrentRevisionId); const source = store.require<ScoreRevision>('revision', input.revisionId);
-        if (source.status !== 'accepted') throw new Error('只能恢复已经采用的历史版本，候选请通过采用操作检查版本冲突');
-        output = await writeRevision(store, { ...source, editorRevision: source.editorRevision + 1 }, { source: 'restore', status: 'accepted', parentId: store.project().currentRevisionId, musicRunId: source.musicRunId, summary: `恢复版本 ${source.createdAt}` }, true); break;
-      }
-      case 'runs.create': {
-        const input = runInput.parse(raw);
-        const normalized: RunInput = { ...input, ...(input.snapshot ? { snapshot: normalizeSnapshot(input.snapshot) } : {}) } as RunInput;
-        // Always anchor full composition candidates as well as edits to the
-        // current persisted revision so a late result cannot overwrite work.
-        normalized.baseRevisionId ??= catalog.get(input.projectId).project().currentRevisionId;
-        output = await generations.create(normalized); break;
-      }
-      case 'runs.request': {
-        const { projectId, runId } = projectInput.extend({ runId: uuid }).parse(raw);
-        const store = catalog.get(projectId);
-        const run = store.get<Run>('run', runId);
-        const message = store.page<Message>('message', {
-          limit: 1,
-          where: "json_extract(value, '$.runId') = ? AND json_extract(value, '$.role') = 'user'",
-          parameters: [runId],
-        }).items[0] ?? null;
-        const scope = !message?.context?.length && store.get<{ input: Pick<RunInput, 'scope'> }>('run-internal', runId)?.input.scope;
-        if (scope && (scope.partIds.length || scope.measureIds.length)) throw new Error('此任务使用旧版曲谱范围。请在当前曲谱上重新选择片段，再发起修改。');
-        output = run && message ? { run, message } : null;
-        break;
-      }
-      case 'runs.cancel': { const input = projectInput.extend({ runId: uuid }).parse(raw); output = generations.cancel(input.projectId, input.runId); break; }
-      case 'runs.resume': { const input = projectInput.extend({ runId: uuid }).parse(raw); output = await generations.resume(input.projectId, input.runId); break; }
-      case 'runs.events': output = catalog.events(z.object({ after: z.number().int().min(0) }).parse(raw).after); break;
-      case 'music.list': {
-        const { projectId, cursor, limit } = musicPageInput.parse(raw);
-        const store = catalog.get(projectId);
-        music.recover(store);
-        output = music.list(store, { cursor, limit });
-        break;
-      }
-      case 'music.create': {
-        const input = musicRunInput.parse(raw);
-        output = await music.create(catalog.get(input.projectId), input);
-        break;
-      }
-      case 'music.get': case 'music.createScore': {
-        const { projectId, runId } = musicRunIdentifier.parse(raw);
-        const store = catalog.get(projectId);
-        output = method === 'music.get' ? music.get(store, runId) : await scoreFromSong(store, runId);
-        break;
-      }
-      case 'music.resume': {
-        const { projectId, runId } = musicRunIdentifier.parse(raw);
-        output = await music.resume(catalog.get(projectId), runId);
-        break;
-      }
-      case 'music.cancel': {
-        const { projectId, runId } = musicRunIdentifier.parse(raw);
-        output = await music.cancel(catalog.get(projectId), runId);
-        break;
-      }
-      case 'music.prefer': {
-        const { projectId, assetId } = musicAssetIdentifier.parse(raw);
-        await music.prefer(catalog.get(projectId), assetId);
-        break;
-      }
-      case 'music.lyrics.get': {
-        const { projectId, assetId } = musicAssetIdentifier.parse(raw);
-        output = music.lyrics(catalog.get(projectId), assetId);
-        break;
-      }
-      case 'music.lyrics.save': {
-        const checked = musicLyricsSaveInput.safeParse(raw);
-        if (!checked.success) throw new Error('歌词行或时间格式无效。');
-        const { projectId, assetId, lines } = checked.data;
-        output = music.lyrics(catalog.get(projectId), assetId, lines);
-        break;
-      }
-      case 'exports.create': output = await exportArtifact(projectInput.extend({ revisionId: uuid, format: z.enum(['json', 'gp', 'mid', 'wav']), mix: mixSchema.optional() }).parse(raw)); break;
-      default: throw new Error(`此方法由桌面主进程处理：${method}`);
-    }
-    return output;
-  }
+
+  // Deletion has a separate exclusive gate above. Every other local command
+  // validates untrusted input here and must return its declared public type.
+  const handlers = {
+    'projects.list': async () => {
+      return catalog.list();
+    },
+    'projects.welcome': async (raw) => {
+      const result = await welcome(z.object({ explicit: z.boolean().optional() }).strict().parse(raw ?? {}).explicit ?? false);
+      if (result) music.recover(catalog.get(result.project.id));
+      return result;
+    },
+    'projects.create': async (raw) => {
+      const { compact, ...input } = z.object({ title, template: z.enum(['piano', 'guitar', 'band']), constraints: z.string().max(16000).default(''), compact: z.boolean().optional() }).parse(raw);
+      const store = await catalog.create(input);
+      await revisions.write(store, createScoreSnapshot(templateScore(input.template, input.title)), { source: 'manual', status: 'accepted', summary: '创建空白曲谱' });
+      return detail(store, compact);
+    },
+    'projects.open': async (raw) => {
+      const input = projectInput.extend({ compact: z.boolean().optional() }).parse(raw);
+      const store = catalog.get(input.projectId);
+      music.recover(store);
+      return detail(store, input.compact);
+    },
+    'projects.page': async (raw) => {
+      const input = pageInput.parse(raw);
+      return page(catalog.get(input.projectId), input);
+    },
+    'drafts.save': async (raw) => {
+      const { projectId, draft } = projectInput.extend({ draft: composerDraftSchema }).parse(raw);
+      catalog.get(projectId).put('composer-draft', 'current', draft);
+      return draft;
+    },
+    'conversations.list': async (raw) => {
+      return catalog.get(projectInput.parse(raw).projectId).list<Conversation>('conversation');
+    },
+    'conversations.messages': async (raw) => {
+      const input = projectInput.extend({ conversationId: uuid }).parse(raw);
+      const store = catalog.get(input.projectId);
+      store.require<Conversation>('conversation', input.conversationId);
+      return (store.db.prepare("SELECT value FROM records WHERE kind='message' AND json_extract(value,'$.conversationId')=? ORDER BY rowid")
+        .all(input.conversationId) as { value: string }[]).map(row => JSON.parse(row.value) as Message);
+    },
+    'projects.update': async (raw) => {
+      const { projectId, ...update } = projectInput.extend({ title: title.optional(), constraints: z.string().max(16000).optional() }).parse(raw);
+      return revisions.updateProject(catalog.get(projectId), update);
+    },
+    'revisions.get': async (raw) => {
+      const input = projectInput.extend({ revisionId: uuid }).parse(raw);
+      return catalog.get(input.projectId).require<ScoreRevision>('revision', input.revisionId);
+    },
+    'revisions.adopt': async (raw) => {
+      const input = projectInput.extend({ revisionId: uuid, expectedCurrentRevisionId: uuid.optional(), allowStaleBase: z.boolean().optional() }).parse(raw);
+      return revisions.decide(input, 'accepted');
+    },
+    'revisions.discard': async (raw) => {
+      await revisions.decide(projectInput.extend({ revisionId: uuid }).parse(raw), 'discarded');
+    },
+    'revisions.restore': async (raw) => {
+      return revisions.restore(projectInput.extend({ revisionId: uuid, expectedCurrentRevisionId: uuid.optional() }).parse(raw));
+    },
+    'runs.create': async (raw) => {
+      const input = runInput.parse(raw);
+      const normalized: RunInput = { ...input, snapshot: input.snapshot && normalizeSnapshot(input.snapshot) };
+      // Always anchor full composition candidates as well as edits to the
+      // current persisted revision so a late result cannot overwrite work.
+      normalized.baseRevisionId ??= catalog.get(input.projectId).project().currentRevisionId;
+      return generations.create(normalized);
+    },
+    'runs.request': async (raw) => {
+      const { projectId, runId } = projectInput.extend({ runId: uuid }).parse(raw);
+      const store = catalog.get(projectId);
+      const run = store.get<Run>('run', runId);
+      const message = store.page<Message>('message', {
+        limit: 1,
+        where: "json_extract(value, '$.runId') = ? AND json_extract(value, '$.role') = 'user'",
+        parameters: [runId],
+      }).items[0] ?? null;
+      const scope = !message?.context?.length && store.get<{ input: Pick<RunInput, 'scope'> }>('run-internal', runId)?.input.scope;
+      if (scope && (scope.partIds.length || scope.measureIds.length)) throw new Error('此任务使用旧版曲谱范围。请在当前曲谱上重新选择片段，再发起修改。');
+      return run && message ? { run, message } : null;
+    },
+    'runs.cancel': async (raw) => {
+      const input = projectInput.extend({ runId: uuid }).parse(raw);
+      return generations.cancel(input.projectId, input.runId);
+    },
+    'runs.resume': async (raw) => {
+      const input = projectInput.extend({ runId: uuid }).parse(raw);
+      return generations.resume(input.projectId, input.runId);
+    },
+    'runs.events': async (raw) => {
+      return catalog.events(z.object({ after: z.number().int().min(0) }).parse(raw).after);
+    },
+    'music.list': async (raw) => {
+      const { projectId, cursor, limit } = musicPageInput.parse(raw);
+      const store = catalog.get(projectId);
+      music.recover(store);
+      return music.list(store, { cursor, limit });
+    },
+    'music.create': async (raw) => {
+      const input = musicRunInput.parse(raw);
+      return music.create(catalog.get(input.projectId), input);
+    },
+    'music.get': async (raw) => {
+      const { projectId, runId } = musicRunIdentifier.parse(raw);
+      return music.get(catalog.get(projectId), runId);
+    },
+    'music.createScore': async (raw) => {
+      const { projectId, runId } = musicRunIdentifier.parse(raw);
+      return scoreFromSong(catalog.get(projectId), runId);
+    },
+    'music.resume': async (raw) => {
+      const { projectId, runId } = musicRunIdentifier.parse(raw);
+      return music.resume(catalog.get(projectId), runId);
+    },
+    'music.cancel': async (raw) => {
+      const { projectId, runId } = musicRunIdentifier.parse(raw);
+      return music.cancel(catalog.get(projectId), runId);
+    },
+    'music.prefer': async (raw) => {
+      const { projectId, assetId } = musicAssetIdentifier.parse(raw);
+      await music.prefer(catalog.get(projectId), assetId);
+    },
+    'music.lyrics.get': async (raw) => {
+      const { projectId, assetId } = musicAssetIdentifier.parse(raw);
+      return music.lyrics(catalog.get(projectId), assetId);
+    },
+    'music.lyrics.save': async (raw) => {
+      const checked = musicLyricsSaveInput.safeParse(raw);
+      if (!checked.success) throw new Error('歌词行或时间格式无效。');
+      const { projectId, assetId, lines } = checked.data;
+      return music.lyrics(catalog.get(projectId), assetId, lines);
+    },
+    'exports.create': async (raw) => {
+      return exportArtifact(projectInput.extend({ revisionId: uuid, format: z.enum(['json', 'gp', 'mid', 'wav']), mix: mixSchema.optional() }).parse(raw));
+    },
+  } satisfies { [K in Exclude<BackendMethod, 'projects.delete'>]: (raw: unknown) => Promise<ApiMap[K]['output']> };
   return {
     invoke,
-    importFile(input: { name: string; bytes: Uint8Array; projectId?: string }) { return operate(async () => {
+    importFile(input: { name: string; bytes: Uint8Array; projectId?: string; compact?: boolean }) { return operate(async () => {
       if (!input.projectId && catalog.storageError()) throw new Error(catalog.storageError());
       if (input.bytes.byteLength > 64 * 1024 * 1024) throw new Error('导入文件不能超过 64 MiB');
       const extension = extname(input.name).toLowerCase();
@@ -564,8 +513,8 @@ export async function createBackend(options: BackendOptions) {
       const store = input.projectId ? catalog.get(input.projectId) : await catalog.create({ title: song.title || basename(input.name), template: 'piano', constraints: '' });
       const imported = join(store.directory, 'imports'); await mkdir(imported, { recursive: true });
       await atomicFile(join(imported, `${randomUUID()}${extension}`), input.bytes);
-      await writeRevision(store, createScoreSnapshot(song), { source: 'import', status: 'accepted', parentId: store.project().currentRevisionId, summary: `导入 ${basename(input.name)}` });
-      return detail(store);
+      await revisions.write(store, createScoreSnapshot(song), { source: 'import', status: 'accepted', parentId: store.project().currentRevisionId, summary: `导入 ${basename(input.name)}` });
+      return detail(store, input.compact);
     }); },
     artifactPath(projectId: string, artifactId: string) { return operate(async () => {
       const store = catalog.get(projectId); const artifact = store.require<Artifact>('artifact', uuid.parse(artifactId));

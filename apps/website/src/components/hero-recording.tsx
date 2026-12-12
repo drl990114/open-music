@@ -1,6 +1,8 @@
-import { Plus } from 'lucide-react';
+'use client';
+
+import { CircleHelp } from 'lucide-react';
 import { demo } from '../lib/demo';
-import type { SiteLocale } from '../lib/locale';
+import { useSampleRecording } from './sample-player';
 import { HeroListenLink } from './hero-listen-link';
 import { FloatingDetails } from './floating-details';
 import './hero-recording.css';
@@ -11,21 +13,24 @@ const credits = {
     instruments: ['拨片贝斯', '主音吉他', '节奏吉他', '鼓组', '风琴'],
   },
   en: {
-    caption: 'Original recording', notes: 'Liner notes', close: 'Close notes', parts: 'Instrumentation', bars: 'bars',
+    caption: 'Demo', notes: 'Liner notes', close: 'Close notes', parts: 'Instrumentation', bars: 'bars',
     instruments: ['Picked bass', 'Lead guitar', 'Rhythm guitar', 'Drums', 'Organ'],
   },
 };
 
-export function HeroRecording({ locale }: { locale: SiteLocale }) {
+export function HeroRecording() {
+  const { locale, heroTimeline, time, failure } = useSampleRecording();
   const text = credits[locale];
   return (
-    <div className="hero-art">
-      <p className="record-caption">{text.caption} <span>{demo.tempo} BPM</span></p>
-      <div className="record-credit-row">
-        <HeroListenLink locale={locale} bassCue />
+    <div className="hero-art" role="group" aria-label={demo.titles[locale]} data-hero-enter="3">
+      <HeroListenLink />
+      <div className="record-take">
+        <strong className="record-title">{demo.titles[locale]}</strong>
         <FloatingDetails className="record-notes">
           <summary>
-            <span className="open-notes">{text.notes}</span><span className="close-notes">{text.close}</span><Plus size={15} aria-hidden="true" />
+            {text.caption} · {demo.tempo} BPM
+            <span className="sr-only open-notes">{text.notes}</span><span className="sr-only close-notes">{text.close}</span>
+            <CircleHelp size={13} aria-hidden="true" />
           </summary>
           <div className="record-notes-sheet">
             <p>{text.parts}</p>
@@ -34,6 +39,9 @@ export function HeroRecording({ locale }: { locale: SiteLocale }) {
           </div>
         </FloatingDetails>
       </div>
+      <div className="record-timeline">{heroTimeline}{time}</div>
+      <HeroListenLink bassCue />
+      {failure}
     </div>
   );
 }

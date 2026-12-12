@@ -8,15 +8,14 @@ import { resolveLocale } from '@local-score/player-ui/i18n';
 import { BackendClient } from './backend-client';
 import { ProviderVault, atomicWrite, type SecretCipher } from './vault';
 import { MusicServiceVault } from './music-service-vault';
-import { MUSIC_PREVIEW_PATH, MusicPreview, type MusicFileInfo } from './music-preview';
+import { MUSIC_PREVIEW_PATH, MusicPreview } from './music-preview';
 import { isTrustedRenderer, resolveAsset, safeError } from './security';
 import { attachWindowChrome, readWindowState, windowChromeOptions } from './window-chrome';
-import { API_METHODS, type AppEvent, type AppSettings, type ProviderInput } from '../shared/contracts';
-import type { ArtifactFileInfo, ProjectDetail } from '../shared/contracts';
+import { isApiMethod, type AppEvent, type AppSettings, type ProviderInput } from '../shared/contracts';
+import type { ProjectDetail } from '../shared/contracts';
 import { SCORE_IMPORT_EXTENSIONS } from '../shared/file-formats';
 import { exportDestination, exportDialogOptions, saveArtifactCopy, saveWavWithCredits } from './file-delivery';
 import { defaultProjectsDirectory, readSettings, SettingsStore } from './settings';
-import type { ProjectsDirectoryState } from '../backend/store';
 import { ProjectFileOperations, trashProjectDirectory } from './project-files';
 import { AppUpdates, detectLinuxUpdatePackage } from './app-updates';
 import { configureDevelopmentDataRoot } from './dev-data-root';
@@ -41,7 +40,6 @@ let updates: AppUpdates;
 let restoreBackend: (() => Promise<void>) | undefined;
 let recoveringBackend: Promise<void> | undefined;
 const developmentURL = process.env.ELECTRON_RENDERER_URL;
-const allowedMethods = new Set<string>(API_METHODS);
 const identifiers = z.object({ projectId: z.string().uuid(), artifactId: z.string().uuid() }).strict();
 const musicIdentifiers = z.object({ projectId: z.string().uuid(), assetId: z.string().uuid() }).strict();
 const musicPreview = new MusicPreview(developmentURL);
@@ -126,18 +124,18 @@ async function importScore(input: unknown) {
   if ((await stat(file)).size > 32 * 1024 * 1024) throw new Error('曲谱文件不能超过 32 MiB');
   const bytes = new Uint8Array(await readFile(file));
   await preferences.settled();
-  return backend!.invoke('__importFile', { ...parsed, name: basename(file), bytes });
+  return backend!.invoke('__importFile', { ...parsed, name: basename(file), bytes, compact: true });
 }
 
-async function openProject(action: () => Promise<unknown>) {
+async function openProject(action: () => Promise<ProjectDetail | null>) {
   const sequence = ++projectOpenSequence;
-  const detail = await action() as ProjectDetail | null;
+  const detail = await action();
   if (detail?.project && sequence === projectOpenSequence && !closeRequested && !quitting) musicPreview.activate(detail.project.id);
   return detail;
 }
 
 async function handleCommand(method: string, input: unknown): Promise<unknown> {
-  if (!allowedMethods.has(method)) throw new Error('未知的应用命令');
+  if (!isApiMethod(method)) throw new Error('未知的应用命令');
   await recoveringBackend;
   if (!method.startsWith('settings.') && method !== 'window.getState') await preferences.settled();
   switch (method) {
@@ -163,7 +161,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
     case 'projects.create':
     case 'projects.welcome': {
       await preferences.settled();
-      return openProject(() => backend!.invoke(method, input));
+      return openProject(() => backend!.forward(method, input));
     }
     case 'projects.open': {
       await preferences.settled();
@@ -184,7 +182,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
     case 'exports.saveAs': return projectFiles.export(async () => {
       const settings = preferences.value;
       const params = identifiers.parse(input);
-      const artifact = await backend!.invoke('__artifactInfo', params) as ArtifactFileInfo;
+      const artifact = await backend!.invoke('__artifactInfo', params);
       const result = await dialog.showSaveDialog(window!, exportDialogOptions(artifact, settings.language));
       if (result.canceled || !result.filePath) return false;
       const destination = exportDestination(result.filePath, artifact.format);
@@ -195,7 +193,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
     case 'music.preview': return projectFiles.export(async () => {
       if (closeRequested || quitting) throw new Error('应用正在关闭');
       const params = musicIdentifiers.parse(input);
-      return musicPreview.authorize(params.projectId, async () => await backend!.invoke('__musicAssetInfo', params) as MusicFileInfo);
+      return musicPreview.authorize(params.projectId, async () => await backend!.invoke('__musicAssetInfo', params));
     });
     case 'music.clearPreview': {
       const { projectId, leave } = z.object({ projectId: z.string().uuid(), leave: z.literal(true).optional() }).strict().parse(input);
@@ -204,7 +202,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
     }
     case 'music.saveAs': return projectFiles.export(async () => {
       const params = musicIdentifiers.parse(input);
-      const asset = await backend!.invoke('__musicAssetInfo', params) as MusicFileInfo;
+      const asset = await backend!.invoke('__musicAssetInfo', params);
       const result = await dialog.showSaveDialog(window!, exportDialogOptions(asset, preferences.value.language));
       if (result.canceled || !result.filePath) return false;
       await saveArtifactCopy(asset.path, exportDestination(result.filePath, asset.format), asset);
@@ -227,7 +225,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
       }
       return currentSettings();
     }
-    default: await preferences.settled(); return backend!.invoke(method, input);
+    default: await preferences.settled(); return backend!.forward(method, input);
   }
 }
 
@@ -244,7 +242,7 @@ async function bootstrap() {
   const settings = await readSettings(settingsPath(), () => defaultProjectsDirectory(dataRoot, () => join(app.getPath('documents'), 'OpenMusic')), systemLanguage);
   preferences = new SettingsStore(settings, {
     save: next => atomicWrite(settingsPath(), next),
-    changeDirectory: async directory => await backend!.invoke('__setProjectsDirectory', directory) as ProjectsDirectoryState,
+    changeDirectory: async directory => await backend!.invoke('__setProjectsDirectory', directory),
     restoreDirectory: async previous => { await backend!.invoke('__restoreProjectsDirectory', previous); },
     commitDirectory: directory => backend!.setProjectsDirectory(directory),
   });

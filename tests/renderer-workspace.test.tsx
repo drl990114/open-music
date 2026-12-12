@@ -60,10 +60,19 @@ describe('workspace revision boundary', () => {
     await click(container.querySelectorAll('.om-score-tabs button')[1]!);
     expect(container.querySelector('.om-score-tabs button')?.getAttribute('aria-pressed')).toBe('false');
     expect(container.querySelectorAll('.om-score-tabs button')[1]?.getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('.om-segment button')?.getAttribute('aria-pressed')).toBe('true');
-    await click(container.querySelectorAll('.om-segment button')[1]!);
-    expect(container.querySelector('.om-segment button')?.getAttribute('aria-pressed')).toBe('false');
-    expect(container.querySelectorAll('.om-segment button')[1]?.getAttribute('aria-pressed')).toBe('true');
+    const [original, candidate] = container.querySelectorAll<HTMLButtonElement>('.om-segment button');
+    expect(original?.textContent).toBe('Original');
+    expect(candidate?.textContent).toBe('Candidate');
+    expect(candidate?.getAttribute('aria-pressed')).toBe('true');
+    expect(original?.getAttribute('aria-pressed')).toBe('false');
+    await click(original!);
+    expect(candidate?.getAttribute('aria-pressed')).toBe('false');
+    expect(original?.getAttribute('aria-pressed')).toBe('true');
+    const details = container.querySelector<HTMLDetailsElement>('.om-candidate-banner details')!;
+    expect(details.open).toBe(false);
+    await click(details.querySelector('summary'));
+    expect(details.open).toBe(true);
+    expect(original?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('submits the saved base without creating a manual revision', async () => {

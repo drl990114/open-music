@@ -22,10 +22,9 @@
     }
   }
   .homepage :is(.om-button, [data-motion-link]) {
-    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, scale 180ms var(--site-ease);
+    transition: background-color var(--om-hover-duration) ease, color var(--om-hover-duration) ease, border-color var(--om-hover-duration) ease, scale 180ms var(--site-ease);
   }
   .homepage .om-button:not(:disabled):active:not(:focus-visible) { scale: .975; }
-  .homepage [data-hero-enter='0'] { animation: home-enter 400ms var(--site-ease) both; }
   .homepage [data-hero-enter='2'] { animation: home-fade 300ms 55ms var(--site-ease) both; }
   .homepage [data-hero-enter='1'] span { animation: headline-rise 540ms var(--site-ease) both; }
   .homepage [data-hero-enter='1'] span + span { animation-delay: 45ms; }
@@ -55,7 +54,6 @@
   }
 }
 .homepage :is(a, button, summary, input):focus-visible { animation: none; transition: none; }
-@keyframes home-enter { from { opacity: .65; transform: translateY(9px); } to { opacity: 1; transform: none; } }
 @keyframes headline-rise { from { opacity: .78; transform: translateY(.1em); } to { opacity: 1; transform: none; } }
 @keyframes home-fade { from { opacity: .65; } to { opacity: 1; } }
 @keyframes page-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }

@@ -139,7 +139,12 @@ it('appends band inspiration without overwriting a brief and undoes its text', a
   await mount();
   const textarea = container.querySelector('textarea')!;
   await input(textarea, 'My own melody  ');
+  const inspiration = container.querySelector<HTMLElement>('#home-ideas')!;
+  expect(inspiration.hidden).toBe(true);
+  await click(button('Ideas and outline'));
+  expect(inspiration.hidden).toBe(false);
   await click(container.querySelector('.om-idea-guitar'));
+  expect(inspiration.hidden).toBe(true);
   expect(textarea.value).toMatch(/^My own melody {2}\n\nWrite a gentle folk band/);
   expect(container.querySelector('.om-home-ensemble')?.textContent).toContain('Choose instruments and style in the music assistant');
   await click(button('Undo'));

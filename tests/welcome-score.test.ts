@@ -82,6 +82,7 @@ describe('original Daybreak welcome score', () => {
     const second = createWelcomeScore();
     expect(second).toEqual(song);
     song.parts[0].measures[0].voices[0].beats[0].notes[0].fret = 20;
+    song.parts[1].measures[35].voices[0].beats[0].notes[0].bend!.points[1].tone = 100;
     expect(createWelcomeScore()).toEqual(second);
   });
 
@@ -138,6 +139,42 @@ describe('original Daybreak welcome score', () => {
       if (id !== 0) expect(meanVelocity(finale)).toBeGreaterThan(meanVelocity(chorus) + 4);
     }
     expect(new Set(song.parts[1].measures.map(measure => JSON.stringify(measure.voices))).size).toBeGreaterThan(30);
+  });
+
+  it('connects lead phrases, mirrors the organ and lands the bass climb on the kick', () => {
+    const song = createWelcomeScore();
+    const plan = compilePerformance(song);
+    for (const bar of [16, 36]) {
+      expect(playedBar(plan, 1, bar).at(-1)).toMatchObject({ pitch: 74, eighth: 6, length: 3 });
+      expect(onsets(playedBar(plan, 1, bar + 1))).not.toContain(0);
+    }
+    const organ = phrase(song, 4, 24).map(beat => Math.max(...beat.pitches));
+    expect(organ).toEqual([71, 69, 67]);
+    const response = playedBar(plan, 1, 25);
+    expect(response[0].eighth).toBe(4);
+    expect(response.map(note => note.pitch)).toEqual(organ.reverse());
+    const climb = playedBar(plan, 0, 29).filter(note => note.eighth <= 4);
+    expect(climb.map(note => note.pitch)).toEqual([28, 35, 38, 40, 43, 47]);
+    expect(climb.some(note => note.length === 0.5)).toBe(true);
+    expect(onsets(playedBar(plan, 3, 29, 36))).toContain(climb.at(-1)!.eighth);
+  });
+
+  it('reproduces the lead guitar pitch changes after importing the website score', async () => {
+    const song = createWelcomeScore();
+    const imported = await importGuitarPro(await readFile(new URL('../apps/website/public/scores/daybreak-drive.gp', import.meta.url)));
+    const notes = song.parts[1].measures.flatMap(measure => measure.voices[0].beats.map(beat => beat.notes[0]));
+    notes.forEach((note, index) => {
+      if (note.hp || note.slide) expect(notes[index + 1].string).toBe(note.string);
+    });
+    const pitchChanges = (score: SongDocument) => compilePerformance(score).events.flatMap(event =>
+      event.type === 'bend' && event.partId === 1 && event.value !== 8192
+        ? [{ tick: event.tick, key: event.key, value: event.value }] : []);
+    const changes = pitchChanges(song);
+    // The slide into the solo, the whole-step bend and the held final note.
+    const bars = new Set(changes.map(change => Math.floor(change.tick / 3840) + 1));
+    for (const bar of [32, 36, 48]) expect(bars.has(bar)).toBe(true);
+    expect(imported.parts[1].measures[35].voices[0].beats[0].notes[0].bend?.tone).toBe(200);
+    expect(pitchChanges(imported)).toEqual(changes);
   });
 
   it('carries the bass line between attacks and across barlines up to each planned stop', () => {
@@ -279,6 +316,7 @@ describe('original Daybreak welcome score', () => {
     expect(recording.includes(createHash('sha256').update(bytes).digest('hex'))).toBe(true);
     expect(websiteDemo.audioSha256Prefix).toBe(createHash('sha256').update(recording).digest('hex').slice(0, 16));
     expect(websiteDemo.tempo).toBe(plan.tempos[0].bpm);
+    expect(websiteDemo.arrangementModel).toBe(WELCOME_SCORE_ARRANGEMENT.arrangementModel);
     expect(websiteDemo.tracks).toBe(song.parts.length);
     expect(score.parts.map(part => part.instrumentId)).toEqual(song.parts.map(part => part.instrumentId));
     expect(score.parts.map(part => part.measures.length)).toEqual(song.parts.map(part => part.measures.length));

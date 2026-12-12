@@ -42,6 +42,23 @@ function fixture(bars = 16): SongDocument {
 }
 afterEach(() => vi.unstubAllGlobals());
 describe("independent notation adapter", () => {
+  it("keeps selection independent of playback and retains the host accent as a fallback", () => {
+    const dom = new JSDOM("<main><div></div></main>");
+    vi.stubGlobal("document", dom.window.document);
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("Worker", undefined);
+    const container = document.querySelector("div")!;
+    const view = new IndependentNotationView({ container, onContextSelection: vi.fn(), onSeek: vi.fn() });
+    const styles = view.shadow.querySelector("style")!.textContent.replace(/\s+/g, "");
+    expect(styles).toMatch(/\.score-context-range\{[^}]*var\(--score-accent,var\(--color-accent,/);
+    for (const selector of [".score-loop", ".score-playhead"]) {
+      const rule = styles.split(selector + "{")[1]?.split("}")[0];
+      expect(rule).toContain("var(--score-playback-accent,var(--color-accent,");
+    }
+    view.destroy();
+    dom.window.close();
+  });
+
   it("renders visible subsets in score order and invalidates layout caches at the same document revision", () => {
     const song = fixture(8), renderer = new IndependentNotationRenderer();
     for (const [partId, name] of [[12, "Piano"], [18, "Bass"]] as const)

@@ -48,13 +48,6 @@ export function useRecordingLink() {
   }
 
   const audioEvents = {
-    onPlay(event: SyntheticEvent<HTMLAudioElement>) {
-      const current = event.currentTarget;
-      if (current.paused) return;
-      current.ownerDocument.querySelectorAll<HTMLMediaElement>('audio,video').forEach(other => {
-        if (other !== current && !other.paused) other.pause();
-      });
-    },
     onWaiting(event: SyntheticEvent<HTMLAudioElement>) {
       if (!event.currentTarget.paused) setPlayback('loading');
     },

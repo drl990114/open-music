@@ -1,14 +1,14 @@
 .showcase {
-  --demo-screen: #252421;
-  --demo-panel: #1e1d1a;
+  --demo-screen: #1f2221;
+  --demo-panel: #1c1f1e;
   --demo-line: #ffffff29;
   --demo-text: #f8f4eb;
   --demo-muted: #c0bab0;
-  --demo-coral: #ff9274;
+  --demo-coral: var(--signal);
   --demo-ink: #292620;
   --demo-caption: #625c53;
   --demo-paper-line: #cfc8bc;
-  --demo-accent: #ad3b24;
+  --demo-accent: var(--om-playback);
   color: var(--demo-ink);
 }
 
@@ -79,7 +79,7 @@
   isolation: isolate;
   overflow: clip;
   border: 1px solid #25231f;
-  border-radius: 4px;
+  border-radius: var(--om-panel-radius);
   background: var(--demo-screen);
   color: var(--demo-text);
   box-shadow: 0 18px 34px -20px #4e382f60;
@@ -127,9 +127,9 @@
 .scoreStatus { color: var(--demo-muted); font-size: .76rem; }
 .scoreStatus > span { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--demo-coral); }
 
-.revisions { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--demo-line); border-radius: 3px; }
-.revisions button { min-height: 44px; padding: 3px 12px; border-radius: 2px; color: var(--demo-muted); font-size: .76rem; }
-.revisions button[aria-pressed='true'] { background: #f4e9d7; color: #29211c; }
+.revisions { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--demo-line); border-radius: var(--om-control-radius); }
+.revisions button { min-height: 44px; padding: 3px 12px; border-radius: 6px; color: var(--demo-muted); font-size: .76rem; }
+.revisions button[aria-pressed='true'] { background: var(--surface); color: #29211c; }
 
 .paper {
   position: relative;
@@ -139,8 +139,8 @@
   min-height: 150px;
   padding: clamp(12px, 2vw, 25px);
   container-type: inline-size;
-  border-radius: 2px;
-  background: #f7f1e4;
+  border-radius: 6px;
+  background: var(--surface);
   color: #282521;
   color-scheme: light;
 }
@@ -152,8 +152,8 @@
 /* Four equal measures form one system. Narrow score paper folds at the third measure. */
 .notation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; margin-block: 14px 0; color: #29251f; }
 .measure { display: block; width: 100%; overflow: visible; fill: currentColor; }
-.measure[data-selected] { background: #eed6b8; box-shadow: inset 0 2px #af4329, inset 0 -1px #ba7557; }
-.measure[data-selected] + .measure[data-selected] { border-inline-start: 1px dashed #bd9277; }
+.measure[data-selected] { background: var(--om-selection-soft); box-shadow: inset 0 2px var(--om-selection), inset 0 -1px #84b1a4; }
+.measure[data-selected] + .measure[data-selected] { border-inline-start: 1px dashed #77aa9b; }
 .staff { stroke: #968979; stroke-width: .85; }
 .barline, .endline { stroke: #443c34; stroke-width: 1; }
 .endline { stroke-width: 2.8; }
@@ -163,10 +163,10 @@
 .chord { font: 600 15px var(--font-editorial); }
 .barNumber { fill: #655849; font: 9px var(--font-mono); }
 .stem { fill: none; stroke: currentColor; stroke-width: 1.5; }
-.beatMark rect { fill: #b6462819; stroke: #99573c; stroke-width: .7; stroke-dasharray: 2 2; }
-.beatMark text { fill: #883b23; font: 650 10px var(--font-mono); }
-.rest { fill: var(--demo-accent); }
-.comparisonNote { margin-block-start: 6px; color: #71402d; font: 550 .75rem/1.55 var(--font-sans); }
+.beatMark rect { fill: #176a5919; stroke: var(--om-selection); stroke-width: .7; stroke-dasharray: 2 2; }
+.beatMark text { fill: var(--om-selection); font: 650 10px var(--font-mono); }
+.rest { fill: var(--om-selection); }
+.comparisonNote { margin-block-start: 6px; color: var(--om-selection); font: 550 .75rem/1.55 var(--font-sans); }
 
 @container (max-width: 430px) {
   .notation { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
@@ -190,7 +190,7 @@
 .clip { display: flex; gap: 3px; align-items: center; padding-inline: 7%; border-inline-start: 1px solid #ffffff1f; background: #302f2a; }
 .clip i { flex: 1; height: 2px; background: #b0a58d; transform: translateY(calc((3 - var(--pitch)) * 1.25px)); }
 .track[data-part='lead'] .clip i { background: #e1caba; }
-.clip[data-selected] { background: #593a2d; box-shadow: inset 0 1px #c87a5f; }
+.clip[data-selected] { background: var(--om-dark-selection-soft); box-shadow: inset 0 1px var(--om-dark-selection); }
 .clip i[data-rest] { visibility: hidden; }
 
 .assistant {
@@ -216,9 +216,10 @@
   grid-column: 2;
   width: fit-content;
   padding: 3px 7px;
-  border: 1px solid #806153;
-  border-radius: 3px;
-  color: var(--demo-coral);
+  border: 1px solid #558672;
+  border-radius: var(--om-control-radius);
+  color: var(--om-dark-selection);
+  background: var(--om-dark-selection-soft);
   font-size: .76rem;
 }
 .result { grid-column: 3; grid-row: 1; display: flex; align-items: flex-start; gap: 6px; color: var(--demo-muted); font-size: .8125rem; line-height: 1.75; }
@@ -333,7 +334,7 @@
   .staticTakes > div { min-width: 0; padding: 16px; border: 1px solid var(--demo-paper-line); container-type: inline-size; }
   .staticTakes audio { width: 100%; }
   .staticTakes a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-  .staticTakes .notation { margin: 0; padding: 8px; border-radius: 2px; background: #f7f1e4; }
+  .staticTakes .notation { margin: 0; padding: 8px; border-radius: 6px; background: var(--surface); }
 }
 
 .compareControls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-block-end: 12px; }
@@ -342,12 +343,12 @@
   padding-inline: 12px;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--om-control-radius);
   background: var(--demo-coral);
   color: var(--demo-panel);
 }
 @media (hover: hover) and (pointer: fine) {
-  .compareControls .auditionButton:hover { background: #ffa58c; color: var(--demo-panel); }
+  .compareControls .auditionButton:hover { background: #ffcea8; color: var(--demo-panel); }
 }
 .auditionButton:focus-visible { outline: 2px solid var(--demo-coral); outline-offset: 2px; }
 .audioError { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; flex-basis: 100%; color: var(--demo-muted); font-size: .8125rem; }

@@ -1,0 +1,25 @@
+/* Shared semantic colors. Playback follows time, selection describes the edit. */
+:root {
+  /* The website also uses these over dark photography within a light page. */
+  --om-dark-playback: #ffb681;
+  --om-dark-on-playback: #2b180d;
+  --om-dark-selection: #91d6bc;
+  --om-dark-selection-soft: #253f36;
+  --om-control-radius: 8px;
+  --om-panel-radius: 12px;
+  --om-hover-duration: 140ms;
+}
+:root, [data-theme="light"] {
+  --om-playback: #b34523;
+  --om-on-playback: #fff;
+  --om-selection: #176a59;
+  --om-on-selection: #fff;
+  --om-selection-soft: #e0efe8;
+}
+[data-theme="dark"] {
+  --om-playback: var(--om-dark-playback);
+  --om-on-playback: var(--om-dark-on-playback);
+  --om-selection: var(--om-dark-selection);
+  --om-on-selection: #102b22;
+  --om-selection-soft: var(--om-dark-selection-soft);
+}

@@ -31,10 +31,14 @@
   border-radius: var(--radius-control);
   background: var(--surface-inset);
 }
+.om-music-run-actions .ui-button[aria-expanded="true"] {
+  color: var(--om-on-playback);
+  background: var(--playback-accent);
+}
 .om-music-preview p { margin: 0; color: var(--muted); font-size: var(--om-type-caption); overflow-wrap: anywhere; }
 .om-music-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .om-music-preview-heading > .ui-button { flex-shrink: 0; }
-.om-music-preview audio { display: block; width: 100%; min-width: 0; }
+.om-music-preview audio { display: block; width: 100%; min-width: 0; accent-color: var(--playback-accent); }
 .om-music-feedback { margin: 8px 0 0; overflow-wrap: anywhere; }
 .om-music-results > .om-music-service-state { margin-top: 10px; }
 .om-music-runs { padding: 0; margin: 0 0 12px; list-style: none; }

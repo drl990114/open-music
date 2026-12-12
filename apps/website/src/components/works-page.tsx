@@ -17,16 +17,16 @@ export const worksMetadata = {
 };
 const copy = {
   'zh-CN': {
-    skip: '跳到主要内容', home: '官网首页', tracks: '轨', bars: '小节', download: '下载曲谱',
+    skip: '跳到主要内容', home: '官网首页', intro: '试听全曲，下载曲谱。', tracks: '轨', bars: '小节', download: '下载曲谱',
     credits: '录音与创作来源', back: '回到试听室', open: '单曲页', next: '下一首',
-    gpImport: '在 OpenMusic 点「导入曲谱」，选择下载的 .gp 文件。',
-    abcImport: '在 OpenMusic 导入下载的 .abc，可查看人声旋律、器乐旋律与和弦。',
+    gpImport: '在 OpenMusic 点「导入曲谱」，选择 .gp 文件。',
+    abcImport: '导入 .abc 查看人声、器乐旋律与和弦。',
   },
   en: {
-    skip: 'Skip to main content', home: 'Homepage', tracks: 'tracks', bars: 'bars', download: 'Download score',
+    skip: 'Skip to main content', home: 'Homepage', intro: 'Listen to full tracks and download the scores.', tracks: 'tracks', bars: 'bars', download: 'Download score',
     credits: 'Recording and model credits', back: 'Back to the listening room', open: 'Track page', next: 'Next track',
-    gpImport: 'In OpenMusic, choose Import score and select the downloaded .gp file.',
-    abcImport: 'Import the downloaded .abc file in OpenMusic to see the vocal melody, instrumental melody, and chords.',
+    gpImport: 'Choose Import score in OpenMusic and select the .gp file.',
+    abcImport: 'Import the .abc file to see the vocal and instrumental melodies and chords.',
   },
 };
 
@@ -101,9 +101,9 @@ export function WorksPage({ locale, selected }: { locale: SiteLocale; selected?:
             <span><small>{text.next}</small><strong>{nextWork.notes[locale].title}</strong></span><ArrowRight size={21} aria-hidden="true" />
           </Link>}
         </> : <>
-          <div className={styles.intro}><h1>{collection}</h1><p>{worksMetadata[locale].description}</p></div>
+          <div className={styles.intro}><h1>{collection}</h1><p>{text.intro}</p></div>
           <div className={styles.works}>
-            {works.map((work, index) => <WorkArticle locale={locale} work={work} key={work.slug} eager={index === 0} />)}
+            {works.map((work, index) => <WorkArticle locale={locale} work={work} key={work.slug} eager={index < 2} />)}
           </div>
         </>}
       </main>

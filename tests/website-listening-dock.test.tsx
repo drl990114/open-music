@@ -12,7 +12,8 @@ let host: HTMLDivElement;
 let root: Root;
 let audio: HTMLAudioElement;
 let control: HTMLButtonElement;
-let notifyVisibility: (visible: boolean) => void;
+let observed: Set<Element>;
+let notifyVisibility: (visible: boolean, target?: Element) => void;
 let paused: boolean;
 const dock = () => host.querySelector<HTMLElement>('[data-listening-dock]');
 
@@ -26,11 +27,12 @@ function Page() {
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  observed = new Set();
   vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-      notifyVisibility = visible => callback([{ isIntersecting: visible }]);
+    constructor(callback: (entries: { isIntersecting: boolean; target: Element }[]) => void) {
+      notifyVisibility = (visible, target = control) => callback([{ isIntersecting: visible, target }]);
     }
-    observe() {}
+    observe(target: Element) { observed.add(target); }
     disconnect() {}
   });
   route.path = '/en';
@@ -140,7 +142,7 @@ it('preserves the new playback control when a different recording starts', async
   dock()!.querySelector('button')!.focus();
   const trigger = document.createElement('button');
   const next = document.createElement('audio');
-  Object.defineProperty(next, 'paused', { value: false });
+  Object.defineProperties(next, { paused: { value: false }, pause: { value: vi.fn() } });
   host.prepend(trigger, next);
   trigger.focus();
   await act(() => { next.dispatchEvent(new Event('play')); });
@@ -159,7 +161,7 @@ it('keeps a new recording active if resuming the previous dock fails late', asyn
   next.dataset.recordingTitle = 'Encore';
   next.dataset.recordingArtwork = '/cover.webp';
   next.dataset.recordingControl = control.id;
-  Object.defineProperty(next, 'paused', { value: false });
+  Object.defineProperties(next, { paused: { value: false }, pause: { value: vi.fn() } });
   host.prepend(next);
   control.focus();
   await act(() => { next.dispatchEvent(new Event('play')); });
@@ -206,4 +208,20 @@ it('releases paused dock controls on return, on another audition, and on navigat
   await act(() => root.render(<Page />));
   await act(() => notifyVisibility(false));
   expect(dock()).toBeNull();
+});
+
+it('keeps the dock hidden whenever either control for the same recording is visible', async () => {
+  const hero = document.createElement('a');
+  hero.dataset.recordingFor = control.id;
+  host.prepend(hero);
+  await act(() => audio.play());
+  expect(observed).toEqual(new Set([control, hero]));
+  await act(() => notifyVisibility(true, hero));
+  await act(() => notifyVisibility(false, control));
+  expect(dock()).toBeNull();
+  await act(() => notifyVisibility(true, control));
+  await act(() => notifyVisibility(false, hero));
+  expect(dock()).toBeNull();
+  await act(() => notifyVisibility(false, control));
+  expect(dock()).not.toBeNull();
 });

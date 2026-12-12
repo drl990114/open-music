@@ -136,7 +136,22 @@ export class IndependentNotationView {
     this.playbackScroll = new PlaybackScroll(this.viewport);
     const style = document.createElement("style");
     const fontUrl = JSON.stringify(config.fontUrl ?? "/assets/Bravura.woff2");
-    style.textContent = `@font-face{font-family:alphaTab;src:url(${fontUrl}) format('woff2');font-display:block}.at{font-family:alphaTab!important}.independent-score{position:relative;min-width:280px;color:var(--score-ink,#242626);outline:none}.independent-score:focus-visible{outline:2px solid var(--color-accent,#d09b49);outline-offset:-2px}.independent-score[data-selectable=true]{user-select:none;touch-action:pan-y}.independent-score[data-selecting=true]{cursor:crosshair;touch-action:none}.independent-score[data-theme=dark] .score-fragment{filter:invert(1) hue-rotate(180deg)}.score-fragment{position:absolute;left:0;overflow:visible}.score-fragment svg{display:block;overflow:visible}.score-selection{position:absolute;inset:0;pointer-events:none;z-index:2}.score-context-range{position:absolute;border:1px solid var(--color-accent,#d09b49);background:color-mix(in srgb,var(--color-accent,#d09b49) 16%,transparent);border-radius:4px;box-sizing:border-box}.score-playhead{position:absolute;pointer-events:none;z-index:3;display:none;width:2px;background:var(--color-accent,#d09b49)}.score-loop{position:absolute;display:none;pointer-events:none;box-sizing:border-box;z-index:3;width:2px;border-top:6px solid currentColor;background:currentColor;color:var(--color-accent,#d09b49)}.score-loop-end{border-top:0;border-bottom:6px solid currentColor}`;
+    style.textContent = `
+      @font-face{font-family:alphaTab;src:url(${fontUrl}) format('woff2');font-display:block}
+      .at{font-family:alphaTab!important}
+      .independent-score{position:relative;min-width:280px;color:var(--score-ink,#242626);outline:none}
+      .independent-score:focus-visible{outline:2px solid var(--score-accent,var(--color-accent,#d09b49));outline-offset:-2px}
+      .independent-score[data-selectable=true]{user-select:none;touch-action:pan-y}
+      .independent-score[data-selecting=true]{cursor:crosshair;touch-action:none}
+      .independent-score[data-theme=dark] .score-fragment{filter:invert(1) hue-rotate(180deg)}
+      .score-fragment{position:absolute;left:0;overflow:visible}
+      .score-fragment svg{display:block;overflow:visible}
+      .score-selection{position:absolute;inset:0;pointer-events:none;z-index:2}
+      .score-context-range{position:absolute;border-top:2px solid var(--score-accent,var(--color-accent,#d09b49));background:color-mix(in srgb,var(--score-accent,var(--color-accent,#d09b49)) 14%,transparent);border-radius:0 0 4px 4px;box-sizing:border-box}
+      .score-playhead{position:absolute;pointer-events:none;z-index:3;display:none;width:2px;background:var(--score-playback-accent,var(--color-accent,#d09b49))}
+      .score-loop{position:absolute;display:none;pointer-events:none;box-sizing:border-box;z-index:3;width:2px;border-top:6px solid currentColor;background:currentColor;color:var(--score-playback-accent,var(--color-accent,#d09b49))}
+      .score-loop-end{border-top:0;border-bottom:6px solid currentColor}
+    `;
     this.body = document.createElement("div");
     this.body.className = "independent-score";
     this.body.dataset.selectable = String(config.contextSelection !== false);

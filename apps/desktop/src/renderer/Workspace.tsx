@@ -3,7 +3,7 @@ import { instrumentsForTemplate, isMusicStyleId } from '@local-score/music-gener
 import { GenerationPreferences, instrumentLabel, musicStyleLabel } from './GenerationPreferences';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronRight, Clock3, Download, Eye, FileMusic, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import type { AppSettings, Artifact, ComposerDraft, ComposerExecution, ExportFormat, Message, ProjectDetail, ProviderProfile, Run, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment, WorkspaceCollection } from '../shared/contracts';
+import type { AppSettings, ComposerDraft, Message, ProjectDetail, ProviderProfile, Run, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment } from '../shared/contracts';
 import { PlayerPane, type PlayerHandle } from './PlayerPane';
 import { CandidateChanges } from './CandidateChanges';
 import { PassagePicker } from './PassagePicker';
@@ -11,28 +11,35 @@ import { SkillPicker, type BuiltinSkillId } from './SkillPicker';
 import { MusicDialog, type MusicDialogHandle, type MusicDraft } from './MusicDialog';
 import { MusicPreviewSession, RecordingPlayback, type RecordingReference } from './recording-playback';
 import { RecordingLyrics } from './RecordingLyrics';
-import { currentRevision, errorMessage, SaveQueue } from './state';
+import { currentRevision, errorMessage } from './state';
 import { Button, Dialog, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
 import { generationValidation, measureRangeLabel, runStage, scoreOverview, WORKSPACE_PAGE_SIZE } from './workspace-utils';
-import { captureScoreContext, findScorePassage, migrateScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, scoreContextLineage } from './score-context';
+import { captureScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, scoreContextLineage } from './score-context';
 import { documentHash } from '@local-score/engine/document';
 import type { ScoreContextSelection } from '@local-score/engine';
 import { requiresApiKey } from '../shared/provider-presets';
 import { requiredModelRoles } from '../shared/model-readiness';
 
+import { useProjectSync } from './workspace/useProjectSync';
+import { useComposerDraft, withoutLegacyScope } from './workspace/useComposerDraft';
+import { useRevisionPreview } from './workspace/useRevisionPreview';
+import { useWorkspaceExport } from './workspace/useWorkspaceExport';
+import { isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
+
 export interface WorkspaceHandle { flush(): Promise<void> }
-const wavWithCreditsSaved: [string, string] = [
-  'WAV 和采样署名文件（.credits.txt）已保存到所选文件夹。',
-  'The WAV and its sample credits (.credits.txt) were saved to the selected folder.',
-];
 interface Props {
   initial: ProjectDetail; initialPrompt?: string; profiles: ProviderProfile[]; settings: AppSettings; theme: 'light' | 'dark'; t: Translate;
-  onImport(): void; onSettings(): void; onMusicSettings?(reopen: () => void): void; onProjectsChanged(): void;
+  onImport(): void; onSettings(): void; onMusicSettings?(reopen: () => void): void; onProjectsChanged(): void; onChatOpenChange?(open: boolean): void;
 }
-export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ initial, initialPrompt = '', profiles, settings, theme, t, onImport, onSettings, onMusicSettings = onSettings, onProjectsChanged }, ref) {
-  const [detail, setDetail] = useState(initial);
+export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ initial, initialPrompt = '', profiles, settings, theme, t, onImport, onSettings, onMusicSettings = onSettings, onProjectsChanged, onChatOpenChange }, ref) {
+  const [error, setError] = useState('');
+  const {
+    detail, setDetail, refresh, invalidateRefresh, mounted, loadPage, loadingPages,
+    historyQuery, setHistoryQuery, historySource, setHistorySource, historyVisible, setHistoryVisible,
+    artifactQuery, setArtifactQuery, artifactFormat, setArtifactFormat, artifactsVisible, setArtifactsVisible,
+  } = useProjectSync(initial, onProjectsChanged, setError);
   const [initialSnapshot, setInitialSnapshot] = useState(() => currentRevision(initial.revisions, initial.project.currentRevisionId));
   const [snapshot, setSnapshot] = useState<ScoreSnapshot | undefined>(initialSnapshot);
   const [currentId, setCurrentId] = useState(initial.project.currentRevisionId);
@@ -42,7 +49,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const [passagePicker, setPassagePicker] = useState<{ replacingId?: string; selection?: ScoreContextSelection }>();
   const [startingSelectionLoop, setStartingSelectionLoop] = useState(false);
   const selectionLoopPending = useRef(false);
-  const [previewContext, setPreviewContext] = useState<ScoreContextAttachment>();
   const preview = useRef<PlayerHandle>(null);
   const musicDialog = useRef<MusicDialogHandle>(null);
   const musicDraft = useRef<MusicDraft>({ style: '', lyrics: '' });
@@ -65,47 +71,21 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     if (!initial.project.builtinDemo) return false;
     try { return localStorage.getItem(`openmusic.demo-help.${initial.project.id}`) !== 'dismissed'; } catch { return true; }
   });
-  const [previewId, setPreviewId] = useState<string>();
-  const [previewMode, setPreviewMode] = useState<'candidate' | 'original'>('candidate');
-  const [previewPassage, setPreviewPassage] = useState<number>();
-  const [previewEpoch, setPreviewEpoch] = useState(0);
   const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | null>(null);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ text: [string, string]; warnings?: string[] }>();
   const localizedNotice = notice && [t(...notice.text), ...(notice.warnings ?? []).map(warning => localizeDiagnostic(warning, t))].join('\n');
-  const [historyQuery, setHistoryQuery] = useState('');
-  const [historySource, setHistorySource] = useState('all');
-  const [historyVisible, setHistoryVisible] = useState(WORKSPACE_PAGE_SIZE);
-  const [artifactQuery, setArtifactQuery] = useState('');
-  const [artifactFormat, setArtifactFormat] = useState('all');
-  const [artifactsVisible, setArtifactsVisible] = useState(WORKSPACE_PAGE_SIZE);
-  const [exportingFormat, setExportingFormat] = useState<ExportFormat>();
-  const [applyConfirmation, setApplyConfirmation] = useState<{ revisionId: string; currentId?: string }>();
-  const [discardId, setDiscardId] = useState<string>();
   const [replacedDraft, setReplacedDraft] = useState<Pick<ComposerDraft, 'prompt' | 'kind' | 'execution' | 'context'>>();
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const chatToggle = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [draft, setDraft] = useState<ComposerDraft>(() => migrateScoreContext({ ...(initial.composerDraft ?? {
-    id: crypto.randomUUID(), prompt: initialPrompt,
-    kind: (initial.revisionSummaries ?? initial.revisions).some(revision => revision.source === 'import' || revision.source === 'generation' || revision.source === 'ai-edit') || initialSnapshot?.song.parts.some(part => part.measures.some(measure => measure.voices.some(voice => voice.beats.some(beat => !beat.rest && beat.notes.some(note => !note.rest))))) ? 'edit' : 'compose',
-  }), version: 2, execution: { profileId: profiles[0]?.id, durationSeconds: 30, difficulty: 'intermediate', maxCalls: 64, ...initial.composerDraft?.execution, instruments: initial.composerDraft?.execution?.instruments ?? instrumentsForTemplate(initial.project.template), styleId: initial.composerDraft?.execution?.styleId ?? 'auto' } }, initialSnapshot, initial.project.currentRevisionId));
-  const draftRef = useRef(draft);
-  const { prompt, kind } = draft;
-  const [draftSaving, setDraftSaving] = useState<'saved' | 'saving' | 'error'>(!initial.composerDraft && initialPrompt ? 'saving' : 'saved');
-  const draftQueue = useRef<SaveQueue<ComposerDraft> | undefined>(undefined);
+  const {
+    draft, draftRef, draftSaving, flushDraft, clearSubmitted, prompt, kind, execution,
+    profileId, duration, difficulty, maxCalls, instruments, styleId, changeDraft, changeExecution,
+    setProfileId, setDuration, setDifficulty, setMaxCalls,
+  } = useComposerDraft(initial, initialPrompt, initialSnapshot, profiles, setError);
   const submission = useRef<Promise<void> | undefined>(undefined);
   const operation = useRef<Promise<void> | undefined>(undefined);
-  const pageSequence = useRef<Partial<Record<WorkspaceCollection, number>>>({});
-  const [loadingPages, setLoadingPages] = useState<WorkspaceCollection[]>([]);
-  const execution = draft.execution;
-  const profileId = execution?.profileId ?? profiles[0]?.id ?? '';
-  const duration = execution?.durationSeconds ?? 30;
-  const difficulty = execution?.difficulty ?? 'intermediate';
-  const maxCalls = execution?.maxCalls ?? 64;
-  const instruments = execution?.instruments ?? instrumentsForTemplate(initial.project.template);
-  const styleId = execution?.styleId ?? 'auto';
   const displayTitle = localizeProjectTitle(detail.project, t);
   const [projectTitle, setProjectTitle] = useState(displayTitle);
   const [constraints, setConstraints] = useState(initial.project.constraints);
@@ -137,48 +117,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       previousScrollTop.current = viewport.scrollTop;
     }
   }, []);
-  const refreshSequence = useRef(0);
-  const mounted = useRef(true);
-  const eventSequence = useRef(0);
-  const refresh = useCallback(async () => {
-    const request = ++refreshSequence.current;
-    try {
-      const fresh = await window.openMusic.invoke('projects.open', { projectId, compact: true });
-      if (!mounted.current || request !== refreshSequence.current) return;
-      setDetail(previous => fresh.pages ? { ...fresh,
-        revisions: cacheRevisions(mergeById(previous.revisions, fresh.revisions), fresh.project.currentRevisionId),
-        revisionSummaries: mergeById(previous.revisionSummaries ?? [], fresh.revisionSummaries ?? []),
-        messages: mergeById(previous.messages, fresh.messages).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-        runs: mergeById(previous.runs, fresh.runs),
-        artifacts: mergeById(previous.artifacts, fresh.artifacts),
-        pages: { ...fresh.pages, ...previous.pages },
-      } : fresh);
-      onProjectsChanged();
-    } catch (cause) {
-      if (mounted.current && request === refreshSequence.current) throw cause;
-    }
-  }, [projectId, onProjectsChanged]);
-  if (!draftQueue.current) draftQueue.current = new SaveQueue<ComposerDraft>(async next => {
-    setDraftSaving('saving');
-    try {
-      await window.openMusic.invoke('drafts.save', { projectId, draft: next });
-      if (draftRef.current.id === next.id) setDraftSaving('saved');
-    } catch (cause) {
-      setDraftSaving('error'); setError(errorMessage(cause)); throw cause;
-    }
-  }, () => { /* Save failures are shown for both autosave and explicit flush. */ });
-  const changeDraft = (change: Partial<Omit<ComposerDraft, 'id'>>) => {
-    const next = { ...draftRef.current, ...change, id: crypto.randomUUID() };
-    draftRef.current = next; setDraft(next); setDraftSaving('saving');
-    draftQueue.current!.enqueue(next);
-  };
-  const changeExecution = (change: Partial<ComposerExecution>) => changeDraft({ version: 2, execution: {
-    profileId, durationSeconds: duration, difficulty, maxCalls, ...draftRef.current.execution, ...change,
-  } });
-  const setProfileId = (value: string) => changeExecution({ profileId: value });
-  const setDuration = (value: number) => changeExecution({ durationSeconds: value });
-  const setDifficulty = (value: ComposerExecution['difficulty']) => changeExecution({ difficulty: value });
-  const setMaxCalls = (value: number) => changeExecution({ maxCalls: value });
   const insertExample = (change: Pick<ComposerDraft, 'prompt' | 'kind'> & Partial<Pick<ComposerDraft, 'execution' | 'context'>>) => {
     const previous = draftRef.current;
     changeDraft(change);
@@ -215,53 +153,21 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   useImperativeHandle(ref, () => ({ flush: async () => {
     await operation.current;
 
-    await draftQueue.current!.flush();
+    await flushDraft();
     // Registration can atomically consume the submitted draft. Wait before
     // leaving, then persist any input made while that request was in flight.
     await submission.current;
 
-    await draftQueue.current!.flush();
+    await flushDraft();
   } }), []);
   useEffect(() => {
-    mounted.current = true;
-    if ((!initial.composerDraft && initialPrompt) || (initial.composerDraft && (!initial.composerDraft.execution || JSON.stringify(initial.composerDraft.context) !== JSON.stringify(draftRef.current.context)))) draftQueue.current!.enqueue(draftRef.current);
     return () => {
-      mounted.current = false;
-      refreshSequence.current++;
-      draftQueue.current?.dispose();
       recording.setSource(undefined, undefined);
       if (musicOpened.current) void Promise.resolve().then(() => {
         if (!mounted.current) return window.openMusic.invoke('music.clearPreview', { projectId, leave: true });
       }).catch(() => {});
     };
   }, []);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = window.openMusic.subscribe(event => {
-      eventSequence.current = Math.max(eventSequence.current, event.seq);
-      if (event.type === 'music') {
-        if (event.projectId === projectId && recordingChanged(event.payload)) void refresh().catch(cause => setError(errorMessage(cause)));
-        return;
-      }
-      if (event.type === 'backend') { void refresh().catch(cause => setError(errorMessage(cause))); return; }
-      if (event.projectId !== projectId) return;
-      if (event.type === 'run' && isRun(event.payload)) {
-        const run = event.payload;
-        setDetail(previous => ({ ...previous, runs: mergeById(previous.runs, [run]) }));
-        if (run.status === 'running' || run.status === 'created') return;
-      }
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { void refresh().catch(cause => setError(errorMessage(cause))); }, 120);
-    });
-    const reconnect = () => {
-      void window.openMusic.invoke('runs.events', { after: eventSequence.current }).then(events => {
-        for (const event of events) eventSequence.current = Math.max(eventSequence.current, event.seq);
-        return refresh();
-      }).catch(cause => setError(errorMessage(cause)));
-    };
-    window.addEventListener('focus', reconnect);
-    return () => { off(); window.removeEventListener('focus', reconnect); if (timer) clearTimeout(timer); };
-  }, [projectId, refresh]);
   useEffect(() => {
     const isNewMessage = newestMessage && newestMessage !== previousLatestMessage.current;
     previousLatestMessage.current = newestMessage;
@@ -278,8 +184,9 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     return () => layout.disconnect();
   }, [chatOpen, scrollToLatest]);
   useEffect(() => {
+    onChatOpenChange?.(chatOpen);
     try { localStorage.setItem('openmusic.chat-collapsed', String(!chatOpen)); } catch { /* Optional layout preference. */ }
-  }, [chatOpen]);
+  }, [chatOpen, onChatOpenChange]);
 
   const perform = (action: () => Promise<void>) => {
     if (busyRef.current) return operation.current ?? Promise.resolve();
@@ -291,51 +198,17 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     void task.finally(() => { if (operation.current === task) operation.current = undefined; });
     return task;
   };
-  const loadPage = async (collection: WorkspaceCollection, replace = false) => {
-    const sequence = (pageSequence.current[collection] ?? 0) + 1;
-    pageSequence.current[collection] = sequence;
-    setLoadingPages(previous => [...new Set([...previous, collection])]);
-    try {
-      const page = await window.openMusic.invoke('projects.page', { projectId, collection, limit: WORKSPACE_PAGE_SIZE,
-        ...(!replace ? { cursor: detail.pages?.[collection]?.nextCursor } : {}),
-        ...(collection === 'revisions' ? { query: historyQuery, source: historySource } : {}),
-        ...(collection === 'artifacts' ? { query: artifactQuery, format: artifactFormat } : {}),
-      });
-      if (!mounted.current || sequence !== pageSequence.current[collection]) return;
-      setDetail(previous => {
-        const next = { ...previous, pages: { ...previous.pages, [collection]: { nextCursor: page.nextCursor } } };
-        if (collection === 'revisions' || collection === 'candidates') {
-          const status = collection === 'candidates' ? 'candidate' : 'accepted';
-          const old = previous.revisionSummaries ?? previous.revisions.map(summaryOf);
-          next.revisionSummaries = mergeById(replace ? old.filter(item => item.status !== status) : old, page[collection] ?? []);
-        } else if (collection === 'messages') next.messages = mergeById(replace ? [] : previous.messages, page.messages ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-        else if (collection === 'runs') next.runs = mergeById(replace ? [] : previous.runs, page.runs ?? []);
-        else next.artifacts = mergeById(replace ? [] : previous.artifacts, page.artifacts ?? []);
-        return next;
-      });
-    } catch (cause) { if (mounted.current && sequence === pageSequence.current[collection]) setError(errorMessage(cause)); }
-    finally { if (mounted.current && sequence === pageSequence.current[collection]) setLoadingPages(previous => previous.filter(value => value !== collection)); }
-  };
-  const filterKey = useRef({ history: `${historyQuery}\0${historySource}`, artifacts: `${artifactQuery}\0${artifactFormat}` });
-  useEffect(() => {
-    const history = `${historyQuery}\0${historySource}`;
-    if (!detail.pages || history === filterKey.current.history) return;
-    const timer = setTimeout(() => { filterKey.current.history = history; void loadPage('revisions', true); }, 180);
-    return () => clearTimeout(timer);
-  }, [historyQuery, historySource]);
-  useEffect(() => {
-    const artifacts = `${artifactQuery}\0${artifactFormat}`;
-    if (!detail.pages || artifacts === filterKey.current.artifacts) return;
-    const timer = setTimeout(() => { filterKey.current.artifacts = artifacts; void loadPage('artifacts', true); }, 180);
-    return () => clearTimeout(timer);
-  }, [artifactQuery, artifactFormat]);
+  const {
+    selectedPreview, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
+    setPreviewId, applyConfirmation, setApplyConfirmation, discardId, setDiscardId,
+    returnToCurrentScore, showRevision, switchCandidatePreview, playCandidatePassage,
+  } = useRevisionPreview({ detail, setDetail, player, preview, recording, busyRef, perform, setError, t });
+  const { exportingFormat, exportRevision, savePreviousExport } = useWorkspaceExport({
+    projectId, currentIdRef, player, setDetail, setNotice, perform, refresh, t,
+    resetFilters: () => { setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE); },
+  });
   const revisionSummaries = detail.revisionSummaries ?? detail.revisions;
   const candidates = revisionSummaries.filter(revision => revision.status === 'candidate');
-  const selectedPreview = previewId ? detail.revisions.find(revision => revision.id === previewId) : undefined;
-  const candidate = selectedPreview?.status === 'candidate' ? selectedPreview : undefined;
-  const base = candidate ? detail.revisions.find(revision => revision.id === candidate.parentId) : undefined;
-  const baseLabel = candidate?.source === 'song' ? t('转换前的曲谱', 'Previous score') : t('原版', 'Original');
-  const previewRevision = candidate ? (previewMode === 'original' ? base : candidate) : selectedPreview;
   const displayedMusicRunId = (selectedPreview ? previewRevision : currentRevision(detail.revisions, currentId))?.musicRunId;
   const projectRecording = detail.recording;
   const knownLinkedRecording = projectRecording?.runId === displayedMusicRunId ? projectRecording : undefined;
@@ -367,9 +240,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const recordingView = displayedRecording
     ? <RecordingLyrics key={displayedRecording.id} projectId={projectId} assetId={displayedRecording.id} recording={recording} t={t} />
     : <div className="om-score-state" role="status">{t('正在载入原曲…', 'Loading the recording…')}</div>;
-  const selectedPassage = candidate?.changedPassages?.[previewPassage ?? -1];
-  const previewSelection = previewRevision && (selectedPassage ? findScorePassage(previewRevision, selectedPassage)
-    : previewContext ? resolveScoreContext(previewRevision, previewRevision.id, previewContext) : undefined);
   const activeRun = detail.runs.find(run => run.status === 'running' || run.status === 'created');
   const runsById = useMemo(() => new Map(detail.runs.map(run => [run.id, run])), [detail.runs]);
   const latestRun = activeRun ?? detail.runs.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -415,50 +285,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const filteredArtifacts = detail.artifacts.filter(artifact => (artifactFormat === 'all' || artifact.format === artifactFormat) && `${artifact.name} ${artifact.format}`.toLocaleLowerCase().includes(artifactQuery.trim().toLocaleLowerCase())).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const staleCandidate = !!candidate && candidate.parentId !== currentId;
   const focusComposer = () => { setChatOpen(true); requestAnimationFrame(() => composerInput.current?.focus()); };
-  const returnToCurrentScore = () => { preview.current?.pause(); setPreviewId(undefined); setPreviewContext(undefined); };
   const nextCandidate = candidates.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  const showRevision = (revision: Pick<ScoreRevisionSummary, 'id'> | ScoreRevision, context?: ScoreContextAttachment) => {
-    if (busyRef.current) return;
-    player.current?.pause(); preview.current?.pause();
-    void perform(async () => {
-      const loaded = 'song' in revision ? revision : detail.revisions.find(item => item.id === revision.id) ?? await window.openMusic.invoke('revisions.get', { projectId, revisionId: revision.id });
-      const original = loaded.parentId && loaded.status === 'candidate'
-        ? detail.revisions.find(item => item.id === loaded.parentId) ?? await window.openMusic.invoke('revisions.get', { projectId, revisionId: loaded.parentId }) : undefined;
-      setDetail(previous => ({ ...previous, revisions: updatedRevisions(previous, [loaded, ...(original ? [original] : [])]), ...(previous.revisionSummaries ? { revisionSummaries: mergeById(previous.revisionSummaries, [summaryOf(loaded)]) } : {}) }));
-      setPreviewContext(context); setPreviewId(revision.id); setDiscardId(undefined); setPreviewMode('candidate'); setPreviewPassage(undefined); setPreviewEpoch(value => value + 1); setApplyConfirmation(undefined);
-    });
-  };
-
-  const switchCandidatePreview = (mode: 'candidate' | 'original') => {
-    const revision = mode === 'original' ? base : candidate;
-    if (!revision || mode === previewMode || busyRef.current) return;
-    void perform(async () => {
-      const selection = selectedPassage ? findScorePassage(revision, selectedPassage)
-        : previewContext ? resolveScoreContext(revision, revision.id, previewContext) : undefined;
-      try {
-        if (!await preview.current?.switchPreview(revision, selection)) setPreviewEpoch(value => value + 1);
-      } catch (cause) {
-        setPreviewEpoch(value => value + 1);
-        throw cause;
-      } finally {
-        setPreviewMode(mode);
-      }
-    });
-  };
-
-  const playCandidatePassage = (index: number) => {
-    const passage = candidate?.changedPassages?.[index];
-    const previewPlayer = preview.current;
-    if (!passage || !previewRevision || !previewPlayer) return;
-    const selection = findScorePassage(previewRevision, passage);
-    if (!selection) { setError(t('这个片段在所选版本中不存在。', 'This passage is unavailable in the selected version.')); return; }
-    void perform(async () => {
-      recording.select('score');
-      await previewPlayer.playContextSelectionLoop(selection);
-      setPreviewPassage(index);
-    });
-  };
-
 
   const loopSelectedContext = async () => {
     const currentPlayer = player.current;
@@ -563,18 +390,13 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       if (parameterError || scopeError || profileError || ensembleError || modelConfigurationError) return;
       if (submitted.prompt.trim().length > 8000) throw new Error(t('创作要求最多 8,000 个字符，请精简后再发送。草稿会继续保留。', 'Use at most 8,000 characters before sending. Your draft will be kept.'));
 
-      await draftQueue.current!.flush();
+      await flushDraft();
       const captured = player.current?.snapshot() ?? snapshot;
       if (submitted.kind !== 'compose' && !captured) throw new Error(t('先创建或导入一份曲谱。', 'Create or import a score first.'));
       const registered = await window.openMusic.invoke('runs.create', { projectId, profileId, kind: submitted.kind, prompt: submitted.prompt.trim(), draftId: submitted.id, baseRevisionId: currentIdRef.current,
         snapshot: captured, ...(submitted.kind !== 'compose' ? { context: submitted.context } : {}), ...(submitted.kind === 'compose' ? { durationSeconds: duration, instruments: [...(submitted.execution?.instruments ?? instrumentsForTemplate(initial.project.template))], styleId: submitted.execution?.styleId ?? 'auto' } : {}), difficulty, maxCalls });
       if (isRun(registered)) setDetail(previous => previous.runs.some(run => run.id === registered.id) ? previous : { ...previous, runs: [...previous.runs, registered] });
-      if (draftRef.current.id === submitted.id) {
-        // The backend already cleared this version with the new user message.
-        // A second save here could overwrite input made during registration.
-        const cleared = { ...submitted, prompt: '', context: [], execution: withoutLegacyScope(submitted.execution) };
-        draftRef.current = cleared; setDraft(cleared); setReplacedDraft(undefined);
-      }
+      if (clearSubmitted(submitted)) setReplacedDraft(undefined);
       try {
         await refresh();
         // Run progress and older-task details can change the chat height in
@@ -603,7 +425,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     replacingDocument.current = true;
     try {
       const applied = await window.openMusic.invoke(operation, { projectId, revisionId: revision.id, expectedCurrentRevisionId: currentIdRef.current, ...(staleBase && confirmedReplacement ? { allowStaleBase: true } : {}) });
-      refreshSequence.current++;
+      invalidateRefresh();
       currentIdRef.current = applied.id; setCurrentId(applied.id);
       let recoveryError: unknown;
       if (initialSnapshot) {
@@ -630,33 +452,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         ? ['已恢复此版本，之前的作品仍保留在历史中。', 'Restored this revision. Earlier versions remain in History.']
         : ['已采用新版本，可从历史恢复之前的作品。', 'Applied the new revision. Earlier versions remain in History.'] });
     } finally { replacingDocument.current = false; }
-  });
-  const exportRevision = (format: ExportFormat) => perform(async () => {
-    if (!currentIdRef.current) throw new Error(t('没有可导出的版本。', 'No saved revision to export.'));
-    setExportingFormat(format);
-    try {
-      const artifact = await window.openMusic.invoke('exports.create', { projectId, revisionId: currentIdRef.current, format, mix: player.current?.mix() });
-      // Register the local artifact before the system save dialog: a failed copy
-      // must leave a retryable export visible without regenerating audio.
-      setDetail(previous => ({ ...previous, artifacts: [...previous.artifacts.filter(item => item.id !== artifact.id), artifact] }));
-      setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE);
-      let saved: boolean;
-      try { saved = await window.openMusic.invoke('exports.saveAs', { projectId, artifactId: artifact.id }); }
-      catch (cause) { throw new Error(`${t('导出已生成并保存在项目中，请在“已有导出”中重试另存为。', 'The export was generated and kept in this project. Retry saving from Previous exports.')} ${localizeDiagnostic(errorMessage(cause), t)}`); }
-      setNotice({
-        text: !saved ? ['已取消另存为。导出文件已保存在作品中。', 'Save As was cancelled. The export is saved in the project.']
-          : artifact.credits ? wavWithCreditsSaved : ['文件已导出。', 'File exported.'],
-        warnings: artifact.warnings,
-      });
-      await refresh();
-    } finally { setExportingFormat(undefined); }
-  });
-  const savePreviousExport = (artifact: Artifact) => perform(async () => {
-    const saved = await window.openMusic.invoke('exports.saveAs', { projectId, artifactId: artifact.id });
-    setNotice({
-      text: !saved ? ['已取消另存为，项目中的导出文件仍保留。', 'Save cancelled. The export is still kept in this project.']
-        : artifact.credits ? wavWithCreditsSaved : ['文件已另存为。', 'File saved as requested.'],
-    });
   });
 
   const onScorePlaybackStart = () => { recording.select('score'); musicDialog.current?.pause(); };
@@ -701,14 +496,14 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     <div className="om-workspace-header">
       <header className="om-project-heading">
         <h1 title={displayTitle}>{displayTitle}</h1>
+        <span className={`om-save-state is-${saveState}`} aria-live="polite">
+          <span className="om-save-dot" aria-hidden="true" />
+          {saveState === 'saving' ? t('保存中', 'Saving') : saveState === 'error' ? t('保存失败', 'Save failed') : t('已保存', 'Saved')}
+        </span>
         <div className="om-toolbar">
-          <span className={`om-save-state is-${saveState}`} aria-live="polite">
-            <span className="om-save-dot" aria-hidden="true" />
-            {saveState === 'saving' ? t('保存中', 'Saving') : saveState === 'error' ? t('保存失败', 'Save failed') : t('已保存', 'Saved')}
-          </span>
           <div className="om-toolbar-actions">
             {saveState === 'error' ? <Button size="sm" className="om-toolbar-compact" disabled={busy} aria-label={t('重试保存', 'Retry saving')} title={t('重试保存', 'Retry saving')} onClick={() => void perform(async () => {
-              await draftQueue.current!.flush();
+              await flushDraft();
               setNotice({ text: ['修改已保存。', 'Your changes are saved.'] });
             })}><RotateCcw size={15} /><span>{t('重试保存', 'Retry saving')}</span></Button> : null}
             <Button tone="ghost" size="icon" aria-label={t('项目设置', 'Project settings')} title={t('项目设置', 'Project settings')} onClick={() => { setProjectTitle(displayTitle); setConstraints(detail.project.constraints); setDialog('project'); }}><SlidersHorizontal size={17} /></Button>
@@ -721,7 +516,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       </header>
       {error ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span><Button tone="ghost" onClick={() => setError('')} aria-label={t('关闭错误', 'Dismiss error')}><X size={15} /></Button></div> : null}
       {localizedNotice ? <div className="om-banner om-success" role="status"><span>{localizedNotice}</span><Button tone="ghost" onClick={() => setNotice(undefined)} aria-label={t('关闭提示', 'Dismiss message')}><X size={15} /></Button></div> : null}
-      {showDemoHelp ? <aside className="om-demo-banner" aria-label={t('示范曲创作提示', 'Example score tips')}><FileMusic size={17} aria-hidden="true" /><div><strong>{t('让这首歌成为你的起点', 'Make this piece your own')}</strong><p>{t('按播放试听，拖选一段曲谱并添加到对话。描述想法，先比较 AI 候选，再采用喜欢的版本。', 'Listen, drag across a passage and add it to the conversation. Describe your idea, compare AI candidates and apply your favorite version.')}</p></div><Button tone="ghost" aria-label={t('收起示范曲说明', 'Dismiss example tips')} onClick={() => { setShowDemoHelp(false); try { localStorage.setItem(`openmusic.demo-help.${initial.project.id}`, 'dismissed'); } catch { /* Tips can still be dismissed for this visit. */ } }}><X size={15} /></Button></aside> : null}
+      {showDemoHelp ? <aside className="om-demo-banner" aria-label={t('示范曲创作提示', 'Example score tips')}><FileMusic size={17} aria-hidden="true" /><p>{t('播放示范曲，拖选几小节添加到对话，试听改谱后再决定是否采用。', 'Play the example, select a few bars and add them to the chat. Listen to edits before applying them.')}</p><Button tone="ghost" aria-label={t('收起示范曲说明', 'Dismiss example tips')} onClick={() => { setShowDemoHelp(false); try { localStorage.setItem(`openmusic.demo-help.${initial.project.id}`, 'dismissed'); } catch { /* Tips can still be dismissed for this visit. */ } }}><X size={15} /></Button></aside> : null}
       {candidateToReview || activeRun ? <div className="om-workspace-next">
         {candidateToReview ? <Sparkles size={14} aria-hidden="true" /> : <LoaderCircle className="om-spin" size={14} aria-hidden="true" />}
         <span role="status">{candidateToReview ? t(`${candidates.length} 个候选等待试听，选择喜欢的版本后采用。`, `${candidates.length} candidate${candidates.length === 1 ? '' : 's'} ready. Preview before applying.`) : t('创作正在进行，当前曲谱仍可试听。', 'Creation is in progress. You can still listen to the current score.')}</span>
@@ -755,22 +550,22 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           </Button>
           <Button tone="ghost" size="icon" aria-label={t('清除谱面选择', 'Clear score selection')} title={t('清除谱面选择', 'Clear score selection')} onClick={() => player.current?.selectContext(undefined)}><X size={14} /></Button>
         </div> : null}
-      </div>
-      {candidate ? <div className="om-candidate-banner">
-        <div className="om-score-preview-copy">
-          <strong>{t('先听听这个版本', 'Listen before applying')}</strong>
-          {candidate.summary ? <p>{localizeRevision(candidate.summary, t)}</p> : null}
-          <p className="om-score-overview">{scoreOverview(candidate, t)}{base ? ` · ${baseLabel}: ${scoreOverview(base, t)}` : ''}</p>
-        </div>
-        <div className="om-candidate-actions">
+        {candidate ? <div className="om-candidate-actions">
           <div className="om-segment" role="group" aria-label={t('试听版本', 'Preview version')} aria-busy={busy || undefined}>
-            <button type="button" aria-disabled={busy || undefined} aria-pressed={previewMode === 'candidate'} onClick={() => switchCandidatePreview('candidate')}>{t('候选', 'Candidate')}</button>
             <button type="button" disabled={!base} aria-disabled={busy || undefined} aria-pressed={previewMode === 'original'} onClick={() => switchCandidatePreview('original')}>{baseLabel}</button>
+            <button type="button" aria-disabled={busy || undefined} aria-pressed={previewMode === 'candidate'} onClick={() => switchCandidatePreview('candidate')}>{t('候选', 'Candidate')}</button>
           </div>
           <Button size="sm" tone="primary" disabled={busy || !!activeRun} onClick={() => { setDiscardId(undefined); void apply(candidate, 'revisions.adopt'); }}><Check size={15} aria-hidden="true" />{t('采用', 'Apply')}</Button>
           <Button size="sm" tone="ghost" disabled={busy} aria-expanded={discardId === candidate.id} onClick={() => { setApplyConfirmation(undefined); setDiscardId(discardId === candidate.id ? undefined : candidate.id); }}>{t('放弃', 'Discard')}</Button>
-        </div>
+        </div> : null}
+      </div>
+      {candidate ? <div className="om-candidate-banner">
         <CandidateChanges candidate={candidate} selected={previewPassage} disabled={busy} onPlay={playCandidatePassage} t={t} />
+        <details key={candidate.id} className="om-score-preview-copy">
+          <summary>{t('改动详情', 'Edit details')}</summary>
+          {candidate.summary ? <p>{localizeRevision(candidate.summary, t)}</p> : null}
+          <p className="om-score-overview">{scoreOverview(candidate, t)}{base ? ` · ${baseLabel}: ${scoreOverview(base, t)}` : ''}</p>
+        </details>
         {staleCandidate ? <p className="om-candidate-warning">{t('当前曲谱在此候选的基础版本之后已有变化。采用会切换到整个候选版本，当前版本可从历史找回。', 'The current score has changed since this candidate was created. Applying switches to the whole candidate; the current revision remains in history.')}</p> : null}
         {applyConfirmation?.revisionId === candidate.id ? <div className="om-candidate-confirm om-apply-confirm" role="group" aria-label={t('确认替换当前曲谱', 'Confirm replacing the current score')}>
           <span>{t('采用候选的完整曲谱？当前版本将保留在历史中。', 'Apply the complete candidate score? The current revision stays in history.')}</span>
@@ -987,40 +782,6 @@ function RunCard({ run, t, busy, onCancel, onResume, onReuse }: { run: Run; t: T
 }
 
 function latestMessageId(messages: ProjectDetail['messages']) { return messages[messages.length - 1]?.id; }
-
-function mergeById<T extends { id: string }>(previous: T[], updates: T[]): T[] {
-  const entries = new Map(previous.map(item => [item.id, item]));
-  for (const item of updates) entries.set(item.id, item);
-  return [...entries.values()];
-}
-function summaryOf(revision: ScoreRevision): ScoreRevisionSummary {
-  const { song, identity: _identity, editorRevision: _revision, selection: _selection, ...summary } = revision;
-  return { ...summary, overview: { tracks: song.parts.length, measures: song.parts.reduce((count, part) => Math.max(count, part.measures.length), 0) } };
-}
-function recordingChanged(payload: unknown) {
-  return !!payload && typeof payload === 'object' && 'recordingChanged' in payload && payload.recordingChanged === true;
-}
-
-function isRun(value: unknown): value is Run {
-  return !!value && typeof value === 'object' && 'id' in value && 'status' in value && 'usage' in value;
-}
-
-function cacheRevisions(revisions: ScoreRevision[], currentId?: string): ScoreRevision[] {
-  const current = revisions.find(revision => revision.id === currentId);
-  const recent = revisions.filter(revision => revision.id !== currentId).slice(-7);
-  return [...(current ? [current] : []), ...recent];
-}
-function updatedRevisions(detail: ProjectDetail, updates: ScoreRevision[], currentId = detail.project.currentRevisionId): ScoreRevision[] {
-  const touched = new Set(updates.map(revision => revision.id));
-  const merged = [...detail.revisions.filter(revision => !touched.has(revision.id)), ...updates];
-  return detail.pages ? cacheRevisions(merged, currentId) : merged;
-}
-
-function withoutLegacyScope(execution?: ComposerExecution): ComposerExecution | undefined {
-  if (!execution) return undefined;
-  const { scope: _scope, scopeEnabled: _scopeEnabled, editScope: _editScope, ...clean } = execution;
-  return clean;
-}
 
 function ContextAttachments({ items, staleIds = [], refreshableIds = [], t, onLocate, onRemove, onRefresh, onReselect }: {
   items: ScoreContextAttachment[]; staleIds?: string[]; refreshableIds?: string[]; t: Translate;

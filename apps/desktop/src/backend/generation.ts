@@ -91,23 +91,23 @@ readOnly 标记的邻接小节仅用于音乐衔接参考，不可修改。全�
 保持小节总时值、乐器音域与跨小节连线完整。如果请求不能由允许的操作表达，返回空 operations；不要用无关操作冒充完成。`;
 
 export class GenerationManager {
-  private readonly active = new Map<string, { controller: AbortController; task: Promise<void> }>();
+  private readonly active = new Map<string, { projectId: string; controller: AbortController; task: Promise<void> }>();
   private closing = false;
   constructor(private readonly options: GenerationOptions) {}
   /** Includes cancellation and final persistence until execute has settled. */
   hasActiveTasks() { return this.active.size > 0; }
+  isBusy(projectId: string) { return Array.from(this.active.values()).some(task => task.projectId === projectId); }
   recover() {
-    for (const project of this.options.catalog.list()) {
-      const store = this.options.catalog.get(project.id);
-      for (const run of store.list<Run>('run')) {
-        if ((run.status !== 'running' && run.status !== 'created') || this.active.has(run.id)) continue;
+    this.options.catalog.recover(store => {
+      for (const run of store.activeRuns()) {
+        if (this.active.has(run.id)) continue;
         run.status = 'interrupted';
         run.stage = 'interrupted';
         run.updatedAt = now();
         run.error = '上次执行中断。已保存进度，可显式继续；不会自动调用模型。';
         this.save(store, run);
       }
-    }
+    });
   }
   private save(store: ProjectStore, run: Run) {
     store.put('run', run.id, run);
@@ -203,7 +203,7 @@ export class GenerationManager {
     run.status = 'running'; run.stage = 'starting'; run.updatedAt = now(); delete run.error;
     this.save(store, run);
     const task = Promise.resolve().then(() => this.execute(store, run, internal, provider, controller));
-    this.active.set(run.id, { controller, task });
+    this.active.set(run.id, { projectId: run.projectId, controller, task });
     void task.catch(() => { /* Errors are persisted by execute; no detached rejection. */ });
   }
   private workflow(store: ProjectStore, run: Run, model: CompositionModel, signal?: AbortSignal) {

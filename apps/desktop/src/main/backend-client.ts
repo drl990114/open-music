@@ -2,7 +2,8 @@ import { utilityProcess, type UtilityProcess } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { ModelRole } from '@local-score/music-generation/model';
 import workerPath from '../backend/worker?modulePath';
-import type { AppEvent, ResolvedMusicService, ResolvedProvider } from '../shared/contracts';
+import type { BackendCommands } from '../shared/backend-contracts';
+import type { AppEvent, ApiMap, BackendMethod, ResolvedMusicService, ResolvedProvider } from '../shared/contracts';
 import { modelRoles } from '../shared/model-readiness';
 import { safeError } from './security';
 interface ClientOptions {
@@ -78,14 +79,20 @@ export class BackendClient {
     });
     return this.starting;
   }
-  async invoke(method: string, input?: unknown): Promise<unknown> {
+  async invoke<K extends keyof BackendCommands>(method: K, ...args: void extends BackendCommands[K]['input']
+    ? [input?: BackendCommands[K]['input']] : [input: BackendCommands[K]['input']]): Promise<BackendCommands[K]['output']> {
+    await this.start();
+    return this.request(method, args[0]);
+  }
+  // Renderer input stays unknown until parsed by the destination's schema.
+  async forward<K extends BackendMethod>(method: K, input: unknown): Promise<ApiMap[K]['output']> {
     await this.start();
     return this.request(method, input);
   }
-  private request(method: string, input?: unknown): Promise<unknown> {
+  private request<K extends keyof BackendCommands>(method: K, input?: unknown): Promise<BackendCommands[K]['output']> {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve: value => resolve(value as BackendCommands[K]['output']), reject });
       try { this.child!.postMessage({ type: 'request', id, method, input }); }
       catch (error) { this.pending.delete(id); reject(error); }
     });

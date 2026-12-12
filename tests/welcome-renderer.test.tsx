@@ -231,3 +231,41 @@ it('shows an updated built-in arrangement as a reviewable candidate while keepin
   expect(invoke.mock.calls.some(([method]) => method === 'revisions.adopt' || method === 'runs.create')).toBe(false);
   expect(demo.revisions[0].song.title).toBe('My edited example');
 });
+
+it('reads the project library only once per live change and skips refresh on an empty replay', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const invoke = installBridge();
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    invoke.mockClear();
+    const change: AppEvent = { seq: 1, type: 'project', projectId: demo.project.id, payload: demo.project };
+    await act(async () => {
+      listeners.forEach(listener => listener(change));
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    const requests = () => invoke.mock.calls.map(([method]) => method);
+    expect(requests().sort()).toEqual(['projects.list', 'projects.open']);
+    invoke.mockClear();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(requests()).toEqual(['runs.events']);
+    expect(invoke).toHaveBeenCalledWith('runs.events', { after: 1 });
+    invoke.mockClear();
+    invoke.mockResolvedValueOnce([{ ...change, seq: 2 }]);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(requests().sort()).toEqual(['projects.list', 'projects.open', 'runs.events']);
+
+    // A live notification for a different project must not acknowledge a gap.
+    invoke.mockClear();
+    const unrelated: AppEvent = { ...change, seq: 4, type: 'run', projectId: 'other' };
+    await act(async () => { listeners.forEach(listener => listener(unrelated)); });
+    invoke.mockResolvedValueOnce([{ ...change, seq: 3 }, unrelated]);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(invoke).toHaveBeenCalledWith('runs.events', { after: 2 });
+    expect(requests().sort()).toEqual(['projects.list', 'projects.open', 'runs.events']);
+    invoke.mockClear();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(invoke).toHaveBeenCalledWith('runs.events', { after: 4 });
+    expect(requests()).toEqual(['runs.events']);
+  } finally { vi.useRealTimers(); }
+});

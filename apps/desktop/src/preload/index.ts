@@ -1,9 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { API_METHODS, type ApiMethod, type AppEvent, type OpenMusicBridge } from '../shared/contracts';
-const allowed = new Set<ApiMethod>(API_METHODS);
+import { isApiMethod, type AppEvent, type OpenMusicBridge } from '../shared/contracts';
 const bridge: OpenMusicBridge = {
   invoke: (method, input) => {
-    if (!allowed.has(method)) return Promise.reject(new Error('Unknown application command'));
+    if (!isApiMethod(method)) return Promise.reject(new Error('Unknown application command'));
     return ipcRenderer.invoke('openmusic:invoke', method, input);
   },
   subscribe: (listener) => {

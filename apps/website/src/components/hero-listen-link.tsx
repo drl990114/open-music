@@ -1,57 +1,43 @@
 'use client';
 
 import type { MouseEvent } from 'react';
-import { Play } from 'lucide-react';
+import { Headphones } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { bassBreak, cueRange, demo, formatDemoTime } from '../lib/demo';
-import type { SiteLocale } from '../lib/locale';
+import { useSampleRecording } from './sample-player';
 import { isRecordingActivation } from './use-recording-link';
 
 const bassStart = cueRange(bassBreak).start;
+const timestamp = formatDemoTime(bassStart);
 
-function prepareRecording() {
-  const audio = document.querySelector<HTMLAudioElement>('#sample-player audio[data-sample-ready]');
-  if (audio?.paused && audio.preload !== 'auto') audio.preload = 'auto';
-}
+export function HeroListenLink({ bassCue }: { bassCue?: boolean }) {
+  const { locale, audioRef, playFrom, playLabel, playIcon, statusId, buffering } = useSampleRecording();
 
-export function HeroListenLink({ locale = 'zh-CN', bassCue }: { locale?: SiteLocale; bassCue?: boolean }) {
-  function startListening(event: MouseEvent<HTMLAnchorElement>) {
-    if (!isRecordingActivation(event)) return;
-    const player = document.getElementById('sample-player');
-    const playback = player?.querySelector<HTMLButtonElement>('[data-sample-toggle]');
-    if (!player || !playback || !player.querySelector('audio[data-sample-ready]')) return;
-    if (bassCue) {
-      const bass = player.querySelector<HTMLButtonElement>('[data-sample-cue="bass"]');
-      if (!bass) return;
-      bass.click();
-    } else if (playback.dataset.samplePlaying === 'false') {
-      playback.click();
-    }
-    event.preventDefault();
-    if (window.location.hash === '#sample-player') player.scrollIntoView();
-    else window.location.hash = player.id;
-    if (event.detail === 0) requestAnimationFrame(() => playback.focus({ preventScroll: true }));
+  function prepareRecording() {
+    const audio = audioRef.current;
+    if (audio?.paused && audio.preload !== 'auto') audio.preload = 'auto';
   }
 
+  function startListening(event: MouseEvent<HTMLAnchorElement>) {
+    if (!isRecordingActivation(event) || !audioRef.current?.hasAttribute('data-sample-ready')) return;
+    event.preventDefault();
+    void playFrom(bassCue ? bassStart : undefined);
+  }
+
+  const events = { onFocus: prepareRecording, onPointerEnter: prepareRecording, onClick: startListening };
   if (bassCue) return (
-    <a href={`${demo.audioUrl}#t=${bassStart.toFixed(3)}`} onFocus={prepareRecording} onPointerEnter={prepareRecording} onClick={startListening} className="record-audition">
-      <span className="record-preview-icon"><Play size={16} fill="currentColor" aria-hidden="true" /></span>
-      <span className="record-take">
-        <strong className="record-title">{demo.titles[locale]}</strong>
-        <span className="record-preview">
-          {locale === 'en' ? 'Play bass from' : '从'}{' '}
-          <time className="record-preview-time">{formatDemoTime(bassStart)}</time>
-          {locale === 'zh-CN' && ' 听贝斯'}
-        </span>
-      </span>
+    <a {...events} className="record-audition" href={`${demo.audioUrl}#t=${bassStart.toFixed(3)}`}
+      aria-label={locale === 'en' ? `Play bass from ${timestamp} · ${demo.titles.en}` : `${demo.titles[locale]} · 从 ${timestamp} 听贝斯`}>
+      <Headphones size={15} aria-hidden="true" />
+      <span>{locale === 'en' ? `Bass · ${timestamp}` : `${timestamp} 听贝斯`}</span>
     </a>
   );
 
   return (
-    <Button asChild variant="ghost" className="site-cta site-cta-listen">
-      <a href={demo.audioUrl} onFocus={prepareRecording} onPointerEnter={prepareRecording} onClick={startListening}>
-        <Play size={15} fill="currentColor" aria-hidden="true" />
-        {locale === 'en' ? 'Play demo' : '试听示范曲'}
+    <Button asChild variant="ghost" className="site-cta-listen">
+      <a {...events} href={demo.audioUrl} data-recording-for="sample-play-control"
+        aria-label={`${playLabel} · ${demo.titles[locale]}`} aria-describedby={statusId} aria-busy={buffering}>
+        {playIcon}
       </a>
     </Button>
   );

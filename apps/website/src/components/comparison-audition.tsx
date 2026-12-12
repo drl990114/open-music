@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Pause, Play } from 'lucide-react';
 import { Button } from '@openmusic/ui';
-import { auditionStarted } from '../lib/media-events';
+import { useAudition } from './use-audition';
 import { WorkflowAudition } from '../lib/workflow-audition';
 import { workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
 import type { SiteLocale } from '../lib/locale';
@@ -17,10 +17,12 @@ const copy = {
 export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; revision: WorkflowRevision }) {
   const text = copy[locale];
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const { begin, release } = useAudition();
   const player = useRef<WorkflowAudition | null>(null);
   const loading = useRef(false);
   const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
   const stop = useCallback(() => {
+    release();
     if (loading.current) {
       loading.current = false;
       player.current?.dispose();
@@ -29,16 +31,13 @@ export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; r
       player.current?.pause();
     }
     setState('idle');
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     player.current?.select(revision);
   }, [revision]);
 
   useEffect(() => {
-    const pauseForOtherMedia = (event: Event) => {
-      if (event.target instanceof HTMLMediaElement && !event.target.paused) stop();
-    };
     const pauseWhenHidden = () => { if (document.hidden) stop(); };
     const panel = toggleRef.current?.closest('[role="tabpanel"]');
     const visibility = panel && typeof IntersectionObserver === 'function'
@@ -47,13 +46,9 @@ export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; r
       })
       : undefined;
     if (panel) visibility?.observe(panel);
-    document.addEventListener('play', pauseForOtherMedia, true);
     document.addEventListener('visibilitychange', pauseWhenHidden);
-    window.addEventListener('pagehide', stop);
     return () => {
-      document.removeEventListener('play', pauseForOtherMedia, true);
       document.removeEventListener('visibilitychange', pauseWhenHidden);
-      window.removeEventListener('pagehide', stop);
       visibility?.disconnect();
       player.current?.dispose();
       player.current = null;
@@ -66,10 +61,7 @@ export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; r
     try {
       audition = player.current ??= new WorkflowAudition();
       audition.select(revision);
-      document.dispatchEvent(new Event(auditionStarted));
-      document.querySelectorAll<HTMLMediaElement>('audio, video').forEach(media => {
-        if (!media.paused) media.pause();
-      });
+      begin(stop);
       loading.current = true;
       setState('loading');
       const buffers = await audition.prepare();
@@ -79,6 +71,7 @@ export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; r
       setState('playing');
     } catch {
       if (audition !== player.current) return;
+      release();
       loading.current = false;
       player.current?.dispose();
       player.current = null;

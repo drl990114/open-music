@@ -1,7 +1,7 @@
 import { localizeDiagnostic } from '../shared/localization';
 import { WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, FolderOpen, Guitar, Library, MoreHorizontal, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, FolderOpen, Guitar, Library, MoreHorizontal, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
 import { requiresApiKey } from '../shared/provider-presets';
 import { Button, SelectField, type Translate } from './ui';
@@ -34,6 +34,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
   const [visibleCount, setVisibleCount] = useState(restored.visibleCount);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [previousIdea, setPreviousIdea] = useState<{ brief: string }>();
+  const [showIdeas, setShowIdeas] = useState(false);
   const [ideaNotice, setIdeaNotice] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -55,6 +56,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
   const filtered = useMemo(() => selectHomeProjects(projects, query, filter, sort, language), [projects, query, filter, sort, language]);
   const visibleProjects = filtered.slice(0, visibleCount);
   const latest = useMemo(() => selectHomeProjects(projects, '', 'all', 'recent', language)[0], [projects, language]);
+  const latestTemplate = templates.find(item => item.id === latest?.template);
   const duplicateTitles = useMemo(() => {
     const titleCounts = new Map<string, number>();
     const normalizeTitle = (title: string) => title.normalize('NFKC').toLocaleLowerCase(language);
@@ -80,6 +82,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
       setIdeaNotice(t('加入这条灵感会超过 16,000 个字符，请先精简想法。原文已保留。', 'This idea would exceed 16,000 characters. Shorten your brief first; your text has been kept.'));
       return;
     }
+    setShowIdeas(false);
     setPreviousIdea({ brief });
     setBrief(next);
     setIdeaNotice(brief.trim() ? t('灵感已添加在原文后。', 'Idea added after your text.') : t('灵感已填入，可以继续修改。', 'Idea added. Make it your own.'));
@@ -89,16 +92,54 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
 
   return <div className="om-home" aria-busy={!settings || busy}>{settings?.projectsDirectoryError ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(settings.projectsDirectoryError, t)}</span><Button onClick={onDirectorySettings}>{t('选择项目目录', 'Choose projects folder')}</Button></div> : null}
     <div className="om-home-content">
-      {settings && latest ? <section className="om-resume-project" aria-label={t('继续最近作品', 'Resume your latest project')}><div><span>{t('继续最近作品', 'Resume your latest project')}</span><strong>{latest.title}</strong><small>{latest.constraints || t('从上次保存的曲谱继续', 'Pick up from the last saved score')}</small>{duplicateTitles.has(latest.id) ? <small title={latest.directory}>{latest.directory}</small> : null}</div><Button disabled={busy} onClick={() => onOpen(latest)} aria-label={t(`继续作品：${latest.title}`, `Continue project: ${latest.title}`)}>{t('继续创作', 'Continue creating')}<ArrowRight size={14} /></Button></section> : null}
+      <header className="om-home-heading">
+        <h1>{t('工作台', 'Workspace')}</h1>
+        <div className="om-composer-tray">
+          {onWelcome && latest ? <span className="om-welcome-project">
+            <Button tone="ghost" disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}</Button>
+          </span> : null}
+          <Button tone="ghost" disabled={disabled} onClick={() => onStart(instrument)}><Plus size={15} />{t('从空白曲谱开始', 'Start with a blank score')}</Button>
+          <Button disabled={disabled} aria-describedby="home-import-help" title={t('导入 JSON、Guitar Pro 或 YuE2 ABC 曲谱', 'Import JSON, Guitar Pro, or YuE2 ABC scores')} onClick={onImport}><FolderOpen size={15} />{t('导入曲谱', 'Import score')}</Button>
+        </div>
+      </header>
+      <p id="home-import-help" className={`om-home-import-help${latest ? ' om-sr-only' : ''}`}>{t('导入 JSON、Guitar Pro 或 YuE2 ABC 曲谱，即可在本地浏览、试听和导出。', 'Import JSON, Guitar Pro, or YuE2 ABC scores to browse, play and export locally.')}</p>
+
+      {settings && latest ? <section className={`om-resume-project om-project-art-${latest.template}`} aria-label={t('继续最近作品', 'Resume your latest project')}>
+        <div className="om-resume-details">
+          <span>{t('继续最近作品', 'Resume your latest project')}</span>
+          <strong title={latest.title}>{latest.title}</strong>
+          <small title={latest.constraints}>
+            {latestTemplate && t(latestTemplate.name[0]!, latestTemplate.name[1]!)} · <time dateTime={latest.updatedAt}>{new Date(latest.updatedAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
+            {latest.constraints && ` · ${latest.constraints}`}
+          </small>
+          {duplicateTitles.has(latest.id) ? <small title={latest.directory}>{latest.directory}</small> : null}
+          <Button tone="primary" disabled={busy} onClick={() => onOpen(latest)} aria-label={t(`继续作品：${latest.title}`, `Continue project: ${latest.title}`)}>{t('继续创作', 'Continue creating')}<ArrowRight size={14} /></Button>
+        </div>
+        <ScoreMotif template={latest.template} />
+      </section> : null}
+      {onWelcome && !latest ? <section className="om-welcome-project om-resume-project om-project-art-band" aria-label={t('原创示范曲', 'Original example')}>
+        <div className="om-resume-details">
+          <span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span>
+          <strong>{t(WELCOME_SCORE_TITLES['zh-CN'], WELCOME_SCORE_TITLES.en)}</strong>
+          <small>{t('贝斯驱动的 5 轨乐队 · 136 BPM · 约 85 秒。无需配置模型，直接试听、选取片段与导出。', 'A bass-driven five-piece band · 136 BPM · about 85 seconds. Listen, select passages and export without a model.')}</small>
+          <Button tone="primary" disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button>
+        </div>
+        <ScoreMotif template="band" />
+      </section> : null}
+
       <section className="om-home-hero" aria-labelledby="home-title">
-        <div className="om-home-signature"><img src="/branding/openmusic.png" width={56} height={56} alt="" /></div>
-        <h1 id="home-title">{t('今天，想写一首什么？', 'What would you like to make?')}</h1>
-        <p>{t('写下旋律、风格或乐器的想法，创建作品后再继续编配。', 'Describe a melody, style or set of instruments, then create a project to develop the arrangement.')}</p>
+        <div className="om-section-heading">
+          <h2 id="home-title">{t('记录灵感', 'Capture an idea')}</h2>
+          <button className="om-api-status" disabled={busy || !settings} onClick={onSettings}>{configuredProfiles ? <Check size={13} /> : <span className="om-api-dot-empty" />}<span>{!settings ? t('正在载入模型配置…', 'Loading model profiles…') : missingKeys ? t(`${missingKeys} 个模型配置缺少密钥`, `${missingKeys} model profile${missingKeys === 1 ? '' : 's'} need${missingKeys === 1 ? 's' : ''} a key`) : profiles.length ? t(`已保存 ${profiles.length} 个模型配置`, `${profiles.length} model profile${profiles.length === 1 ? '' : 's'} saved`) : t('尚未连接模型', 'No model connected')}</span><span>{profiles.length ? t('管理配置', 'Manage profiles') : t('配置模型', 'Set up a model')}<ArrowUpRight size={12} /></span></button>
+        </div>
         <form className="om-home-composer" onSubmit={event => { event.preventDefault(); start(); }}>
           <div className="om-home-input-surface">
             <label className="om-sr-only" htmlFor="music-idea">{t('描述音乐想法', 'Describe your music')}</label>
-            <Textarea variant="inline" ref={input} id="music-idea" value={brief} disabled={disabled} aria-invalid={overLimit || undefined} aria-describedby="home-brief-help" onChange={event => { setBrief(event.target.value); setPreviousIdea(undefined); setIdeaNotice(''); }} placeholder={t('例如：写一段旋律温暖的独立摇滚器乐，吉他保持留白。', 'For example: Write a warm indie rock instrumental with space between guitar phrases.')} rows={3} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); start(); } }} />
+            <Textarea variant="inline" ref={input} id="music-idea" value={brief} disabled={disabled} aria-invalid={overLimit || undefined} aria-describedby="home-brief-help" onChange={event => { setBrief(event.target.value); setPreviousIdea(undefined); setIdeaNotice(''); }} placeholder={t('写下风格、乐器，或你脑海里的那段旋律…', 'Describe a style, an instrument or the melody in your head…')} rows={2} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); start(); } }} />
             <div className="om-home-composer-footer">
+              <Button disabled={disabled} aria-expanded={showIdeas} aria-controls="home-ideas" onClick={() => setShowIdeas(value => !value)}>
+                <Sparkles size={14} />{t('示例与提纲', 'Ideas and outline')}<ChevronDown size={13} />
+              </Button>
               <span className="om-home-ensemble"><AudioLines size={15} />{t('默认乐队编制，可在创作助手中调整乐器与风格', 'Starts with a band. Choose instruments and style in the music assistant.')}</span>
               <Button className="om-start-button" tone="primary" type="submit" disabled={disabled || !brief.trim() || overLimit}>{t('开始创作', 'Start creating')}<ArrowUp size={17} /></Button>
             </div>
@@ -109,19 +150,12 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
             {brief ? <div className="om-home-draft-actions"><span>{sessionUnavailable ? t('会话暂存不可用，离开前请复制想法。', 'Session storage is unavailable. Copy your idea before leaving.') : t('想法在本次窗口会话中保留', 'Your idea is kept for this window session')}</span><Button tone="ghost" disabled={disabled} onClick={() => { setPreviousIdea({ brief }); setBrief(''); setIdeaNotice(t('想法已清空，可以撤销。', 'Idea cleared. You can undo this.')); input.current?.focus(); }}>{t('清空想法', 'Clear idea')}</Button></div> : null}
             {ideaNotice ? <div className="om-home-idea-notice" role="status"><span>{ideaNotice}</span>{previousIdea ? <Button tone="ghost" disabled={disabled} onClick={() => { setBrief(previousIdea.brief); setPreviousIdea(undefined); setIdeaNotice(t('已恢复上一步想法。', 'Previous idea restored.')); input.current?.focus(); }}><Undo2 size={13} />{t('撤销', 'Undo')}</Button> : null}</div> : null}
           </div>
-          <div className="om-brief-tools"><Button tone="ghost" disabled={disabled} onClick={() => appendBrief(t('情绪：\n速度与时长：\n参考风格：\n演奏难度：', 'Mood:\nTempo and duration:\nStyle reference:\nPlaying difficulty:'))}>{t('加入创作提纲', 'Add a brief outline')}</Button><span>{t('提纲会添加到当前草稿末尾。', 'The outline is added to the end of your draft.')}</span></div>
-          <div className="om-composer-tray"><Button tone="ghost" disabled={disabled} onClick={onImport}><Plus size={14} />{t('导入曲谱', 'Import score')}</Button><Button tone="ghost" disabled={disabled} onClick={() => onStart(instrument)}>{t('从空白曲谱开始', 'Start with a blank score')}<ArrowRight size={13} /></Button></div>
-          <p className="om-home-import-help">{t('导入 JSON、Guitar Pro 或 YuE2 ABC 曲谱，即可在本地浏览、试听和导出。', 'Import JSON, Guitar Pro, or YuE2 ABC scores to browse, play and export locally.')}</p>
+          <div className="om-inspiration" id="home-ideas" hidden={!showIdeas}>
+            <div className="om-brief-tools"><Button tone="ghost" disabled={disabled} onClick={() => appendBrief(t('情绪：\n速度与时长：\n参考风格：\n演奏难度：', 'Mood:\nTempo and duration:\nStyle reference:\nPlaying difficulty:'))}>{t('加入创作提纲', 'Add a brief outline')}</Button><span>{t('提纲会添加到当前草稿末尾。', 'The outline is added to the end of your draft.')}</span></div>
+            <div className="om-idea-grid">{ideas.map(idea => <button type="button" key={idea.template} className={`om-idea-card om-idea-${idea.template}`} disabled={disabled} onClick={() => insertIdea(idea)}><span className="om-idea-icon"><idea.icon size={21} strokeWidth={1.5} /></span><span><strong>{t(idea.title[0]!, idea.title[1]!)}</strong><small>{t(idea.subtitle[0]!, idea.subtitle[1]!)}</small></span><ArrowUpRight size={15} /></button>)}</div>
+          </div>
         </form>
-        <button className="om-api-status" disabled={busy || !settings} onClick={onSettings}>{configuredProfiles ? <Check size={13} /> : <span className="om-api-dot-empty" />}<span>{!settings ? t('正在载入模型配置…', 'Loading model profiles…') : missingKeys ? t(`${missingKeys} 个模型配置缺少密钥`, `${missingKeys} model profile${missingKeys === 1 ? '' : 's'} need${missingKeys === 1 ? 's' : ''} a key`) : profiles.length ? t(`已保存 ${profiles.length} 个模型配置`, `${profiles.length} model profile${profiles.length === 1 ? '' : 's'} saved`) : t('尚未连接模型', 'No model connected')}</span><span>{profiles.length ? t('管理配置', 'Manage profiles') : t('配置模型', 'Set up a model')}<ArrowUpRight size={12} /></span></button>
         {!configuredProfiles && settings ? <p className="om-home-offline-note">{t('无需模型也能新建、导入、浏览和试听曲谱。', 'Create, import, browse and play scores without a model.')}</p> : null}
-      </section>
-
-      {onWelcome ? <section className="om-resume-project om-welcome-project" aria-label={t('原创示范曲', 'Original example')}><div><span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span><strong>{t(WELCOME_SCORE_TITLES['zh-CN'], WELCOME_SCORE_TITLES.en)}</strong><small>{t('贝斯驱动的 5 轨乐队 · 136 BPM · 约 85 秒。无需配置模型，直接试听、选取片段与导出。', 'A bass-driven five-piece band · 136 BPM · about 85 seconds. Listen, select passages and export without a model.')}</small></div><Button disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button></section> : null}
-
-      <section className="om-inspiration" aria-labelledby="inspiration-title">
-        <div className="om-section-heading"><h2 id="inspiration-title"><Sparkles size={15} />{t('给灵感一个起点', 'A little inspiration')}</h2><span>{t('选一个想法，再加上你的风格', 'Pick an idea. Add your own touch.')}</span></div>
-        <div className="om-idea-grid">{ideas.map(idea => <button key={idea.template} className={`om-idea-card om-idea-${idea.template}`} disabled={disabled} onClick={() => insertIdea(idea)}><span className="om-idea-icon"><idea.icon size={21} strokeWidth={1.5} /></span><span><strong>{t(idea.title[0]!, idea.title[1]!)}</strong><small>{t(idea.subtitle[0]!, idea.subtitle[1]!)}</small></span><ArrowUpRight size={15} /></button>)}</div>
       </section>
 
       <section className="om-recent" aria-labelledby="recent-title">
@@ -133,7 +167,27 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
         </div> : null}
         {settings && projects.length && (query.trim() || filter !== 'all') ? <div className="om-active-filters" aria-label={t('当前筛选', 'Active filters')}>{query.trim() ? <Button tone="ghost" onClick={clearSearch} aria-label={t(`移除搜索条件：${query}`, `Remove search: ${query}`)}>{t('搜索', 'Search')}: {query}<X size={12} /></Button> : null}{filter !== 'all' ? <Button tone="ghost" onClick={() => { changeFilter('all'); allFilter.current?.focus(); }} aria-label={t('移除编制筛选', 'Remove ensemble filter')}>{t(templates.find(item => item.id === filter)!.name[0]!, templates.find(item => item.id === filter)!.name[1]!)}<X size={12} /></Button> : null}<Button tone="ghost" onClick={resetFilters}>{t('重置全部', 'Reset all')}</Button></div> : null}
         {!settings ? <div className="om-library-loading" role="status">{t('正在载入作品库…', 'Loading your library…')}</div> : projects.length ? <>
-          <div className="om-recent-list" ref={library}>{visibleProjects.map(project => <div className="om-project-card-wrap" key={project.id}><button className="om-project-card" data-project-id={project.id} disabled={busy} onClick={() => onOpen(project)} aria-label={t(`打开作品：${project.title}${duplicateTitles.has(project.id) ? ` · ${project.directory}` : ''}`, `Open project: ${project.title}${duplicateTitles.has(project.id) ? ` · ${project.directory}` : ''}`)}><div className={`om-project-art om-project-art-${project.template}`} aria-hidden="true"><div className="om-score-motif">{Array.from({ length: 14 }, (_, index) => <i key={index} />)}</div><span><FileGlyph template={project.template} />{t(templates.find(item => item.id === project.template)!.name[0]!, templates.find(item => item.id === project.template)!.name[1]!)}</span><ArrowUpRight size={17} /></div><div className="om-project-card-copy"><strong title={project.title}>{project.title}</strong><small title={project.constraints}>{project.constraints || t('继续你的音乐想法', 'Continue where you left off')}</small>{duplicateTitles.has(project.id) ? <small className="om-project-location" title={project.directory}>{project.directory}</small> : null}<time dateTime={project.updatedAt} title={new Date(project.updatedAt).toLocaleString(language)}>{t('更新于 ', 'Updated ')}{new Date(project.updatedAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time></div></button>{onDelete ? <ProjectMenu project={project} busy={busy} t={t} onDelete={onDelete} className="om-project-card-actions" /> : null}</div>)}{!filtered.length ? <div className="om-search-empty"><Search size={21} /><p>{t('没有找到相关作品', 'No matching projects')}</p><span>{t('试试其他关键词，或清除筛选。', 'Try another search, or clear the filters.')}</span><Button tone="ghost" onClick={resetFilters}>{query && filter === 'all' ? t('清除搜索', 'Clear search') : t('清除筛选', 'Clear filters')}</Button></div> : null}</div>
+          <div className="om-recent-list" ref={library}>
+            {visibleProjects.map(project => {
+              const template = templates.find(item => item.id === project.template)!;
+              const duplicate = duplicateTitles.has(project.id);
+              const updated = new Date(project.updatedAt);
+              return <div className="om-project-card-wrap" key={project.id}>
+                <button className="om-project-card" data-project-id={project.id} disabled={busy} onClick={() => onOpen(project)}
+                  aria-label={t(`打开作品：${project.title}${duplicate ? ` · ${project.directory}` : ''}`, `Open project: ${project.title}${duplicate ? ` · ${project.directory}` : ''}`)}>
+                  <span className={`om-project-art om-project-art-${project.template}`} aria-hidden="true"><FileGlyph template={project.template} /></span>
+                  <span className="om-project-card-copy">
+                    <strong title={project.title}>{project.title}</strong>
+                    {duplicate ? <small className="om-project-location" title={project.directory}><bdi dir="ltr">{project.directory}</bdi></small> : null}
+                  </span>
+                  <small title={project.constraints}>{project.constraints || t(template.name[0]!, template.name[1]!)}</small>
+                  <time dateTime={project.updatedAt} title={updated.toLocaleString(language)}>{updated.toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
+                </button>
+                {onDelete ? <ProjectMenu project={project} busy={busy} t={t} onDelete={onDelete} className="om-project-card-actions" /> : null}
+              </div>;
+            })}
+            {!filtered.length ? <div className="om-search-empty"><Search size={21} /><p>{t('没有找到相关作品', 'No matching projects')}</p><span>{t('试试其他关键词，或清除筛选。', 'Try another search, or clear the filters.')}</span><Button tone="ghost" onClick={resetFilters}>{query && filter === 'all' ? t('清除搜索', 'Clear search') : t('清除筛选', 'Clear filters')}</Button></div> : null}
+          </div>
           {filtered.length > visibleProjects.length ? <div className="om-library-more"><Button onClick={() => { focusProject.current = filtered[visibleProjects.length]?.id; setVisibleCount(count => count + LIBRARY_PAGE_SIZE); }}>{t(`再显示 ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} 份作品`, `Show ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} more projects`)}</Button><span>{t(`已显示 ${visibleProjects.length} / ${filtered.length} 份`, `Showing ${visibleProjects.length} of ${filtered.length}`)}</span></div> : null}
         </> : <div className="om-library-empty"><span className="om-empty-library-icon"><Library size={23} strokeWidth={1.5} /></span><div><h3>{t('还没有作品', 'No projects yet')}</h3><p>{t('新建作品或导入曲谱后，就能在这里找到它。', 'Create a project or import a score to add it to your library.')}</p></div><Button disabled={disabled} onClick={() => onStart(instrument)}><Plus size={15} />{t('新建作品', 'New project')}<ArrowRight size={14} /></Button></div>}
       </section>
@@ -141,6 +195,14 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
     </div>
   </div>;
 }
+// Library summaries omit score data. Keep this motif decorative and avoid loading each revision.
+function ScoreMotif({ template }: { template: TemplateId }) {
+  return <div className="om-score-motif" aria-hidden="true">
+    <FileGlyph template={template} />
+    {Array.from({ length: 24 }, (_, index) => <i key={index} />)}
+  </div>;
+}
+
 export function FileGlyph({ template }: { template: TemplateId }) { const Icon = template === 'guitar' ? Guitar : template === 'band' ? AudioLines : Piano; return <Icon size={17} strokeWidth={1.5} />; }
 
 export function ProjectMenu({ project, busy, t, onDelete, className = '' }: { project: Project; busy: boolean; t: Translate; onDelete(project: Project): void; className?: string }) {

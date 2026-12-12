@@ -2,19 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { constants, type ReadStream, type Stats } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { Readable } from 'node:stream';
+import type { MusicFileInfo } from '../shared/backend-contracts';
+export type { MusicFileInfo } from '../shared/backend-contracts';
 import { isTrustedRenderer } from './security';
 
 export const MUSIC_PREVIEW_PATH = '/__music/';
 export const MUSIC_FILE_READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-
-export interface MusicFileInfo {
-  path: string;
-  name: string;
-  format: 'flac' | 'abc';
-  bytes: number;
-  sha256: string;
-  identity: { dev: number; ino: number; mtimeMs: number };
-}
 
 type PreviewGrant = Pick<MusicFileInfo, 'path' | 'bytes' | 'identity'> & { token: string };
 

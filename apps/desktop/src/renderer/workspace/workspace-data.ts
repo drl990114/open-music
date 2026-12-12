@@ -1,0 +1,29 @@
+import type { ProjectDetail, Run, ScoreRevision, ScoreRevisionSummary } from '../../shared/contracts';
+
+export function mergeById<T extends { id: string }>(previous: T[], updates: T[]): T[] {
+  const entries = new Map(previous.map(item => [item.id, item]));
+  for (const item of updates) entries.set(item.id, item);
+  return [...entries.values()];
+}
+export function summaryOf(revision: ScoreRevision): ScoreRevisionSummary {
+  const { song, identity: _identity, editorRevision: _revision, selection: _selection, ...summary } = revision;
+  return { ...summary, overview: { tracks: song.parts.length, measures: song.parts.reduce((count, part) => Math.max(count, part.measures.length), 0) } };
+}
+export function recordingChanged(payload: unknown) {
+  return !!payload && typeof payload === 'object' && 'recordingChanged' in payload && payload.recordingChanged === true;
+}
+
+export function isRun(value: unknown): value is Run {
+  return !!value && typeof value === 'object' && 'id' in value && 'status' in value && 'usage' in value;
+}
+
+export function cacheRevisions(revisions: ScoreRevision[], currentId?: string): ScoreRevision[] {
+  const current = revisions.find(revision => revision.id === currentId);
+  const recent = revisions.filter(revision => revision.id !== currentId).slice(-7);
+  return [...(current ? [current] : []), ...recent];
+}
+export function updatedRevisions(detail: ProjectDetail, updates: ScoreRevision[], currentId = detail.project.currentRevisionId): ScoreRevision[] {
+  const touched = new Set(updates.map(revision => revision.id));
+  const merged = [...detail.revisions.filter(revision => !touched.has(revision.id)), ...updates];
+  return detail.pages ? cacheRevisions(merged, currentId) : merged;
+}

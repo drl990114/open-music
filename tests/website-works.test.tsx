@@ -54,8 +54,9 @@ it.each(['en', 'zh-CN'] as const)('offers localized tracks, playable excerpts an
   const destination = new JSDOM(renderToStaticMarkup(<WorksPage locale={locale} />)).window.document;
   const shelf = new JSDOM(renderToStaticMarkup(<CollectionShelf locale={locale} />)).window.document;
   expect(destination.getElementById('stairwell-dust')).toBeNull();
-  for (const work of works) {
+  for (const [index, work] of works.entries()) {
     const panel = destination.getElementById(work.slug)!;
+    expect(panel.querySelector('img')?.getAttribute('loading')).toBe(index < 2 ? 'eager' : 'lazy');
     expect(panel.querySelector('h2')?.textContent).toBe(work.notes[locale].title);
     expect(panel.textContent).toContain(work.model);
     expect(panel.querySelector('audio[controls]')?.getAttribute('src')).toBe(`/works/${work.slug}.mp3`);

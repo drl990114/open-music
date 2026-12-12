@@ -9,11 +9,11 @@ const excerpts = [
     slug: 'watertower-last-train', bars: '25–26', meter: '7/8', height: 122, compactHeight: 208,
     'zh-CN': {
       part: '小号', alt: '第 25–26 小节的小号五线谱，速度为 105 BPM，拍号变为 7/8',
-      note: '第 25 小节从一个八分音符、一个四分音符开始，合起来占三格。把后面的四个八分音符两两数过，就是 3 + 2 + 2。第 26 小节的最后两格留给休止。',
+      note: '第 25 小节按 3 + 2 + 2 数，前两个音占三格。第 26 小节最后两格休止。',
     },
     en: {
       part: 'Trumpet', alt: 'Trumpet in bars 25–26, where the score changes to 7/8 at 105 BPM',
-      note: 'The opening eighth note and quarter note in bar 25 span three eighths. Count the four that follow in pairs to hear 3 + 2 + 2. The final two eighths of bar 26 are a rest.',
+      note: 'Count bar 25 in groups of 3 + 2 + 2. The first two notes span three eighths. Rest for the last two eighths of bar 26.',
     },
   },
 ] as const;

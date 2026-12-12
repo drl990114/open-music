@@ -109,7 +109,10 @@ export type ExportFormat = 'json' | 'gp' | 'mid' | 'wav';
 export type ScoreRevisionSummary = Omit<ScoreRevision, keyof ScoreSnapshot> & { overview?: { tracks: number; measures: number } };
 export type WorkspaceCollection = 'revisions' | 'candidates' | 'messages' | 'runs' | 'artifacts';
 export interface WorkspacePage { revisions?: ScoreRevisionSummary[]; candidates?: ScoreRevisionSummary[]; messages?: Message[]; runs?: Run[]; artifacts?: Artifact[]; nextCursor?: string }
-export interface ProjectDetail { project: Project; revisions: ScoreRevision[]; revisionSummaries?: ScoreRevisionSummary[]; messages: Message[]; runs: Run[]; artifacts: Artifact[]; pages?: Partial<Record<WorkspaceCollection, { nextCursor?: string }>>; conversations?: Conversation[]; composerDraft?: ComposerDraft; recording?: Pick<AudioAsset, 'id' | 'runId' | 'durationSeconds'> }
+export interface ProjectDetail {
+  /** Journal watermark for compact workspace loads, independent of the persisted score. */
+  eventCursor?: number;
+  project: Project; revisions: ScoreRevision[]; revisionSummaries?: ScoreRevisionSummary[]; messages: Message[]; runs: Run[]; artifacts: Artifact[]; pages?: Partial<Record<WorkspaceCollection, { nextCursor?: string }>>; conversations?: Conversation[]; composerDraft?: ComposerDraft; recording?: Pick<AudioAsset, 'id' | 'runId' | 'durationSeconds'> }
 export interface RunInput {
   projectId: string; profileId: string; kind: 'compose' | 'edit' | 'ask'; prompt: string; draftId?: string;
   baseRevisionId?: string; snapshot?: ScoreSnapshot;
@@ -131,6 +134,7 @@ export interface AppUpdateState {
   error?: string;
   revision: number;
 }
+export const EVENT_PAGE_SIZE = 1000;
 export interface AppEvent { seq: number; projectId?: string; runId?: string; type: 'run' | 'music' | 'project' | 'backend' | 'export' | 'window' | 'command' | 'update'; payload: unknown }
 export interface ApiMap {
   'window.getState': { input: void; output: AppWindowState };
@@ -141,7 +145,7 @@ export interface ApiMap {
   'updates.openRelease': { input: string | void; output: void };
   'projects.list': { input: void; output: Project[] };
   'projects.welcome': { input: { explicit?: boolean } | void; output: ProjectDetail | null };
-  'projects.create': { input: { title: string; template: TemplateId; constraints?: string }; output: ProjectDetail };
+  'projects.create': { input: { title: string; template: TemplateId; constraints?: string; compact?: boolean }; output: ProjectDetail };
   'projects.open': { input: { projectId: string; compact?: boolean; activate?: true }; output: ProjectDetail };
   'projects.page': { input: { projectId: string; collection: WorkspaceCollection; cursor?: string; limit?: number; query?: string; source?: string; format?: string }; output: WorkspacePage };
   'projects.import': { input: { projectId?: string }; output: ProjectDetail | null };
@@ -190,18 +194,66 @@ export interface OpenMusicBridge {
   subscribe(listener: (event: AppEvent) => void): () => void;
   onBeforeClose(handler: (purpose?: 'update') => Promise<void>): () => void;
 }
-export const API_METHODS: readonly ApiMethod[] = [
-  'window.getState',
-  'updates.getState', 'updates.check', 'updates.download', 'updates.install', 'updates.openRelease',
-  'projects.list', 'projects.welcome', 'projects.create', 'projects.open', 'projects.page', 'projects.import', 'projects.update', 'projects.delete',
-  'drafts.save',
-  'conversations.list', 'conversations.messages',
-  'revisions.get', 'revisions.adopt', 'revisions.discard', 'revisions.restore',
-  'runs.create', 'runs.request', 'runs.cancel', 'runs.resume', 'runs.events',
-  'providers.list', 'providers.save', 'providers.remove', 'providers.test',
-  'musicService.get', 'musicService.save', 'musicService.test',
-  'music.list', 'music.create', 'music.get', 'music.createScore', 'music.resume', 'music.cancel', 'music.prefer', 'music.preview', 'music.clearPreview', 'music.saveAs',
-  'music.lyrics.get', 'music.lyrics.save',
-  'exports.create', 'exports.saveAs', 'settings.get', 'settings.update', 'settings.chooseDirectory',
-];
+// Commands reaching the local service still pass through the main process.
+// A new API must explicitly select its destination.
+const routes = {
+  'window.getState': 'main',
+  'updates.getState': 'main',
+  'updates.check': 'main',
+  'updates.download': 'main',
+  'updates.install': 'main',
+  'updates.openRelease': 'main',
+  'projects.list': 'backend',
+  'projects.welcome': 'backend',
+  'projects.create': 'backend',
+  'projects.open': 'backend',
+  'projects.page': 'backend',
+  'projects.import': 'main',
+  'projects.update': 'backend',
+  'projects.delete': 'backend',
+  'drafts.save': 'backend',
+  'conversations.list': 'backend',
+  'conversations.messages': 'backend',
+  'revisions.get': 'backend',
+  'revisions.adopt': 'backend',
+  'revisions.discard': 'backend',
+  'revisions.restore': 'backend',
+  'runs.create': 'backend',
+  'runs.request': 'backend',
+  'runs.cancel': 'backend',
+  'runs.resume': 'backend',
+  'runs.events': 'backend',
+  'providers.list': 'main',
+  'providers.save': 'main',
+  'providers.remove': 'main',
+  'providers.test': 'main',
+  'musicService.get': 'main',
+  'musicService.save': 'main',
+  'musicService.test': 'main',
+  'music.list': 'backend',
+  'music.create': 'backend',
+  'music.get': 'backend',
+  'music.createScore': 'backend',
+  'music.resume': 'backend',
+  'music.cancel': 'backend',
+  'music.prefer': 'backend',
+  'music.lyrics.get': 'backend',
+  'music.lyrics.save': 'backend',
+  'music.preview': 'main',
+  'music.clearPreview': 'main',
+  'music.saveAs': 'main',
+  'exports.create': 'backend',
+  'exports.saveAs': 'main',
+  'settings.get': 'main',
+  'settings.update': 'main',
+  'settings.chooseDirectory': 'main',
+} as const satisfies Record<ApiMethod, 'main' | 'backend'>;
+export type BackendMethod = { [K in ApiMethod]: typeof routes[K] extends 'backend' ? K : never }[ApiMethod];
+export const API_METHODS: readonly ApiMethod[] = Object.keys(routes) as ApiMethod[];
+export function isApiMethod(method: unknown): method is ApiMethod {
+  return typeof method === 'string' && Object.hasOwn(routes, method);
+}
+export function isBackendMethod(method: unknown): method is BackendMethod {
+  return isApiMethod(method) && routes[method] === 'backend';
+}
 declare global { interface Window { openMusic: OpenMusicBridge } }

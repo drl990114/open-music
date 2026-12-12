@@ -80,7 +80,7 @@ try {
   if (title !== WELCOME_SCORE_TITLE) throw new Error('桌面示范曲的标题与官网资源不一致');
   const { bytes: gpBytes } = exportScore(revision.song, { format: 'gp' });
   const imported = await importGuitarPro(gpBytes);
-  const { tempo, measures } = WELCOME_SCORE_ARRANGEMENT;
+  const { tempo, measures, arrangementModel } = WELCOME_SCORE_ARRANGEMENT;
   if (imported.title !== title || imported.parts.length !== parts.length
     || imported.parts.some(part => part.measures.length !== measures)) {
     throw new Error('Guitar Pro 回读结果与示范曲不一致');
@@ -103,7 +103,7 @@ try {
   const audio = readEnvelope(mp3Path);
   const mp3Bytes = await readFile(mp3Path);
   const audioSha256Prefix = hashBytes(mp3Bytes).slice(0, 16);
-  const metadata = { measures, tracks: parts.length, tempo, audioSha256Prefix, ...audio };
+  const metadata = { measures, tracks: parts.length, tempo, arrangementModel, audioSha256Prefix, ...audio };
   const outputs = [
     [join(website, 'public/audio', `${basename}.mp3`), mp3Bytes],
     [join(website, 'public/scores', `${basename}.gp`), gpBytes],

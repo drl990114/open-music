@@ -3,9 +3,10 @@ import { WELCOME_SCORE_METADATA } from './welcome-score-info.ts';
 export { WELCOME_SCORE_ID, WELCOME_SCORE_TITLE, WELCOME_SCORE_TITLES } from './welcome-score-info.ts';
 
 export const WELCOME_SCORE_ARRANGEMENT = {
+  arrangementModel: 'GPT-6.3 Astra',
   authorship: 'OpenMusic 原创示范；旋律、贝斯 riff 与段落独立编写，只采用通用摇滚编制与演奏语汇，未引用其他歌曲。',
   tempo: 136, key: 'E minor', measures: 48, durationSeconds: 48 * 4 * 60 / 136,
-  character: '拨片贝斯和底鼓从第一拍落在一起。主歌以八度动机和吉他的短和弦问答，副歌把重音展开为 3+3+2，贝斯间奏再回到开头的动机。',
+  character: '拨片贝斯与底鼓从第一拍起步，副歌重音分成 3+3+2。风琴在桥段接过旋律，贝斯爬升后由吉他接句。尾段将主歌动机升高八度。',
   sections: [
     { measure: 0, name: '脉冲 · Bass intro' }, { measure: 4, name: '启程 · Theme' },
     { measure: 12, name: '攀升 · Build' }, { measure: 16, name: '破晓 · Chorus' },
@@ -42,48 +43,71 @@ const progression = [
   'Em', 'C', 'B7', 'Em',
 ].map(name => harmonies[name]);
 
-// Independently authored E–G–B ascent, A–G–E answer. The chorus stretches its
-// opening, and the upper-register return remembers the theme without looping it.
-const lead: readonly MelodyBar[] = [
-  [[null, 8]], [[null, 8]], [[null, 4], [67, 2], [64, 2]], [[66, 3], [69, 1], [null, 4]],
-  [[64, 2], [67, 1], [71, 1], [69, 2], [67, 1], [64, 1]],
-  [[64, 3], [67, 1], [72, 2], [null, 2]],
-  [[71, 2], [74, 2], [71, 1], [69, 1], [67, 2]],
-  [[69, 3], [66, 1], [64, 2], [null, 2]],
-  [[64, 1], [67, 1], [71, 2], [74, 1], [71, 1], [69, 2]],
-  [[72, 3], [71, 1], [67, 2], [null, 2]],
-  [[69, 2], [72, 1], [71, 1], [69, 2], [67, 2]],
-  [[66, 2], [63, 2], [71, 2], [null, 2]],
-  [[67, 4], [72, 2], [null, 2]],
-  [[74, 3], [69, 1], [66, 2], [69, 2]],
-  [[71, 2], [76, 2], [79, 1], [78, 1], [76, 2]],
-  [[75, 2], [78, 2], [75, 1], [71, 1], [null, 2]],
-  [[76, 3], [79, 1], [78, 2], [74, 1], [71, 1]],
-  [[74, 2], [79, 2], [78, 1], [74, 1], [71, 2]],
+type Articulation = Pick<RawNote, 'hp' | 'vibrato' | 'tie' | 'bend' | 'slide'>;
+type LeadBar = readonly (readonly [number | null, Pulse, Articulation?])[];
+const vibrato = { vibrato: true };
+const legato = { hp: true };
+const sustain = { tie: true };
+const slide = { slide: 'legato' };
+const bendToB = { bend: { tone: 200, points: [
+  { position: 0, tone: 0 }, { position: 60, tone: 200 },
+] } };
+// Hammer onto G just before beat two. The last chorus brings back the
+// same rhythm an octave up, in seventeenth position.
+const theme = (transpose: 0 | 12): LeadBar => [
+  [64 + transpose, 1.5, legato], [67 + transpose, 0.5], [71 + transpose, 2, legato],
+  [69 + transpose, 2], [67 + transpose, 1], [64 + transpose, 1],
+];
+const chorusCall: LeadBar = [[76, 3, vibrato], [79, 1, legato], [78, 2], [74, 2]];
+const lead: readonly LeadBar[] = [
+  [[null, 8]], [[null, 8]], [[null, 4], [67, 1.5, legato], [64, 0.5], [null, 2]],
+  [[66, 3, vibrato], [69, 1], [null, 3], [62, 1]],
+  // Two statements of the theme. Carry G over the C–G change instead of
+  // picking the same note again on the bar line.
+  theme(0),
+  [[null, 1], [64, 1], [67, 1], [72, 2], [71, 1], [67, 2]],
+  [[67, 1, sustain], [71, 1], [74, 3, vibrato], [71, 1], [69, 1], [67, 1]],
+  [[69, 3], [66, 1, legato], [64, 2], [null, 2]],
+  [[null, 1], [64, 1, legato], [67, 1], [71, 2], [74, 1], [71, 1], [69, 1]],
+  [[72, 3, vibrato], [71, 1], [67, 1], [64, 1], [null, 2]],
+  [[69, 1.5], [71, 0.5], [72, 2], [71, 1], [69, 1], [67, 2]],
+  [[66, 3], [63, 1], [59, 2], [null, 2]],
+  // An ascending answer ends on the leading tone. Leave beat four to the kit.
+  [[null, 2], [67, 1], [71, 1], [72, 3], [67, 1]],
+  [[69, 2], [74, 3, vibrato], [69, 1], [66, 1], [69, 1]],
+  [[71, 2], [76, 1.5, legato], [79, 0.5], [78, 1], [76, 1], [71, 2]],
+  [[75, 3, vibrato], [78, 1], [75, 2], [null, 2]],
+  // Stretch the D over the next downbeat. The first chorus stays below the
+  // high B, leaving the top of the register for the solo and final return.
+  chorusCall,
+  [[74, 1, sustain], [71, 1], [74, 1], [79, 3, vibrato], [null, 1], [76, 1]],
   [[78, 3], [76, 1], [74, 2], [69, 2]],
-  [[76, 2], [72, 1], [74, 1], [76, 2], [null, 2]],
-  [[76, 2], [79, 1], [83, 1], [81, 2], [79, 1], [76, 1]],
-  [[79, 3], [78, 1], [74, 2], [71, 2]],
-  [[76, 2], [81, 2], [79, 1], [76, 1], [72, 2]],
-  [[75, 2], [71, 2], [66, 2], [null, 2]],
-  [[null, 8]], [[null, 4], [67, 2], [71, 2]],
-  [[72, 4], [69, 2], [null, 2]], [[66, 3], [63, 1], [null, 2], [71, 2]],
-  [[null, 8]], [[null, 8]], [[null, 8]], [[null, 6], [71, 2]],
-  [[76, 2], [71, 1], [67, 1], [null, 1], [71, 1], [79, 2]],
-  [[79, 1], [76, 1], [72, 2], [null, 1], [76, 1], [79, 1], [81, 1]],
-  [[78, 3], [74, 1], [69, 1], [74, 1], [78, 1], [81, 1]],
-  [[78, 1], [75, 1], [71, 2], [63, 2], [null, 2]],
-  [[76, 3], [79, 1], [78, 2], [74, 1], [71, 1]],
-  [[74, 2], [79, 1], [83, 1], [81, 2], [79, 2]],
-  [[78, 3], [76, 1], [74, 2], [69, 2]],
-  [[76, 2], [79, 2], [76, 1], [72, 1], [null, 2]],
-  [[76, 2], [79, 1], [83, 1], [81, 2], [79, 1], [76, 1]],
-  [[79, 2], [78, 1], [74, 1], [71, 2], [74, 2]],
-  [[81, 3], [79, 1], [76, 2], [72, 2]],
-  [[75, 2], [78, 2], [75, 1], [71, 1], [null, 2]],
-  [[76, 2], [71, 1], [67, 1], [64, 2], [null, 2]],
-  [[67, 2], [72, 2], [67, 4]],
-  [[66, 2], [63, 2], [59, 2], [null, 2]], [[64, 8]],
+  [[null, 1], [72, 1], [74, 1], [76, 3, vibrato], [null, 2]],
+  [[71, 1], [76, 2], [79, 3], [78, 1, legato], [76, 1]],
+  [[74, 3], [71, 1], [null, 1], [74, 1], [79, 2]],
+  [[81, 3, vibrato], [79, 1], [76, 2], [72, 2]],
+  [[75, 3], [71, 1], [66, 2], [null, 2]],
+  // Let the organ sing the descending answer before the guitar rejoins.
+  [[null, 8]], [[null, 4], [67, 1.5], [69, 0.5], [71, 2]],
+  [[72, 3, vibrato], [71, 1], [69, 2], [null, 2]], [[66, 3], [63, 1], [null, 4]],
+  [[null, 8]], [[null, 8]], [[null, 8]], [[null, 6], [71, 1, slide], [74, 1]],
+  // The solo answers the bass climb, then bends A up to B over the dominant.
+  [[76, 3, vibrato], [71, 1], [null, 1], [76, 1, legato], [79, 1], [78, 1]],
+  [[76, 2], [72, 1], [71, 0.5], [72, 0.5], [null, 1], [76, 1], [79, 1], [81, 1]],
+  [[78, 3, vibrato], [76, 1], [74, 1], [76, 0.5, legato], [78, 0.5], [81, 2]],
+  [[81, 3, bendToB], [78, 0.5], [75, 0.5], [71, 2], [null, 1], [75, 1]],
+  chorusCall,
+  [[74, 1, sustain], [79, 2], [81, 1], [83, 2, vibrato], [81, 1], [79, 1]],
+  [[78, 2, legato], [76, 1], [74, 3, vibrato], [69, 1], [74, 1]],
+  [[76, 3], [79, 1], [76, 1], [72, 1], [null, 2]],
+  theme(12),
+  [[null, 1], [79, 1], [83, 3, vibrato], [81, 1], [79, 1], [74, 1]],
+  [[76, 1], [79, 1], [81, 3, vibrato], [79, 1], [76, 1], [72, 1]],
+  [[75, 3], [78, 1], [75, 1], [71, 1], [null, 2]],
+  // Release the high register one phrase at a time.
+  [[76, 3, vibrato], [71, 1], [67, 2], [null, 2]],
+  [[null, 1], [64, 1], [67, 1], [72, 3], [71, 1], [67, 1]],
+  [[66, 3], [63, 1], [59, 2], [null, 2]], [[64, 8, vibrato]],
 ];
 
 function beat(notes: RawNote[], pulses: Pulse, velocity = 78): RawBeat {
@@ -92,16 +116,16 @@ function beat(notes: RawNote[], pulses: Pulse, velocity = 78): RawBeat {
     type: (dotted ? 12 : 8) / pulses,
     duration: Number.isInteger(pulses) ? [pulses, 8] : [pulses * 2, 16],
     ...(dotted ? { dots: 1 } : {}),
-    velocity: velocity >= 104 ? 'ff' : velocity >= 88 ? 'f' : velocity >= 72 ? 'mf' : velocity >= 56 ? 'mp' : velocity >= 40 ? 'p' : 'pp',
+    velocity: velocity >= 103 ? 'ff' : velocity >= 87 ? 'f' : velocity >= 71 ? 'mf' : velocity >= 55 ? 'mp' : velocity >= 39 ? 'p' : 'pp',
     ...(notes.length ? {} : { rest: true }),
     notes: notes.length ? notes.map(note => ({ ...note, velocity: note.velocity ?? velocity })) : [{ rest: true }],
   };
 }
 const rest = (pulses: Pulse = 8) => beat([], pulses);
 const pitches = (values: readonly number[]) => values.map(fret => ({ fret, string: 0 }));
-function fretted(pitch: number, tuning: readonly number[]): RawNote {
+function fretted(pitch: number, tuning: readonly number[], center = 0): RawNote {
   const choices = tuning.map((open, string) => ({ fret: pitch - open, string })).filter(note => note.fret >= 0 && note.fret <= 24);
-  choices.sort((a, b) => a.fret - b.fret || a.string - b.string);
+  choices.sort((a, b) => Math.abs(a.fret - center) - Math.abs(b.fret - center) || a.string - b.string);
   if (!choices.length) throw new Error(`Welcome score pitch ${pitch} is outside its instrument range`);
   return choices[0];
 }
@@ -131,6 +155,9 @@ function kickPulses(measure: number): readonly number[] {
 
 // Each transition has its own bass line. A pulse is an eighth note.
 const bassTransitions: Partial<Record<number, MelodyBar>> = {
+  // Octave call and a sixteenth-note turn back towards C.
+  0: [[28, 2], [40, 1], [38, 1], [35, 2], [31, 1], [33, 1]],
+  1: [[28, 1.5], [31, 0.5], [35, 1], [38, 1], [40, 1.5], [38, 0.5], [31, 1], [35, 1]],
   // Build: stretch the first C, answer an octave up, then drive eighths against the fill.
   12: [[36, 3], [43, 1], [48, 2], [43, 1], [40, 1]],
   13: [[38, 2], [45, 1], [50, 1], [38, 2], [45, 1], [50, 1]],
@@ -143,8 +170,9 @@ const bassTransitions: Partial<Record<number, MelodyBar>> = {
   27: [[35, 4], [null, 2], [42, 1], [30, 1]],
   // Bass feature: recall the opening in bar 29, climb through E minor in bar 30,
   // turn around the top C in bar 31 and let the guitar answer the B7.
-  29: [[28, 1], [35, 1], [38, 1], [40, 1], [43, 1], [40, 1], [38, 1], [35, 1]],
-  30: [[36, 2], [40, 1], [43, 1], [48, 1], [47, 1], [43, 1], [38, 1]],
+  28: [[28, 2], [40, 1], [38, 1], [35, 1.5], [31, 0.5], [35, 1], [38, 1]],
+  29: [[28, 1], [35, 1], [38, 0.5], [40, 0.5], [43, 1], [47, 1.5], [43, 0.5], [40, 1], [35, 1]],
+  30: [[36, 1.5], [40, 0.5], [43, 1], [47, 1], [48, 1], [47, 0.5], [45, 0.5], [43, 1], [40, 1]],
   31: [[35, 2], [42, 1], [39, 1], [35, 3], [30, 1]],
   // Support the first two solo phrases on the roots, then add a shorter answer.
   32: [[28, 3], [35, 1], [28, 3], [36, 1]],
@@ -181,7 +209,7 @@ function bassBar(harmony: Harmony, measure: number): RawBeat[] {
     phrase = verse[measure % 4];
   }
   const kicks = kickPulses(measure);
-  const level = bridge(measure) ? 76 : finale(measure) ? 111 : bassBreak(measure) ? 106
+  const level = bridge(measure) ? 74 : finale(measure) ? 111 : bassBreak(measure) ? 106
     : chorus(measure) ? 104 : measure >= 45 ? 93 : measure >= 32 ? 97 : 100;
   let position = 0;
   return phrase.map(([pitch, length]) => {
@@ -191,17 +219,23 @@ function bassBar(harmony: Harmony, measure: number): RawBeat[] {
     if (pitch === null) return rest(length);
     const note = fretted(pitch, bassTuning);
     if (tied) note.tie = true;
-    return beat([note], length, accent ? level : level - 15);
+    return beat([note], length, accent ? level : length === 0.5 ? level - 31 : level - 15);
   });
 }
 function leadBar(_harmony: Harmony, measure: number): RawBeat[] {
-  const velocity = finale(measure) ? 102 : bridge(measure) ? 60 : measure < 4 ? 71
-    : measure >= 32 && measure < 36 ? 96 : chorus(measure) ? 92 : measure >= 44 ? 84 : 81;
+  const velocity = finale(measure) ? 107 : bridge(measure) ? 63 : measure < 4 ? 74
+    : measure >= 32 && measure < 36 ? 98 : chorus(measure) ? 93 : measure >= 44 ? 85 : 82;
+  // Keep connected notes on one string, within reach in each position.
+  const high = (measure >= 14 && measure < 24) || (measure >= 31 && measure <= 44);
+  const center = measure === 40 ? 18 : high ? 14 : 6;
   let onset = 0;
-  return lead[measure].map(([pitch, pulses]) => {
-    const accent = onset === 0 ? 3 : onset === 4 ? 1 : onset % 2 === 0 ? 0 : -5;
+  return lead[measure].map(([pitch, pulses, technique]) => {
+    const accent = pulses < 1 ? -19 : pulses >= 3 ? 6 : onset === 0 ? 4 : onset % 2 === 0 ? 0 : -9;
     onset += pulses;
-    return pitch === null ? rest(pulses) : beat([fretted(pitch, guitarTuning)], pulses, velocity + accent);
+    if (pitch === null) return rest(pulses);
+    const note = fretted(pitch, guitarTuning, center);
+    if (technique) Object.assign(note, structuredClone(technique));
+    return beat([note], pulses, velocity + accent);
   });
 }
 function rhythmBar(harmony: Harmony, measure: number): RawBeat[] {
@@ -209,45 +243,62 @@ function rhythmBar(harmony: Harmony, measure: number): RawBeat[] {
   const strike = (pulses: Pulse, velocity: number, clipped = false) =>
     beat(clipped ? chord.map(note => ({ ...note, staccato: true })) : chord, pulses, velocity);
   if ([0, 1, 24, 25, 28, 29].includes(measure)) return [rest()];
-  if (measure === 2) return [rest(1), strike(1, 66, true), rest(6)];
-  if (measure === 3) return [rest(1), strike(1, 70, true), rest(3), strike(1, 75, true), rest(2)];
-  if (measure < 12) return measure % 2
-    ? [rest(1), strike(1, 76, true), rest(3), strike(1, 79, true), rest(2)]
-    : [rest(1), strike(1, 78, true), rest(3), strike(0.5, 72, true), rest(1.5), strike(1, 65, true)];
+  // Answer in pairs of strings. Play the inner voice alone in the spaces
+  // between the lead phrases; save the full distorted voicing for the build.
+  const upper = (length: Pulse, velocity: number) => beat(chord.slice(0, 2), length, velocity);
+  const inner = (length: Pulse) => beat([chord[1]], length, 60);
+  if (measure === 2) return [rest(1), upper(2, 60), rest(1), rest(4)];
+  if (measure === 3) return [rest(1), inner(1), rest(3), upper(1, 72), rest(2)];
+  if (measure < 12) {
+    if (measure === 7 || measure === 11) return [rest(1), upper(2, 71), rest(1), rest(4)];
+    if (measure % 2) return [rest(1), inner(1), rest(3), upper(2, 72), rest(1)];
+    return [rest(1), upper(1, 76), rest(3), inner(1), rest(1), upper(1, 61)];
+  }
   // Open the chord lengths in the build, then cut on four for the drum fill.
-  if (measure === 12) return [strike(4, 78), rest(4)];
+  if (measure === 12) return [strike(3, 78), rest(1), inner(1), upper(2, 69), rest(1)];
   if (measure === 13) return [strike(3, 80), rest(2), strike(1, 74, true), rest(2)];
   if (measure === 14) return [strike(3, 84), strike(1, 74, true), rest(1), strike(1, 82, true), rest(2)];
-  if (measure === 15 || measure === 31) return [strike(3, 86), rest(1), strike(2, 83), rest(2)];
-  if (stopTime(measure)) return [strike(2, 89), rest(1), strike(1, 81, true), strike(2, 88), rest(2)];
+  if (measure === 15) return [strike(3, 86), rest(1), strike(2, 83), rest(2)];
+  if (measure === 31) return [rest(1), inner(1), rest(2), strike(2, 79), rest(2)];
+  // Split the B7 between the guitar (D♯ and B) and organ (the seventh).
+  // The last, shorter response leaves the snare and bass on their own.
+  if (stopTime(measure)) return [beat([chord[0], chord[2]], 3, 80), rest(1), inner(1), rest(3)];
   if (chorus(measure)) {
     const accent = finale(measure) ? 93 : 85;
+    if (measure === 19 || measure === 39) return [strike(3, accent), rest(1), inner(1), upper(3, 74)];
     return measure % 2
-      ? [rest(1), strike(2, 79), rest(1), strike(2, accent), strike(1, 76, true), rest(1)]
-      : [strike(3, accent), strike(2, accent - 3), rest(1), strike(1, accent, true), rest(1)];
+      ? [rest(1), upper(2, 79), rest(1), strike(2, accent), rest(1), inner(1)]
+      : [strike(3, accent), upper(2, accent - 8), rest(1), strike(1, accent, true), rest(1)];
   }
-  if (measure === 26 || measure === 30) return [rest(4), strike(2, 65), rest(2)];
-  if (measure === 27) return [strike(4, 70), rest(4)];
+  if (measure === 26 || measure === 30) return [rest(4), upper(2, 60), rest(2)];
+  if (measure === 27) return [rest(4), inner(2), rest(2)];
   if (measure >= 32 && measure < 36) return measure % 2
     ? [rest(1), strike(3, 76), rest(1), strike(1, 70, true), rest(2)]
     : [strike(3, 79), rest(1), rest(4)];
-  if (measure === 44) return [strike(3, 88), rest(1), strike(2, 82), rest(2)];
-  if (measure === 45) return [strike(4, 83), rest(4)];
-  if (measure === 46) return [strike(2, 81), rest(6)];
-  return [strike(8, 88)];
+  if (measure === 44) return [strike(3, 82), rest(1), upper(2, 76), rest(2)];
+  if (measure === 45) return [inner(2), upper(2, 68), rest(4)];
+  if (measure === 46) return [beat([chord[0], chord[2]], 2, 72), rest(6)];
+  return [beat(chord.slice(1), 8, 65)];
 }
 function organBar(harmony: Harmony, measure: number): RawBeat[] {
   const chord = pitches(harmony.organ);
-  if (measure === 47) return [beat(chord, 8, 58)];
+  if (measure === 47) return [beat(chord, 8, 79)];
+  if (stopTime(measure)) return [beat(chord, 3, 73), rest(1), beat(chord, 2, 65), rest(2)];
   if (bridge(measure)) {
-    if (measure === 24) return [beat(chord, 6, 53), rest(2)];
-    if (measure === 25) return [beat(chord, 4, 52), rest(4)];
-    if (measure === 26) return [rest(2), beat(chord, 4, 54), rest(2)];
-    return [beat(chord, 4, 56), rest(4)];
+    // Over the bass C, the upper voice descends B–A–G. The lead takes
+    // over on beat three of the following bar.
+    if (measure === 24) return [
+      beat(pitches([64, 67, 71]), 4, 93), beat(pitches([60, 64, 69]), 2, 81), beat(chord, 2, 78),
+    ];
+    if (measure === 25) return [beat(chord, 3, 87), beat(pitches([62, 69]), 1, 78), rest(4)];
+    if (measure === 26) return [rest(2), beat(chord, 4, 76), rest(2)];
+    return [beat(chord, 4, 78), beat(pitches([63, 66]), 2, 69), rest(2)];
   }
   if (bassBreak(measure) || measure < 3 || measure >= 32 && measure < 36 || measure === 46) return [rest()];
-  if (chorus(measure) && measure % 2 === 0) return [rest(2), beat(chord, 4, finale(measure) ? 60 : 53), rest(2)];
-  if ([3, 7, 11, 13, 45].includes(measure)) return [rest(6), beat(chord, 2, 51)];
+  if (chorus(measure) && measure % 2 === 0) return [rest(2), beat(chord, 4, finale(measure) ? 72 : 60), rest(2)];
+  if (measure === 19 || measure === 39) return [rest(4), beat(pitches([64, 67, 71]), 2, 63), beat(pitches([64, 67, 69]), 2, 62)];
+  if (measure === 45) return [beat(pitches([64, 67, 71]), 4, 69), beat(pitches([64, 67, 69]), 2, 60), beat(chord, 2, 56)];
+  if ([3, 7, 11, 13].includes(measure)) return [rest(6), beat(chord, 2, 62)];
   return [rest()];
 }
 // Drum fills take over the cymbal hand at the end of a phrase. Each pitch is a
@@ -257,8 +308,10 @@ const drumFills: Partial<Record<number, readonly KitStroke[]>> = {
   3: [[6.5, 38, 56], [7, 45, 80]],
   11: [[6, 38, 98], [7, 47, 82], [7.5, 45, 91]],
   15: [[5, 50, 75], [5.5, 47, 84], [6, 38, 99], [7, 43, 92]],
+  19: [[6, 38, 99], [7, 47, 72], [7.5, 45, 84]],
   31: [[6, 37, 75], [7, 38, 84]],
   35: [[5.5, 50, 82], [6, 38, 98], [6.5, 47, 87], [7, 45, 95], [7.5, 43, 101]],
+  39: [[6, 38, 110], [6.5, 50, 75], [7, 47, 87], [7.5, 43, 105]],
 };
 
 function drumBar(_harmony: Harmony, measure: number): RawBeat[] {
@@ -297,8 +350,8 @@ function drumBar(_harmony: Harmony, measure: number): RawBeat[] {
     else if (!quarters || pulse % 2 === 0) {
       const open = pulse === 7 && [2, 6, 10, 13, 14].includes(measure);
       const cymbal = ride ? 51 : open ? 46 : 42;
-      const strong = finalChorus ? 77 : feature ? 54 : 66;
-      notes.push(hit(cymbal, pulse % 2 ? strong - 20 : strong));
+      const strong = finalChorus ? 77 : feature ? 56 : 69;
+      notes.push(hit(cymbal, pulse % 2 ? strong - 21 : pulse === 0 || pulse === 4 ? strong + 7 : strong));
     }
     const backbeat = measure === 45 ? pulse === 4 : pulse === 2 || pulse === 6;
     if (backbeat) notes.push(hit(feature || measure === 45 ? 37 : 38, snareLevel - (measure === 45 ? 18 : 0)));
@@ -319,11 +372,11 @@ function drumBar(_harmony: Harmony, measure: number): RawBeat[] {
 /** Fresh editable source document; no files, clocks, model calls or shared mutable state. */
 export function createWelcomeScore(): SongDocument {
   const specifications = [
-    { name: '拨片贝斯 · Pick bass', instrumentId: 34, channel: 0, volume: 108, pan: 64, tuning: bassTuning, clef: 'F4', arrange: bassBar },
-    { name: '主音吉他 · Overdriven lead', instrumentId: 29, channel: 1, volume: 88, pan: 74, tuning: guitarTuning, clef: 'G2', arrange: leadBar },
-    { name: '节奏吉他 · Rhythm guitar', instrumentId: 30, channel: 2, volume: 72, pan: 43, tuning: guitarTuning, clef: 'G2', arrange: rhythmBar },
-    { name: '鼓组 · Acoustic drums', instrumentId: 1024, channel: 9, volume: 86, pan: 64, tuning: [] as number[], clef: 'Neutral', arrange: drumBar },
-    { name: '风琴回应 · Organ answer', instrumentId: 16, channel: 3, volume: 42, pan: 86, tuning: [0], clef: 'G2', arrange: organBar },
+    { name: '拨片贝斯 · Pick bass', instrumentId: 34, channel: 0, volume: 106, pan: 64, tuning: bassTuning, clef: 'F4', arrange: bassBar },
+    { name: '主音吉他 · Overdriven lead', instrumentId: 29, channel: 1, volume: 99, pan: 71, tuning: guitarTuning, clef: 'G2', arrange: leadBar },
+    { name: '节奏吉他 · Rhythm guitar', instrumentId: 30, channel: 2, volume: 51, pan: 38, tuning: guitarTuning, clef: 'G2', arrange: rhythmBar },
+    { name: '鼓组 · Acoustic drums', instrumentId: 1024, channel: 9, volume: 98, pan: 64, tuning: [] as number[], clef: 'Neutral', arrange: drumBar },
+    { name: '风琴回应 · Organ answer', instrumentId: 16, channel: 3, volume: 102, pan: 84, tuning: [0], clef: 'G2', arrange: organBar },
   ];
   const parts: RawPart[] = specifications.map((specification, partId) => ({
     partId, name: specification.name, instrumentId: specification.instrumentId,

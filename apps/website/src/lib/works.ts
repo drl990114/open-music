@@ -42,11 +42,11 @@ export const yue2Song = {
   notes: {
     'zh-CN': {
       title: '余温', genre: '普通话流行', cue: '听一段人声',
-      note: '从雨夜的末班地铁写到天亮。把分段歌词和合成器流行风格交给本地 YuE2，生成这首带人声与伴奏的歌曲。',
+      note: '从雨夜的末班地铁唱到天亮。人声与伴奏由本地 YuE2 生成。',
     },
     en: {
       title: 'Afterglow', genre: 'Mandarin pop', cue: 'Hear the vocals',
-      note: 'From the last train on a rainy night to the first light of morning. A local YuE2 service turned the lyrics and a synth-pop prompt into this song with vocals and accompaniment.',
+      note: 'A rainy train ride into dawn, with vocals and synth-pop backing generated locally with YuE2.',
     },
   },
 } as const satisfies WorkData & { kind: 'song'; chorus: readonly string[] };
@@ -54,8 +54,8 @@ export const yue2Song = {
 export const waterTowerScore = {
   kind: 'score', slug: 'watertower-last-train', model: scoreModel, bars: 74, tracks: 7, cueSeconds: 64, duration: '3:00',
   notes: {
-    'zh-CN': { title: '远灯', genre: '室内摇滚', note: '小号与次中音萨克斯交替应答。第 25 小节跟着底鼓、军鼓、底鼓数出三、二、二，留意贝斯在下一小节前抢进的那颗短音。', cue: '听七拍的转折' },
-    en: { title: 'Distant Lights', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade phrases. At bar 25, the kick, snare and kick mark out three, two, two. Listen for the short bass pickup just before the next downbeat.', cue: 'Hear the turn into 7/8' },
+    'zh-CN': { title: '远灯', genre: '室内摇滚', note: '小号与次中音萨克斯应答。第 25 小节跟着鼓点数三、二、二，听贝斯提前切入。', cue: '听七拍的转折' },
+    en: { title: 'Distant Lights', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade phrases. Count 3, 2, 2 with the drums in bar 25 and listen for the bass pickup.', cue: 'Hear the turn into 7/8' },
   },
 } as const satisfies WorkData & { kind: 'score'; bars: number; tracks: number };
 

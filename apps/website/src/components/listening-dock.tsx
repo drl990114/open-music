@@ -5,7 +5,7 @@ import { ArrowUpRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { formatDemoTime } from '../lib/demo';
-import { auditionStarted, publishRecording } from '../lib/media-events';
+import { playback } from '../lib/media-coordinator';
 import type { SiteLocale } from '../lib/locale';
 import styles from './listening-dock.module.css';
 
@@ -21,7 +21,7 @@ const words = {
   en: { label: 'Listening controls', back: 'Return to player', pause: 'Pause', resume: 'Resume playback', close: 'Close and stop playback' },
 };
 
-type RestoreFocus = (destination: 'previous' | 'player') => void;
+type RestoreFocus = (destination: 'previous' | HTMLElement) => void;
 
 function DockControls({ track, locale, onToggle, onClose, focusRef }: {
   track: Recording; locale: SiteLocale; onToggle: () => void; onClose: () => void;
@@ -39,7 +39,8 @@ function DockControls({ track, locale, onToggle, onClose, focusRef }: {
       previous.focus({ preventScroll: true });
       if (document.activeElement === previous) return;
     }
-    if (track.control.isConnected) track.control.focus({ preventScroll: destination === 'player' });
+    const control = destination === 'previous' ? track.control : destination;
+    if (control.isConnected) control.focus({ preventScroll: destination !== 'previous' });
   }, [track.control]);
   useEffect(() => {
     const { audio } = track;
@@ -103,7 +104,6 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
   useEffect(() => {
     let active: Recording | null = null;
     let observer: IntersectionObserver | undefined;
-    let clearSystemTrack: (() => void) | undefined;
     let stopWatching = () => {};
     const clear = () => {
       observer?.disconnect();
@@ -112,31 +112,24 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
       pausedInDock.current = null;
       setDock(null);
     };
-    function stopFollowing() {
-      clear();
-      clearSystemTrack?.();
-      clearSystemTrack = undefined;
-    }
     function switchRecording() {
       if (active) focusRef.current?.('previous');
-      stopFollowing();
+      clear();
     }
     dismiss.current = (track, restore) => {
       if (active !== track) return;
       if (restore) focusRef.current?.('previous');
-      stopFollowing();
+      clear();
     };
 
-    function follow(event: Event) {
-      const target = event.target;
-      if (!(target instanceof HTMLMediaElement) || target.paused) return;
+    function follow(target: HTMLMediaElement | null) {
+      if (!target) { switchRecording(); return; }
       if (active?.audio === target) {
         pausedInDock.current = null;
         return;
       }
       switchRecording();
       if (!(target instanceof HTMLAudioElement) || !target.dataset.recordingTitle || !target.dataset.recordingArtwork) return;
-      clearSystemTrack = publishRecording(target, target.dataset.recordingTitle, target.dataset.recordingArtwork);
       const control = document.getElementById(target.dataset.recordingControl ?? '');
       if (!control || typeof IntersectionObserver === 'undefined') return;
       const track: Recording = {
@@ -161,24 +154,29 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
       };
       const header = document.querySelector<HTMLElement>('.site-header');
       const top = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+      const inView = new Set<HTMLElement>();
       observer = new IntersectionObserver(entries => {
         if (active !== track) return;
         if (!target.isConnected) { finish(); return; }
-        const visible = entries[entries.length - 1]?.isIntersecting;
-        if (visible) focusRef.current?.('player');
+        for (const entry of entries) {
+          if (!(entry.target instanceof HTMLElement)) continue;
+          if (entry.isIntersecting) inView.add(entry.target);
+          else inView.delete(entry.target);
+        }
+        const visible = inView.values().next().value;
+        if (visible) focusRef.current?.(visible);
         if (visible && target.paused) clear();
         else setDock(visible ? null : track);
       }, { rootMargin: `-${top}px 0px 0px` });
       observer.observe(control);
+      for (const other of document.querySelectorAll<HTMLElement>('[data-recording-for]')) {
+        if (other.dataset.recordingFor === control.id) observer.observe(other);
+      }
     }
-    document.addEventListener('play', follow, true);
-    document.addEventListener(auditionStarted, switchRecording);
-    window.addEventListener('pagehide', stopFollowing);
+    const disconnect = playback.subscribe(follow);
     return () => {
-      document.removeEventListener('play', follow, true);
-      document.removeEventListener(auditionStarted, switchRecording);
-      window.removeEventListener('pagehide', stopFollowing);
-      stopFollowing();
+      disconnect();
+      clear();
     };
   }, [path]);
 

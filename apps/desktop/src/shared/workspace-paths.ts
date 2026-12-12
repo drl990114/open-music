@@ -1,5 +1,7 @@
 import { posix, win32 } from 'node:path';
 
+export interface ProjectsDirectoryState { directory: string; error?: string }
+
 /** Normalize a directory without ever resolving it against the process cwd. */
 export function requireAbsoluteDirectory(directory: string, platform: NodeJS.Platform = process.platform): string {
   const invalid = () => new Error('目录必须是有效的绝对路径');

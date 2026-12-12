@@ -47,46 +47,46 @@ export const siteLinks = getWebsiteLinks({
 export const faqs = {
   'zh-CN': [
     {
-      question: '没接模型，能先试用吗？',
-      answer: '可以直接打开、试听和导出内置示范曲。写谱或改谱时，在「设置 → 模型与密钥」连接 Ollama、LM Studio 中已加载的本地模型，或接入云端模型。',
+      question: '不接模型能用吗？',
+      answer: '可以试听、练习和导出内置曲谱。用 AI 写谱或改谱时，再到「设置 → 模型与密钥」连接本地或云端模型。',
     },
     {
-      question: '怎么生成带人声的歌曲？',
-      answer: '在「设置 → 歌曲生成」连接自备的 YuE2-Turbo 服务，然后在作品中选择「生成歌曲」，输入歌词和风格。生成后可以试听、设为项目主音频或另存为 FLAC。',
+      question: '怎么生成带人声的歌？',
+      answer: '在「设置 → 歌曲生成」连接自备的 YuE2-Turbo 服务。打开作品，点「生成歌曲」，输入歌词和风格。',
     },
     {
       question: '作品保存在哪里？',
-      answer: '曲谱、对话、历史版本和已保存的歌曲都在项目目录里。使用 AI 写谱、改谱或生成歌曲时，相关内容会发送到你配置的模型或歌曲生成服务。',
+      answer: '曲谱、对话、历史版本和歌曲保存在本地。使用 AI 时，相关内容会发给你配置的服务。',
     },
     {
       question: '支持哪些文件格式？',
-      answer: '可以导入 Guitar Pro、OpenMusic JSON 和 YuE2 双声部 ABC 曲谱。曲谱可导出为 Guitar Pro、JSON、MIDI 或器乐 WAV。生成的人声歌曲可另存为 FLAC。',
+      answer: '可导入 Guitar Pro、OpenMusic JSON 和 YuE2 双声部 ABC。曲谱可导出 Guitar Pro、JSON、MIDI 或器乐 WAV，歌曲可另存为 FLAC。',
     },
     {
       question: '使用 AI 怎么收费？',
-      answer: '云端模型按服务商的规则收费。使用自己部署的模型或歌曲生成服务时，运行成本取决于你的设备或服务器。',
+      answer: '云端按服务商定价收费。自部署的成本取决于设备或服务器。',
     },
   ],
   en: [
     {
-      question: 'Can I try it without a model?',
-      answer: 'Open, play, or export the built-in demo right away. To write or revise scores, connect a local model from Ollama or LM Studio, or a cloud model, in Settings → Models & keys.',
+      question: 'Do I need a model?',
+      answer: 'You can play, practice and export the demo without one. For AI score editing, connect a local or cloud model in Settings → Models & keys.',
     },
     {
       question: 'How do I make a song with vocals?',
-      answer: 'Connect your own YuE2-Turbo service under Settings → Song generation. In a project, choose Generate song and enter lyrics and a style. You can listen to the result, set it as the main project audio, or save it as FLAC.',
+      answer: 'Connect your own YuE2-Turbo service in Settings → Song generation. In your project, choose Generate song and enter lyrics and a style.',
     },
     {
       question: 'Where are projects saved?',
-      answer: 'Your project folder holds your scores, conversations, revisions, and saved songs. When you ask AI to write or revise a score or generate a song, the relevant content goes to the model or song service you configured.',
+      answer: 'Scores, chats, revisions and songs stay in your project folder. AI requests send relevant content to the service you choose.',
     },
     {
-      question: 'Which file formats can I use?',
-      answer: 'Import Guitar Pro, OpenMusic JSON, or two-voice YuE2 ABC scores. Export scores as Guitar Pro, JSON, MIDI, or instrumental WAV. Songs generated with vocals can also be saved as FLAC.',
+      question: 'Which formats are supported?',
+      answer: 'Import Guitar Pro, OpenMusic JSON or two-voice YuE2 ABC. Export Guitar Pro, JSON, MIDI or instrumental WAV. Save songs as FLAC.',
     },
     {
-      question: 'What does using AI cost?',
-      answer: 'Hosted model providers set their own rates. If you run your own model or song service, your costs depend on the hardware or server you use.',
+      question: 'What does AI cost?',
+      answer: 'Cloud providers set their rates. Self-hosting costs depend on your hardware or server.',
     },
   ],
 } as const satisfies Record<SiteLocale, readonly { question: string; answer: string }[]>;

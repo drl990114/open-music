@@ -86,7 +86,8 @@ div.om-recording-lyrics-status {
 
 .om-recording-lyric-lines li[aria-current='true'] {
   color: var(--foreground);
-  background: var(--om-selected);
+  background: color-mix(in srgb, var(--playback-accent) 10%, var(--surface));
+  box-shadow: inset 3px 0 var(--playback-accent);
   font-weight: 650;
 }
 

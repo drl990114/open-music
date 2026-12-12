@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle, Pause, Play } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
-import { auditionStarted } from '../lib/media-events';
+import { useAudition } from './use-audition';
 import { SynchronizedLoop } from '../lib/synchronized-loop';
 import { scoreWorks } from '../lib/works';
 import { workPartKinds, workPartLabel, workPartScores, workPartSource, type WorkPartKind, type WorkPartScore } from '../lib/work-parts';
@@ -26,15 +26,17 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
   const text = labels[locale];
   const group = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const { begin, release } = useAudition();
   const player = useRef<SynchronizedLoop<WorkPartKind> | null>(null);
   const loopRange = useRef({ start: 0, end: 0 });
   const pending = useRef(false);
   const [part, setPart] = useState<WorkPartKind>('band');
   const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
 
-  const stop = useCallback((release = false) => {
-    if (!release && !player.current) return;
-    if (release || pending.current) {
+  const stop = useCallback((dispose = false) => {
+    release();
+    if (!dispose && !player.current) return;
+    if (dispose || pending.current) {
       player.current?.dispose();
       player.current = null;
       pending.current = false;
@@ -42,31 +44,22 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
       player.current?.pause();
     }
     setStatus('idle');
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     const sheet = panel.current?.closest('details');
     const closeSheet = () => { if (!sheet?.open) stop(true); };
-    const pauseForMedia = (event: Event) => { if (event.target instanceof HTMLMediaElement && !event.target.paused) stop(); };
-    const pauseForOtherPanel = (event: Event) => { if (event.target !== panel.current) stop(); };
     const hide = () => { if (document.hidden) stop(); };
-    const leave = () => stop(true);
     const visibility = sheet && typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
       if (!entries[entries.length - 1]?.isIntersecting) stop();
     }) : undefined;
     if (sheet) visibility?.observe(sheet);
     sheet?.addEventListener('toggle', closeSheet);
-    document.addEventListener('play', pauseForMedia, true);
-    document.addEventListener(auditionStarted, pauseForOtherPanel);
     document.addEventListener('visibilitychange', hide);
-    window.addEventListener('pagehide', leave);
     return () => {
       visibility?.disconnect();
       sheet?.removeEventListener('toggle', closeSheet);
-      document.removeEventListener('play', pauseForMedia, true);
-      document.removeEventListener(auditionStarted, pauseForOtherPanel);
       document.removeEventListener('visibilitychange', hide);
-      window.removeEventListener('pagehide', leave);
       player.current?.dispose();
       player.current = null;
     };
@@ -78,8 +71,7 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
     try {
       current = player.current ??= new SynchronizedLoop(workPartKinds, kind => workPartSource(score, kind), loopRange.current, part);
       current.select(part);
-      panel.current?.dispatchEvent(new Event(auditionStarted, { bubbles: true }));
-      document.querySelectorAll<HTMLMediaElement>('audio, video').forEach(media => { if (!media.paused) media.pause(); });
+      begin(stop);
       pending.current = true;
       setStatus('loading');
       const buffers = await current.prepare();
@@ -93,6 +85,7 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
       setStatus('playing');
     } catch {
       if (player.current !== current) return;
+      release();
       current?.dispose();
       player.current = null;
       pending.current = false;

@@ -3,8 +3,8 @@
   right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
   display: flex; align-items: center; gap: 7px;
   max-width: calc(100vw - 32px); width: min(360px, calc(100vw - 32px));
-  padding: 7px 6px 7px 10px; border: 1px solid #73666a; border-radius: 9px;
-  color: #fff6e9; background: #282126; box-shadow: 0 4px 18px #1f141d36;
+  padding: 7px 6px 7px 10px; border: 1px solid #73666a; border-radius: var(--om-panel-radius);
+  color: #fff6e9; background: #1f2221; box-shadow: 0 4px 18px #1f141d36;
   font-family: var(--font-sans);
 }
 .dock img { width: 40px; height: 40px; object-fit: cover; border-radius: 3px; }
@@ -18,11 +18,11 @@
 .track strong svg { display: inline; vertical-align: middle; }
 .track small { font: 11px/1.5 var(--font-mono); color: #d9cfc6; }
 .toggle, .close { flex: none; display: grid; place-items: center; width: 44px; }
-.toggle { border-radius: 50%; color: #26191b; background: #ffce9d; }
+.toggle { border-radius: 50%; color: var(--om-dark-on-playback); background: var(--signal); }
 .close { color: #f1e4d8; }
 .dock button:focus-visible { outline-color: #ffd2aa; outline-offset: 1px; }
 @media (hover:hover) {
-  .track:hover strong { color: #ffce9d; }
+  .track:hover strong { color: var(--signal); }
   .toggle:hover { background: #ffe2bf; }
   .close:hover { color: white; background: #43353a; border-radius: 50%; }
 }
