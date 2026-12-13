@@ -1,4 +1,5 @@
 @import './player-controls.css';
+@import './workspace/first-score.css';
 
 .om-workspace {
   --om-workspace-bar-height: 44px;

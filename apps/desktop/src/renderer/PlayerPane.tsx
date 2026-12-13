@@ -22,6 +22,7 @@ interface Props {
   projectId?: string;
   initial: ScoreSnapshot; language: AppSettings['language']; theme: 'light' | 'dark'; preview?: boolean;
   initialContext?: ScoreContextSelection;
+  loadingView?: ReactNode;
   recording?: PlayerRecordingPlayback;
   recordingView?: ReactNode;
   onSnapshot?: (snapshot: ScoreSnapshot) => void;
@@ -173,7 +174,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
   useEffect(() => { void player.current?.configure({ theme: props.theme }).catch(cause => setError(errorMessage(cause))); }, [props.theme]);
   useEffect(() => { window.dispatchEvent(new Event('openmusic-language')); }, [props.language]);
   return <div className={`om-player ${props.preview ? 'om-player-preview' : ''}`}>
-    {loadState === 'loading' ? <div className="om-score-state om-player-loading" role="status">
+    {loadState === 'loading' ? props.loadingView ?? <div className="om-score-state om-player-loading" role="status">
       <LoaderCircle className="om-spin" size={18} aria-hidden="true" />
       <span>{t('正在载入曲谱…', 'Loading the score…')}</span>
     </div> : null}

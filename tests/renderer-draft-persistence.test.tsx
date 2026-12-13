@@ -69,6 +69,12 @@ it('restores separate project drafts and modes through the real renderer and reo
     await type('  A quiet melody\nKeep this whitespace.  ');
     await act(async () => workspace.current!.flush());
     await mount(second);
+    expect(container.querySelector('.om-first-score')).not.toBeNull();
+    expect(container.querySelector('.om-chat-welcome')?.textContent).not.toContain('lighter');
+    await act(async () => {
+      const open = Array.from(container.querySelectorAll<HTMLButtonElement>('.om-first-score button')).find(button => button.textContent === 'Open blank score')!;
+      open.click();
+    });
     await act(async () => {
       const lighter = Array.from(container.querySelectorAll<HTMLButtonElement>('.om-chat-welcome button')).find(button => button.textContent?.includes('lighter'))!;
       lighter.click();
@@ -86,6 +92,7 @@ it('restores separate project drafts and modes through the real renderer and reo
     expect(restoredFirst.revisions).toEqual(first.revisions);
     expect(restoredSecond.revisions).toEqual(second.revisions);
     await mount(restoredSecond);
+    expect(container.querySelector('.om-first-score')).toBeNull();
     expect(textarea().value).toBe('Retain the second project accompaniment');
     expect(container.querySelector('[aria-label="Creation mode"]')?.textContent).toContain('Edit score');
     await type('');

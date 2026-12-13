@@ -26,7 +26,8 @@ import { useProjectSync } from './workspace/useProjectSync';
 import { useComposerDraft, withoutLegacyScope } from './workspace/useComposerDraft';
 import { useRevisionPreview } from './workspace/useRevisionPreview';
 import { useWorkspaceExport } from './workspace/useWorkspaceExport';
-import { isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
+import { FirstScoreProgress, FirstScoreStage, type PendingComposition } from './workspace/FirstScoreStage';
+import { isBlankTemplate, isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
 
 export interface WorkspaceHandle { flush(): Promise<void> }
 interface Props {
@@ -41,6 +42,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     artifactQuery, setArtifactQuery, artifactFormat, setArtifactFormat, artifactsVisible, setArtifactsVisible,
   } = useProjectSync(initial, onProjectsChanged, setError);
   const [initialSnapshot, setInitialSnapshot] = useState(() => currentRevision(initial.revisions, initial.project.currentRevisionId));
+  const [showTemplate, setShowTemplate] = useState(false);
+  const [startingComposition, setStartingComposition] = useState<PendingComposition>();
   const [snapshot, setSnapshot] = useState<ScoreSnapshot | undefined>(initialSnapshot);
   const [currentId, setCurrentId] = useState(initial.project.currentRevisionId);
   const currentIdRef = useRef(currentId);
@@ -199,7 +202,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     return task;
   };
   const {
-    selectedPreview, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
+    selectedPreview, loadingPreviewId, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
     setPreviewId, applyConfirmation, setApplyConfirmation, discardId, setDiscardId,
     returnToCurrentScore, showRevision, switchCandidatePreview, playCandidatePassage,
   } = useRevisionPreview({ detail, setDetail, player, preview, recording, busyRef, perform, setError, t });
@@ -209,7 +212,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   });
   const revisionSummaries = detail.revisionSummaries ?? detail.revisions;
   const candidates = revisionSummaries.filter(revision => revision.status === 'candidate');
-  const displayedMusicRunId = (selectedPreview ? previewRevision : currentRevision(detail.revisions, currentId))?.musicRunId;
+  const current = currentRevision(detail.revisions, currentId);
+  const displayedMusicRunId = (selectedPreview ? previewRevision : current)?.musicRunId;
   const projectRecording = detail.recording;
   const knownLinkedRecording = projectRecording?.runId === displayedMusicRunId ? projectRecording : undefined;
   const needsLinkedLookup = !!displayedMusicRunId && !knownLinkedRecording;
@@ -243,6 +247,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const activeRun = detail.runs.find(run => run.status === 'running' || run.status === 'created');
   const runsById = useMemo(() => new Map(detail.runs.map(run => [run.id, run])), [detail.runs]);
   const latestRun = activeRun ?? detail.runs.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const blankTemplate = isBlankTemplate(detail, current);
+  const firstScore = blankTemplate && (!!startingComposition ||
+    (activeRun ? activeRun.kind === 'compose' : !showTemplate && kind === 'compose'));
+  const hasPlayerScore = !!initialSnapshot && !firstScore;
+  const compositionRun = latestRun?.kind === 'compose' ? latestRun : undefined;
   const accepted = revisionSummaries.filter(revision => revision.status === 'accepted').slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const selectionPart = snapshot?.song.parts.find(part => part.partId === contextSelection?.partId);
   const contextHash = useMemo(() => snapshot ? documentHash(snapshot.song) : undefined, [snapshot]);
@@ -286,6 +295,19 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const staleCandidate = !!candidate && candidate.parentId !== currentId;
   const focusComposer = () => { setChatOpen(true); requestAnimationFrame(() => composerInput.current?.focus()); };
   const nextCandidate = candidates.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const firstCandidate = firstScore && compositionRun?.status === 'completed'
+    ? candidates.find(item => item.id === compositionRun.candidateRevisionId && item.source === 'generation' && item.parentId === currentId)
+    : undefined;
+  const firstScoreLoading = firstCandidate && (loadingPreviewId === firstCandidate.id || previewRevision?.id === firstCandidate.id)
+    ? <FirstScoreProgress t={t} stage="completed" composition={compositionRun?.composition} /> : undefined;
+  const reviewed = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    // Compact loads only have the summary. Use the normal read-only preview
+    // path once, without playing audio or replacing the saved base.
+    if (!firstCandidate || reviewed.current === firstCandidate.id || busy || busyRef.current || dialog || selectedPreview) return;
+    reviewed.current = firstCandidate.id;
+    showRevision(firstCandidate);
+  }, [firstCandidate, busy, dialog, selectedPreview, showRevision]);
 
   const loopSelectedContext = async () => {
     const currentPlayer = player.current;
@@ -390,11 +412,20 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       if (parameterError || scopeError || profileError || ensembleError || modelConfigurationError) return;
       if (submitted.prompt.trim().length > 8000) throw new Error(t('创作要求最多 8,000 个字符，请精简后再发送。草稿会继续保留。', 'Use at most 8,000 characters before sending. Your draft will be kept.'));
 
+      const composition = submitted.kind === 'compose' ? {
+        durationSeconds: duration, instruments: [...(submitted.execution?.instruments ?? instrumentsForTemplate(initial.project.template))],
+        styleId: submitted.execution?.styleId ?? 'auto',
+      } : undefined;
+      if (composition && blankTemplate) {
+        setStartingComposition(composition);
+        setShowTemplate(false);
+        setContextSelection(undefined);
+      }
       await flushDraft();
       const captured = player.current?.snapshot() ?? snapshot;
       if (submitted.kind !== 'compose' && !captured) throw new Error(t('先创建或导入一份曲谱。', 'Create or import a score first.'));
       const registered = await window.openMusic.invoke('runs.create', { projectId, profileId, kind: submitted.kind, prompt: submitted.prompt.trim(), draftId: submitted.id, baseRevisionId: currentIdRef.current,
-        snapshot: captured, ...(submitted.kind !== 'compose' ? { context: submitted.context } : {}), ...(submitted.kind === 'compose' ? { durationSeconds: duration, instruments: [...(submitted.execution?.instruments ?? instrumentsForTemplate(initial.project.template))], styleId: submitted.execution?.styleId ?? 'auto' } : {}), difficulty, maxCalls });
+        snapshot: captured, ...(composition ?? { context: submitted.context }), difficulty, maxCalls });
       if (isRun(registered)) setDetail(previous => previous.runs.some(run => run.id === registered.id) ? previous : { ...previous, runs: [...previous.runs, registered] });
       if (clearSubmitted(submitted)) setReplacedDraft(undefined);
       try {
@@ -409,9 +440,19 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       catch (cause) { throw new Error(`${t('请求已发送，暂时无法刷新对话。', 'Request sent, but the conversation could not refresh.')} ${localizeDiagnostic(errorMessage(cause), t)}`); }
     });
     submission.current = task;
-    void task.finally(() => { if (submission.current === task) submission.current = undefined; });
+    void task.finally(() => {
+      if (submission.current === task) {
+        submission.current = undefined;
+        setStartingComposition(undefined);
+      }
+    });
     return task;
   };
+  const resumeRun = (run: Run) => void perform(async () => {
+    await window.openMusic.invoke('runs.resume', { projectId, runId: run.id });
+    await refresh();
+    setNotice({ text: ['已继续任务，将从保存的步骤接续。', 'Resumed from the saved steps.'] });
+  });
   const apply = (revision: ScoreRevisionSummary, operation: 'revisions.adopt' | 'revisions.restore', confirmation?: { currentId?: string }) => perform(async () => {
     if (activeRun) return;
 
@@ -428,7 +469,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       invalidateRefresh();
       currentIdRef.current = applied.id; setCurrentId(applied.id);
       let recoveryError: unknown;
-      if (initialSnapshot) {
+      if (hasPlayerScore) {
         try {
           if (!player.current) throw new Error(t('播放器尚未就绪。', 'The player is not ready.'));
           await player.current.restore(applied);
@@ -492,6 +533,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     score?.song.title.trim().normalize() === normalizedProjectTitle ? '' : undefined;
   const toggleChatLabel = chatOpen ? t('收起对话', 'Collapse conversation') : t('展开对话', 'Expand conversation');
   const candidateToReview = nextCandidate?.id === selectedPreview?.id ? undefined : nextCandidate;
+  const canSend = profiles.length > 0 && promptLength > 0 && !promptTooLong && !parameterError && !scopeError &&
+    !profileError && !ensembleError && !modelConfigurationError && !previewBlocksSend && !busy && !activeRun;
   return <section className="om-workspace">
     <div className="om-workspace-header">
       <header className="om-project-heading">
@@ -509,7 +552,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             <Button tone="ghost" size="icon" aria-label={t('项目设置', 'Project settings')} title={t('项目设置', 'Project settings')} onClick={() => { setProjectTitle(displayTitle); setConstraints(detail.project.constraints); setDialog('project'); }}><SlidersHorizontal size={17} /></Button>
             <Button ref={musicButton} tone="ghost" size="sm" className="om-toolbar-compact" aria-label={t('生成歌曲', 'Generate song')} title={t('生成歌曲', 'Generate song')} aria-haspopup="dialog" onClick={() => openMusicDialog('toolbar')}><Music size={16} /><span>{t('生成歌曲', 'Generate song')}</span></Button>
             <Button tone="ghost" size="sm" className="om-toolbar-compact" aria-label={t('历史', 'History')} title={t('历史', 'History')} aria-haspopup="dialog" onClick={() => setDialog('history')}><History size={16} /><span>{t('历史', 'History')}</span></Button>
-            <Button size="sm" className="om-toolbar-export" aria-label={t('导出', 'Export')} title={t('导出', 'Export')} aria-haspopup="dialog" onClick={() => setDialog('export')} disabled={!currentId}><Download size={16} /><span>{t('导出', 'Export')}</span></Button>
+            <Button size="sm" className="om-toolbar-export" aria-label={t('导出', 'Export')} title={t('导出', 'Export')} aria-haspopup="dialog" onClick={() => setDialog('export')} disabled={!hasPlayerScore}><Download size={16} /><span>{t('导出', 'Export')}</span></Button>
           </div>
           <Button ref={chatToggle} tone="ghost" size="icon" className="om-chat-toggle" aria-controls="openmusic-chat" aria-expanded={chatOpen} aria-label={toggleChatLabel} title={toggleChatLabel} onClick={() => setChatOpen(open => !open)}>{chatOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}</Button>
         </div>
@@ -517,7 +560,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       {error ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span><Button tone="ghost" onClick={() => setError('')} aria-label={t('关闭错误', 'Dismiss error')}><X size={15} /></Button></div> : null}
       {localizedNotice ? <div className="om-banner om-success" role="status"><span>{localizedNotice}</span><Button tone="ghost" onClick={() => setNotice(undefined)} aria-label={t('关闭提示', 'Dismiss message')}><X size={15} /></Button></div> : null}
       {showDemoHelp ? <aside className="om-demo-banner" aria-label={t('示范曲创作提示', 'Example score tips')}><FileMusic size={17} aria-hidden="true" /><p>{t('播放示范曲，拖选几小节添加到对话，试听改谱后再决定是否采用。', 'Play the example, select a few bars and add them to the chat. Listen to edits before applying them.')}</p><Button tone="ghost" aria-label={t('收起示范曲说明', 'Dismiss example tips')} onClick={() => { setShowDemoHelp(false); try { localStorage.setItem(`openmusic.demo-help.${initial.project.id}`, 'dismissed'); } catch { /* Tips can still be dismissed for this visit. */ } }}><X size={15} /></Button></aside> : null}
-      {candidateToReview || activeRun ? <div className="om-workspace-next">
+      {!firstScore && (candidateToReview || activeRun) ? <div className="om-workspace-next">
         {candidateToReview ? <Sparkles size={14} aria-hidden="true" /> : <LoaderCircle className="om-spin" size={14} aria-hidden="true" />}
         <span role="status">{candidateToReview ? t(`${candidates.length} 个候选等待试听，选择喜欢的版本后采用。`, `${candidates.length} candidate${candidates.length === 1 ? '' : 's'} ready. Preview before applying.`) : t('创作正在进行，当前曲谱仍可试听。', 'Creation is in progress. You can still listen to the current score.')}</span>
         {candidateToReview ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => showRevision(candidateToReview)}>{t('试听最新候选', 'Review latest candidate')}</Button> : null}
@@ -527,11 +570,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       <div className={`om-score-bar ${candidates.length || selectedPreview ? 'om-score-tabs' : ''}`}>
         {displayedMusicRunId ? <Button ref={sourceButton} size="sm" tone="ghost" aria-haspopup="dialog" onClick={() => openMusicDialog('toolbar', displayedMusicRunId)}><Headphones size={15} aria-hidden="true" />{recordingMode === 'recording' ? t('来源歌曲', 'Source song') : t('试听原唱', 'Listen to original')}</Button> : null}
         {candidates.length || selectedPreview ? <div className="om-score-versions" role="group" aria-label={t('曲谱版本', 'Score versions')}>
-          <Button tone="ghost" size="sm" disabled={busy} aria-pressed={!selectedPreview} onClick={returnToCurrentScore}><FileMusic size={14} aria-hidden="true" />{t('当前曲谱', 'Current score')}</Button>
+          <Button tone="ghost" size="sm" disabled={busy} aria-pressed={!selectedPreview} onClick={returnToCurrentScore}><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : t('当前曲谱', 'Current score')}</Button>
           {candidates.map((revision, index) => <Button tone="ghost" size="sm" key={revision.id} aria-pressed={candidate?.id === revision.id} onClick={() => showRevision(revision)}><Sparkles size={13} aria-hidden="true" />{t('候选', 'Candidate')} {index + 1}</Button>)}
           {selectedPreview && !candidate ? <span className="om-score-version-label" aria-current="true"><History size={14} aria-hidden="true" />{t('历史版本', 'Historical revision')}</span> : null}
-        </div> : <div className="om-score-versions"><span className="om-score-version-label"><FileMusic size={14} aria-hidden="true" />{recordingMode === 'recording' ? t('歌词', 'Lyrics') : t('当前曲谱', 'Current score')}</span></div>}
-        {contextSelection && !selectedPreview && recordingMode === 'score' ? <div className="om-context-toolbar" role="group" aria-label={t('所选曲谱片段', 'Selected score passage')}>
+        </div> : <div className="om-score-versions"><span className="om-score-version-label"><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : recordingMode === 'recording' ? t('歌词', 'Lyrics') : t('当前曲谱', 'Current score')}</span></div>}
+        {hasPlayerScore && contextSelection && !selectedPreview && recordingMode === 'score' ? <div className="om-context-toolbar" role="group" aria-label={t('所选曲谱片段', 'Selected score passage')}>
           <span className="om-context-range" aria-live="polite">
             <span title={selectionPart?.name}>{selectionPart?.name ?? t('当前音轨', 'Current track')}</span>
             <span aria-hidden="true">{' · '}</span>
@@ -551,10 +594,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           <Button tone="ghost" size="icon" aria-label={t('清除谱面选择', 'Clear score selection')} title={t('清除谱面选择', 'Clear score selection')} onClick={() => player.current?.selectContext(undefined)}><X size={14} /></Button>
         </div> : null}
         {candidate ? <div className="om-candidate-actions">
-          <div className="om-segment" role="group" aria-label={t('试听版本', 'Preview version')} aria-busy={busy || undefined}>
+          {!firstScore ? <div className="om-segment" role="group" aria-label={t('试听版本', 'Preview version')} aria-busy={busy || undefined}>
             <button type="button" disabled={!base} aria-disabled={busy || undefined} aria-pressed={previewMode === 'original'} onClick={() => switchCandidatePreview('original')}>{baseLabel}</button>
             <button type="button" aria-disabled={busy || undefined} aria-pressed={previewMode === 'candidate'} onClick={() => switchCandidatePreview('candidate')}>{t('候选', 'Candidate')}</button>
-          </div>
+          </div> : null}
           <Button size="sm" tone="primary" disabled={busy || !!activeRun} onClick={() => { setDiscardId(undefined); void apply(candidate, 'revisions.adopt'); }}><Check size={15} aria-hidden="true" />{t('采用', 'Apply')}</Button>
           <Button size="sm" tone="ghost" disabled={busy} aria-expanded={discardId === candidate.id} onClick={() => { setApplyConfirmation(undefined); setDiscardId(discardId === candidate.id ? undefined : candidate.id); }}>{t('放弃', 'Discard')}</Button>
         </div> : null}
@@ -564,7 +607,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         <details key={candidate.id} className="om-score-preview-copy">
           <summary>{t('改动详情', 'Edit details')}</summary>
           {candidate.summary ? <p>{localizeRevision(candidate.summary, t)}</p> : null}
-          <p className="om-score-overview">{scoreOverview(candidate, t)}{base ? ` · ${baseLabel}: ${scoreOverview(base, t)}` : ''}</p>
+          <p className="om-score-overview">{scoreOverview(candidate, t)}{base && !firstScore ? ` · ${baseLabel}: ${scoreOverview(base, t)}` : ''}</p>
         </details>
         {staleCandidate ? <p className="om-candidate-warning">{t('当前曲谱在此候选的基础版本之后已有变化。采用会切换到整个候选版本，当前版本可从历史找回。', 'The current score has changed since this candidate was created. Applying switches to the whole candidate; the current revision remains in history.')}</p> : null}
         {applyConfirmation?.revisionId === candidate.id ? <div className="om-candidate-confirm om-apply-confirm" role="group" aria-label={t('确认替换当前曲谱', 'Confirm replacing the current score')}>
@@ -597,22 +640,24 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </div>
       </div> : null}
       <div className="om-player-slot" data-duplicate-score-title={duplicateScoreTitle(snapshot)} hidden={!!selectedPreview} inert={busy}>
-        {initialSnapshot ? <PlayerPane key={playerEpoch} projectId={projectId} ref={player} initial={initialSnapshot} onContextSelection={setContextSelection} language={settings.language} theme={theme} recording={recording} recordingView={selectedPreview ? undefined : recordingView} onSnapshot={next => { if (playerEpoch === playerEpochRef.current && !replacingDocument.current) setSnapshot(next); }} onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} /> : <div className="om-score-state">
-          <span className="om-score-state-icon"><FileMusic size={23} aria-hidden="true" /></span>
-          <div><h2>{t('让第一段旋律开始', 'Start with a melody')}</h2><p>{t('向助手描述想法，或导入自己的曲谱。', 'Describe your idea to the assistant, or import a score.')}</p></div>
-          <div className="om-score-state-actions">
-            <Button tone="primary" onClick={focusComposer}>{t('描述音乐想法', 'Describe your music')}</Button>
-            <Button onClick={onImport}>{t('导入曲谱', 'Import score')}</Button>
-          </div>
-        </div>}
+        {hasPlayerScore ? <PlayerPane key={playerEpoch} projectId={projectId} ref={player} initial={initialSnapshot} onContextSelection={setContextSelection} language={settings.language} theme={theme} recording={recording} recordingView={selectedPreview ? undefined : recordingView} onSnapshot={next => { if (playerEpoch === playerEpochRef.current && !replacingDocument.current) setSnapshot(next); }} onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} /> : !selectedPreview && (
+          firstScoreLoading ?? <FirstScoreStage t={t} run={compositionRun} starting={startingComposition} hasPrompt={promptLength > 0}
+            onStart={chatOpen && kind === 'compose' && canSend ? run : undefined}
+            onFocus={focusComposer} onImport={onImport} onOpenBlank={initialSnapshot ? () => setShowTemplate(true) : undefined}
+            onResume={resumeRun} onReview={firstCandidate ? () => showRevision(firstCandidate) : undefined} />
+        )}
       </div>
-      {previewRevision ? <div className="om-player-slot om-preview-slot" data-duplicate-score-title={duplicateScoreTitle(previewRevision)} inert={busy}><PlayerPane key={`${selectedPreview?.id}:${previewEpoch}`} projectId={projectId} ref={preview} preview initial={previewRevision} initialContext={previewSelection} language={settings.language} theme={theme} recording={recording} recordingView={recordingView} onPlaybackStart={onScorePlaybackStart} /></div> : null}
+      {previewRevision ? <div className="om-player-slot om-preview-slot" data-first-score={firstScoreLoading ? '' : undefined} data-duplicate-score-title={duplicateScoreTitle(previewRevision)} inert={busy}>
+        <PlayerPane key={`${selectedPreview?.id}:${previewEpoch}`} projectId={projectId} ref={preview} preview initial={previewRevision}
+          loadingView={firstScoreLoading} initialContext={previewSelection} language={settings.language} theme={theme}
+          recording={recording} recordingView={recordingView} onPlaybackStart={onScorePlaybackStart} />
+      </div> : null}
     </div>
     <aside id="openmusic-chat" className="om-chat" aria-labelledby="openmusic-chat-title" hidden={!chatOpen}>
       <header className="om-chat-heading">
         <h2 id="openmusic-chat-title"><Sparkles size={16} aria-hidden="true" />{t('创作助手', 'Music assistant')}</h2>
         <div className="om-chat-heading-actions">
-          <SkillPicker t={t} hasScore={!!currentId} disabled={busy} triggerRef={skillButton} onSelect={selectSkill} />
+          <SkillPicker t={t} hasScore={hasPlayerScore} disabled={busy} triggerRef={skillButton} onSelect={selectSkill} />
           <Button tone="ghost" size="icon" aria-label={t('收起助手', 'Hide assistant')} title={t('收起助手', 'Hide assistant')} onClick={() => { setChatOpen(false); chatToggle.current?.focus(); }}><X size={15} /></Button>
         </div>
       </header>
@@ -634,7 +679,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             <Button tone="ghost" onClick={() => insertExample({ kind: 'compose', context: [], execution: withoutLegacyScope(draftRef.current.execution), prompt: t('用所选乐器写一段 30 秒的温暖小品，用简洁主题、轻柔律动和自然过渡，适合夜晚。', 'Write a warm 30-second piece for the selected instruments, with a simple theme, gentle groove and natural transitions for a quiet evening.') })}>
               <span>{t('写一段温暖的小品', 'Write a warm piece')}</span><ChevronRight size={14} aria-hidden="true" />
             </Button>
-            {initialSnapshot ? <Button tone="ghost" onClick={() => insertExample({ kind: 'edit', prompt: t('保留主旋律，让伴奏更轻一些。', 'Keep the melody and make the accompaniment lighter.') })}>
+            {hasPlayerScore ? <Button tone="ghost" onClick={() => insertExample({ kind: 'edit', prompt: t('保留主旋律，让伴奏更轻一些。', 'Keep the melody and make the accompaniment lighter.') })}>
               <span>{t('让这份曲谱的伴奏更轻一些', 'Make the accompaniment lighter')}</span><ChevronRight size={14} aria-hidden="true" />
             </Button> : null}
           </div> : detail.messages.map(message => {
@@ -659,11 +704,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
                 ? ['已请求停止，正在等待当前步骤结束。', 'Stop requested. Waiting for the current step to finish.']
                 : ['任务已停止，当前作品已保留。', 'Generation stopped. Your current score is kept.'] });
             })}
-            onResume={() => void perform(async () => {
-              await window.openMusic.invoke('runs.resume', { projectId, runId: latestRun.id });
-              await refresh();
-              setNotice({ text: ['已继续任务，将从保存的步骤接续。', 'Resumed from the saved steps.'] });
-            })}
+            onResume={() => resumeRun(latestRun)}
           /> : null}
           {detail.runs.some(run => run.id !== latestRun?.id) ? <details className="om-run-history">
             <summary>{t('更早的创作任务', 'Earlier creation tasks')}</summary>
@@ -730,7 +771,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             <SelectField aria-label={t('创作方式', 'Creation mode')} value={kind} onValueChange={value => changeKind(value as ComposerDraft['kind'])} options={[{ value: 'ask', label: t('讨论音乐', 'Discuss music') }, { value: 'edit', label: t('修改曲谱', 'Edit score') }, { value: 'compose', label: t('创作新曲', 'Compose') }]} />
             <Button tone="ghost" size="icon" className="om-composer-settings" aria-label={t('创作设置', 'Creation settings')} title={t('创作设置 · 模型与参数', 'Creation settings · model and options')} aria-haspopup="dialog" onClick={() => setDialog('generation')}><SlidersHorizontal size={15} /></Button>
           </div>
-          {!profiles.length ? <Button size="sm" onClick={onSettings}>{t('连接模型', 'Connect model')}</Button> : <Button className="om-composer-send" type="submit" tone="primary" size="icon" aria-label={t('发送', 'Send')} aria-keyshortcuts="Meta+Enter Control+Enter" title={activeRun ? t('当前任务完成或停止后可发送', 'Send after the current run finishes or stops') : t('发送 · ⌘ / Ctrl + Enter', 'Send · ⌘ / Ctrl + Enter')} disabled={!prompt.trim() || promptTooLong || !!parameterError || !!scopeError || !!profileError || !!ensembleError || !!modelConfigurationError || previewBlocksSend || busy || !!activeRun}><ArrowUp size={18} aria-hidden="true" /></Button>}
+          {!profiles.length ? <Button size="sm" onClick={onSettings}>{t('连接模型', 'Connect model')}</Button> : <Button className="om-composer-send" type="submit" tone="primary" size="icon" aria-label={t('发送', 'Send')} aria-keyshortcuts="Meta+Enter Control+Enter" title={activeRun ? t('当前任务完成或停止后可发送', 'Send after the current run finishes or stops') : t('发送 · ⌘ / Ctrl + Enter', 'Send · ⌘ / Ctrl + Enter')} disabled={!canSend}><ArrowUp size={18} aria-hidden="true" /></Button>}
         </footer>
       </form>
     </aside></div>

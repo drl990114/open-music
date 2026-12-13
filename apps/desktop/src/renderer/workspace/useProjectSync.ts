@@ -53,7 +53,14 @@ export function useProjectSync(initial: ProjectDetail, onProjectsChanged: () => 
       }
       if (event.type === 'run' && isRun(event.payload)) {
         const run = event.payload;
-        setDetail(previous => ({ ...previous, runs: mergeById(previous.runs, [run]) }));
+        const updateRun = () => setDetail(previous => ({ ...previous, runs: mergeById(previous.runs, [run]) }));
+        // The candidate is already saved. Bring it in together with the
+        // completed run so the score pane never falls back to the idle prompt.
+        if (run.kind === 'compose' && run.status === 'completed' && run.candidateRevisionId) {
+          void refresh().catch(cause => { updateRun(); report(cause); });
+          return;
+        }
+        updateRun();
         if (run.status === 'running' || run.status === 'created') return;
       }
       // App owns live library updates. An explicit refresh after a command

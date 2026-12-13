@@ -3,13 +3,14 @@ import { instrumentsForTemplate } from '@local-score/music-generation/presets';
 import type { ComposerDraft, ComposerExecution, ProjectDetail, ProviderProfile, ScoreSnapshot } from '../../shared/contracts';
 import { migrateScoreContext } from '../score-context';
 import { SaveQueue, errorMessage } from '../state';
+import { hasNotes } from './workspace-data';
 
 export function useComposerDraft(initial: ProjectDetail, initialPrompt: string, initialSnapshot: ScoreSnapshot | undefined,
   profiles: ProviderProfile[], setError: (value: string) => void) {
   const projectId = initial.project.id;
   const [draft, setDraft] = useState<ComposerDraft>(() => migrateScoreContext({ ...(initial.composerDraft ?? {
     id: crypto.randomUUID(), prompt: initialPrompt,
-    kind: (initial.revisionSummaries ?? initial.revisions).some(revision => revision.source === 'import' || revision.source === 'generation' || revision.source === 'ai-edit') || initialSnapshot?.song.parts.some(part => part.measures.some(measure => measure.voices.some(voice => voice.beats.some(beat => !beat.rest && beat.notes.some(note => !note.rest))))) ? 'edit' : 'compose',
+    kind: (initial.revisionSummaries ?? initial.revisions).some(revision => revision.status === 'accepted' && (revision.source === 'import' || revision.source === 'generation' || revision.source === 'ai-edit')) || (initialSnapshot && hasNotes(initialSnapshot)) ? 'edit' : 'compose',
   }), version: 2, execution: { profileId: profiles[0]?.id, durationSeconds: 30, difficulty: 'intermediate', maxCalls: 64, ...initial.composerDraft?.execution, instruments: initial.composerDraft?.execution?.instruments ?? instrumentsForTemplate(initial.project.template), styleId: initial.composerDraft?.execution?.styleId ?? 'auto' } }, initialSnapshot, initial.project.currentRevisionId));
   const draftRef = useRef(draft);
   const { prompt, kind } = draft;

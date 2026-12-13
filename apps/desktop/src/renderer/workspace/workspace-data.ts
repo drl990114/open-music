@@ -1,4 +1,18 @@
-import type { ProjectDetail, Run, ScoreRevision, ScoreRevisionSummary } from '../../shared/contracts';
+import type { ProjectDetail, Run, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot } from '../../shared/contracts';
+
+export function hasNotes(score: ScoreSnapshot) {
+  return score.song.parts.some(part => part.measures.some(measure => measure.voices.some(voice =>
+    voice.beats.some(beat => !beat.rest && beat.notes.some(note => !note.rest)))));
+}
+
+// The initial template is a saved base for the first candidate. Imported rests,
+// restored scores, copies and actual recordings still belong in the player.
+export function isBlankTemplate(detail: ProjectDetail, current?: ScoreRevision) {
+  if (detail.project.builtinDemo || detail.project.origin || detail.recording) return false;
+  if (!current) return !detail.project.currentRevisionId;
+  return current.source === 'manual' && current.status === 'accepted' && !current.parentId &&
+    current.editorRevision === 0 && !hasNotes(current);
+}
 
 export function mergeById<T extends { id: string }>(previous: T[], updates: T[]): T[] {
   const entries = new Map(previous.map(item => [item.id, item]));

@@ -26,6 +26,7 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
   }) };
 });
 import { Workspace, type WorkspaceHandle } from '../apps/desktop/src/renderer/Workspace';
+import { summaryOf } from '../apps/desktop/src/renderer/workspace/workspace-data';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -109,6 +110,159 @@ async function select(label: string, choice: string) {
   const option = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent?.trim() === choice)!;
   await act(async () => { option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await vi.advanceTimersByTimeAsync(0); });
 }
+
+describe('first composition', () => {
+  beforeEach(() => {
+    const blank = detail.revisions[0]!;
+    blank.source = 'manual';
+    blank.summary = '创建空白曲谱';
+    blank.song = structuredClone(blank.song);
+    blank.song.parts[0]!.measures = Array.from({ length: 4 }, () => ({
+      signature: [4, 4], voices: [{ beats: [{ type: 1, duration: [1, 1], rest: true, notes: [{ rest: true }] }] }],
+    }));
+    detail.revisions = [blank];
+    detail.composerDraft = { id: 'draft', kind: 'compose', prompt: 'A winter melody' };
+  });
+
+  async function progress(next: Run) {
+    detail.runs = [next];
+    await act(async () => {
+      for (const listener of listeners) listener({ seq: 1, type: 'run', projectId: 'p1', runId: next.id, payload: next });
+    });
+  }
+
+  it('keeps the silent template out of the player until it is explicitly requested', async () => {
+    await mount();
+    expect(container.querySelector('.om-first-score')).not.toBeNull();
+    expect(container.querySelector('.om-player-slot')?.textContent).not.toContain('Select measures');
+    expect(button('Export').disabled).toBe(true);
+    expect(composer().value).toBe('A winter melody');
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+    await click(button('Open blank score'));
+    expect(button('Select measures 1–2')).toBeDefined();
+    expect(button('Export').disabled).toBe(false);
+  });
+
+  it('keeps the brief and stops animating if registration fails', async () => {
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    invoke.mockImplementation(async (method, input) => {
+      if (method === 'runs.create') throw new Error('Unable to start');
+      return original(method, input);
+    });
+    await mount();
+    await click(button('Start composing'));
+    expect(invoke.mock.calls.filter(([method]) => method === 'runs.create')).toHaveLength(1);
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Unable to start');
+    expect(container.querySelector('.om-first-score.is-composing')).toBeNull();
+    expect(composer().value).toBe('A winter melody');
+    expect(button('Start composing').disabled).toBe(false);
+  });
+
+  it('only offers direct composition for a visible, valid request', async () => {
+    localStorage.setItem('openmusic.chat-collapsed', 'true');
+    await mount();
+    await click(button('Edit your request'));
+    expect(button('Start composing')).toBeDefined();
+    await change(composer(), 'a'.repeat(8001));
+    expect(button('Send').disabled).toBe(true);
+    expect(container.querySelector('.om-first-score')?.textContent).not.toContain('Start composing');
+    expect(invoke.mock.calls.some(([method]) => method === 'runs.create')).toBe(false);
+  });
+
+  it('shows live composition stages until the first candidate opens for review, without adopting it', async () => {
+    const original = invoke.getMockImplementation()! as (method: ApiMethod, input: Record<string, unknown>) => unknown;
+    let register!: (run: Run) => void;
+    const pending = new Promise<Run>(resolve => { register = resolve; });
+    invoke.mockImplementation((method, input) => method === 'runs.create' ? pending : original(method, input));
+    await mount();
+    await click(button('Send'));
+    const stage = () => container.querySelector('.om-first-score');
+    expect(stage()?.textContent).toContain('Preparing');
+    const running = { ...run(), stage: 'plan', baseRevisionId: 'current',
+      composition: { durationSeconds: 35, instruments: ['钢琴', '贝斯'], difficulty: 'easy' as const } };
+    detail.runs = [running];
+    await act(async () => register(running));
+    expect(stage()?.textContent).toContain('Planning structure');
+    expect(stage()?.textContent).toContain('Piano');
+    expect(stage()?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('.om-workspace-next')).toBeNull();
+    expect(container.querySelector('.om-score-area')?.textContent).not.toContain('Select measures');
+    await click(button('Collapse conversation'));
+    await progress({ ...running, stage: 'compose 2/5' });
+    expect(stage()?.textContent).toContain('Composing music 2/5');
+    expect(stage()?.querySelector('[aria-current="step"]')?.textContent).toBe('Arrange');
+    expect(stage()?.querySelectorAll('.is-done')).toHaveLength(2);
+    const generated = { ...fixture().revisions[1]!, source: 'generation' as const, runId: running.id };
+    detail.pages = {};
+    detail.revisionSummaries = [...detail.revisions, generated].map(summaryOf);
+    let release!: () => void;
+    const loading = new Promise<void>(resolve => { release = resolve; });
+    let loadScore!: () => void;
+    const score = new Promise<void>(resolve => { loadScore = resolve; });
+    invoke.mockImplementation(async (method, input) => {
+      if (method === 'projects.open') await loading;
+      if (method === 'revisions.get') { await score; return generated; }
+      if (method === 'revisions.adopt') {
+        detail.revisions = [generated];
+        detail.revisionSummaries = [summaryOf({ ...generated, status: 'accepted' })];
+      }
+      return original(method, input);
+    });
+    await progress({ ...running, status: 'completed', stage: 'completed', candidateRevisionId: generated.id });
+    expect(stage()?.classList.contains('is-composing')).toBe(true);
+    await act(async () => release());
+    expect(stage()?.textContent).toContain('Opening your first score');
+    expect(stage()?.querySelectorAll('.is-done')).toHaveLength(4);
+    await act(async () => loadScore());
+    expect(container.querySelector('.om-preview-slot')?.textContent).toContain('Read-only score');
+    expect(container.querySelector('.om-candidate-actions .om-segment')).toBeNull();
+    expect(invoke.mock.calls.some(([method]) => method === 'revisions.adopt')).toBe(false);
+    await click(button('New score'));
+    expect(stage()?.textContent).toContain('Your first score is ready');
+    await click(button('Review candidate', stage()!));
+    expect(invoke.mock.calls.filter(([method]) => method === 'revisions.get')).toHaveLength(1);
+    await click(button('Apply'));
+    expect(invoke).toHaveBeenCalledWith('revisions.adopt', { projectId: 'p1', revisionId: 'candidate', expectedCurrentRevisionId: 'current' });
+    expect(button('Select measures 1–2')).toBeDefined();
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(stage()).toBeNull();
+  });
+
+  it('reopens the first pending composition, then returns to the start after discard', async () => {
+    detail.composerDraft = undefined;
+    detail.revisions.push({ ...fixture().revisions[1]!, source: 'generation', runId: 'run' });
+    detail.runs = [{ ...run('completed'), candidateRevisionId: 'candidate' }];
+    await mount();
+    expect(container.querySelector('.om-preview-slot')?.textContent).toContain('Read-only score');
+    await click(button('Discard'));
+    await click(button('Confirm discard'));
+    expect(container.querySelector('.om-preview-slot')).toBeNull();
+    expect(container.querySelector('.om-first-score')?.textContent).toContain('Start with a musical idea');
+    expect(button('Export').disabled).toBe(true);
+  });
+
+  it.each(['cancelled', 'interrupted', 'failed'] as const)('stops the animation when %s and allows resuming', async status => {
+    detail.runs = [run()];
+    await mount();
+    expect(container.querySelector('.om-first-score.is-composing')).not.toBeNull();
+    await progress({ ...run(status), stage: status });
+    expect(container.querySelector('.om-first-score.is-composing')).toBeNull();
+    expect(container.querySelector('.om-score-area')?.textContent).not.toContain('Select measures');
+    await click(button('Resume', container.querySelector('.om-score-area')!));
+    expect(invoke).toHaveBeenCalledWith('runs.resume', { projectId: 'p1', runId: 'run' });
+    expect(container.querySelector('.om-first-score.is-composing')).not.toBeNull();
+  });
+
+  it.each(['imported silence', 'manual music', 'editing'] as const)('keeps the player for %s', async situation => {
+    if (situation === 'imported silence') detail.revisions[0]!.source = 'import';
+    if (situation === 'manual music') detail.revisions[0]!.song = scoreFixture();
+    detail.runs = [{ ...run(), kind: situation === 'editing' ? 'edit' : 'compose' }];
+    await mount();
+    expect(button('Select measures 1–2')).toBeDefined();
+    expect(container.querySelector('.om-first-score')).toBeNull();
+    expect(container.querySelector('.om-workspace-next')?.textContent).toContain('listen to the current score');
+  });
+});
 
 describe('continued creation, review and export flow', () => {
   it('keeps the single-score view compact when the conversation is collapsed', async () => {

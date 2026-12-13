@@ -22,6 +22,7 @@ export function useRevisionPreview({ detail, setDetail, player, preview, recordi
   const projectId = detail.project.id;
   const [previewContext, setPreviewContext] = useState<ScoreContextAttachment>();
   const [previewId, setPreviewId] = useState<string>();
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string>();
   const [previewMode, setPreviewMode] = useState<'candidate' | 'original'>('candidate');
   const [previewPassage, setPreviewPassage] = useState<number>();
   const [previewEpoch, setPreviewEpoch] = useState(0);
@@ -39,13 +40,14 @@ export function useRevisionPreview({ detail, setDetail, player, preview, recordi
   const showRevision = (revision: Pick<ScoreRevisionSummary, 'id'> | ScoreRevision, context?: ScoreContextAttachment) => {
     if (busyRef.current) return;
     player.current?.pause(); preview.current?.pause();
+    setLoadingPreviewId(revision.id);
     void perform(async () => {
       const loaded = 'song' in revision ? revision : detail.revisions.find(item => item.id === revision.id) ?? await window.openMusic.invoke('revisions.get', { projectId, revisionId: revision.id });
       const original = loaded.parentId && loaded.status === 'candidate'
         ? detail.revisions.find(item => item.id === loaded.parentId) ?? await window.openMusic.invoke('revisions.get', { projectId, revisionId: loaded.parentId }) : undefined;
       setDetail(previous => ({ ...previous, revisions: updatedRevisions(previous, [loaded, ...(original ? [original] : [])]), ...(previous.revisionSummaries ? { revisionSummaries: mergeById(previous.revisionSummaries, [summaryOf(loaded)]) } : {}) }));
       setPreviewContext(context); setPreviewId(revision.id); setDiscardId(undefined); setPreviewMode('candidate'); setPreviewPassage(undefined); setPreviewEpoch(value => value + 1); setApplyConfirmation(undefined);
-    });
+    }).finally(() => setLoadingPreviewId(undefined));
   };
 
   const switchCandidatePreview = (mode: 'candidate' | 'original') => {
@@ -79,7 +81,7 @@ export function useRevisionPreview({ detail, setDetail, player, preview, recordi
   };
 
   return {
-    selectedPreview, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
+    selectedPreview, loadingPreviewId, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
     setPreviewId, applyConfirmation, setApplyConfirmation, discardId, setDiscardId,
     returnToCurrentScore, showRevision, switchCandidatePreview, playCandidatePassage,
   };
