@@ -48,10 +48,16 @@ function ensureFont(document: Document, url: string): Promise<void> {
   }
   const existing = fonts.get(url);
   if (existing) return existing;
-  const ready = new FontFace("alphaTab", `url(${JSON.stringify(url)})`)
-    .load()
-    .then((font) => {
-      document.fonts.add(font);
+  const source = `url(${JSON.stringify(url)})`;
+  // Keep adjacent mp/mf markings legible without changing note spacing or playback.
+  // Both faces share the same file. Only the SMuFL dynamics block uses the smaller face.
+  const dynamics = { unicodeRange: "U+E520-E53F", sizeAdjust: "72%" };
+  const ready = Promise.all([
+    new FontFace("alphaTab", source).load(),
+    new FontFace("OpenMusicDynamics", source, dynamics).load(),
+  ])
+    .then((faces) => {
+      for (const face of faces) document.fonts.add(face);
     })
     .catch((error) => {
       fonts!.delete(url);
@@ -138,7 +144,8 @@ export class IndependentNotationView {
     const fontUrl = JSON.stringify(config.fontUrl ?? "/assets/Bravura.woff2");
     style.textContent = `
       @font-face{font-family:alphaTab;src:url(${fontUrl}) format('woff2');font-display:block}
-      .at{font-family:alphaTab!important}
+      .at{font:normal var(--music-font-size)/1 OpenMusicDynamics,alphaTab;text-transform:none}
+      .at-surface-svg text{dominant-baseline:alphabetic;white-space:pre}
       .independent-score{position:relative;min-width:280px;color:var(--score-ink,#242626);outline:none}
       .independent-score:focus-visible{outline:2px solid var(--score-accent,var(--color-accent,#d09b49));outline-offset:-2px}
       .independent-score[data-selectable=true]{user-select:none;touch-action:pan-y}
@@ -407,6 +414,7 @@ export class IndependentNotationView {
     this.geometry = new Map(
       layout.beats.map((beat) => [key(beat.selection), beat]),
     );
+    this.body.style.setProperty("--music-font-size", `${layout.musicFontSize}px`);
     this.body.style.height = `${layout.height}px`;
     const contentWidth = layout.fragments.reduce((width, fragment) => Math.max(width, fragment.x + fragment.width), layout.width);
     this.body.style.width = `${contentWidth}px`;

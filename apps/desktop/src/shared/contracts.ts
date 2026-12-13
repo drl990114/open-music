@@ -58,7 +58,7 @@ export interface MusicRun {
 }
 export interface MusicPage { runs: MusicRun[]; preferredAudioId?: string; preferredRun?: MusicRun; nextCursor?: string }
 export type TemplateId = 'piano' | 'guitar' | 'band';
-export interface Project { id: string; title: string; directory: string; createdAt: string; updatedAt: string; currentRevisionId?: string; constraints: string; template: TemplateId; builtinDemo?: string }
+export interface Project { id: string; title: string; directory: string; createdAt: string; updatedAt: string; currentRevisionId?: string; constraints: string; template: TemplateId; builtinDemo?: string; origin?: 'json' | 'gp' | 'abc' | 'copy' }
 export interface ScoreSnapshot { song: SongDocument; identity?: DocumentIdentity; editorRevision: number; selection?: ScoreSelection }
 export interface ScorePassage { partId: string; measureIds: string[] }
 export interface ScoreRevision extends ScoreSnapshot {
@@ -146,6 +146,7 @@ export interface ApiMap {
   'projects.list': { input: void; output: Project[] };
   'projects.welcome': { input: { explicit?: boolean } | void; output: ProjectDetail | null };
   'projects.create': { input: { title: string; template: TemplateId; constraints?: string; compact?: boolean }; output: ProjectDetail };
+  'projects.duplicate': { input: { projectId: string; title: string }; output: Project };
   'projects.open': { input: { projectId: string; compact?: boolean; activate?: true }; output: ProjectDetail };
   'projects.page': { input: { projectId: string; collection: WorkspaceCollection; cursor?: string; limit?: number; query?: string; source?: string; format?: string }; output: WorkspacePage };
   'projects.import': { input: { projectId?: string }; output: ProjectDetail | null };
@@ -206,6 +207,7 @@ const routes = {
   'projects.list': 'backend',
   'projects.welcome': 'backend',
   'projects.create': 'backend',
+  'projects.duplicate': 'backend',
   'projects.open': 'backend',
   'projects.page': 'backend',
   'projects.import': 'main',

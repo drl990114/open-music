@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
+import { compilePerformance } from '../packages/engine/src/independent/performance.ts';
+import { localizeDiagnostic, localizeRevision, translatorFor } from '../apps/desktop/src/shared/localization.ts';
 import { createBackend, type Backend } from '../apps/desktop/src/backend/index.ts';
 import { Catalog, ProjectStore } from '../apps/desktop/src/backend/store.ts';
 import { GenerationManager } from '../apps/desktop/src/backend/generation.ts';
@@ -22,6 +24,75 @@ async function setup() {
 afterEach(async () => { for (const backend of backends.splice(0)) await backend.close(); for (const root of directories.splice(0)) await rm(root, { recursive: true, force: true }); });
 
 describe('local project persistence and revision isolation', () => {
+  it.each(['piano', 'guitar', 'band'] as const)('creates a %s score with four 4/4 bars at quarter = 100', async template => {
+    const { backend } = await setup();
+    const { revisions } = await backend.invoke('projects.create', { title: 'Four bars', template });
+    const { song } = revisions[0];
+    for (const part of song.parts) expect(part.automations?.tempo?.[0]).toMatchObject({ bpm: 100, type: 4 });
+    const plan = compilePerformance(song);
+    expect(plan.tempos[0].bpm).toBe(100);
+    expect(plan.duration).toBeCloseTo(9600);
+  });
+
+  it('forks the current saved score and brief, leaving drafts, history and the demo marker behind', async () => {
+    const { backend, options } = await setup();
+    const demo = (await backend.invoke('projects.welcome', { explicit: true }))!;
+    const projectId = demo.project.id;
+    await backend.invoke('projects.update', { projectId, constraints: 'Keep the bass line' });
+    await backend.invoke('drafts.save', { projectId, draft: { id: randomUUID(), prompt: 'Unsent', kind: 'edit' } });
+    const copied = await backend.invoke('projects.duplicate', { projectId, title: '  My arrangement  ' });
+    expect(copied).toMatchObject({ title: 'My arrangement', template: demo.project.template, constraints: 'Keep the bass line', origin: 'copy' });
+    expect(copied.builtinDemo).toBeUndefined();
+    expect(copied.id).not.toBe(projectId);
+    expect(copied.directory).not.toBe(demo.project.directory);
+    expect(copied.currentRevisionId).not.toBe(demo.project.currentRevisionId);
+    await backend.invoke('projects.update', { projectId: copied.id, title: 'Renamed' });
+    await backend.close();
+    const reopened = await createBackend(options); backends.push(reopened);
+    const fresh = await reopened.invoke('projects.open', { projectId: copied.id });
+    expect(fresh.project.title).toBe('Renamed');
+    expect(fresh.revisions).toHaveLength(1);
+    expect(fresh.revisions[0]).toMatchObject({ projectId: copied.id, status: 'accepted', hash: demo.revisions[0].hash });
+    expect(fresh.revisions[0].parentId).toBeUndefined();
+    expect(fresh.composerDraft).toBeUndefined();
+    expect(fresh.messages).toEqual([]);
+    const original = await reopened.invoke('projects.open', { projectId });
+    expect(original.project.title).toBe(demo.project.title);
+    expect(original.composerDraft?.prompt).toBe('Unsent');
+    await expect(reopened.invoke('projects.duplicate', { projectId, title: ' ' })).rejects.toThrow();
+    expect(await reopened.invoke('projects.list', undefined)).toHaveLength(2);
+  });
+
+  it('rejects malformed files before writing a project or altering existing revisions', async () => {
+    const { backend } = await setup();
+    const { project } = await backend.invoke('projects.create', { title: 'Existing', template: 'guitar' });
+    for (const [name, value, zh, en] of [
+      ['bad.JSON', '{"title":"private"', 'JSON 文件不完整', 'incomplete or malformed'],
+      ['wrong.json', 'null', '没有有效的曲谱', 'No valid score'],
+      ['broken.json', '{"parts":[null]}', '没有有效的曲谱', 'No valid score'],
+      ['broken.gp', 'bad', '无法读取 Guitar Pro', 'Could not read the Guitar Pro'],
+      ['bad.abc', 'bad', 'YuE2 ABC 第', 'YuE2 ABC line'],
+    ]) {
+      const file = { name, bytes: new TextEncoder().encode(value) };
+      await expect(backend.importFile(file)).rejects.toThrow();
+      const message = await backend.importFile({ ...file, projectId: project.id }).then(() => '', (e: Error) => e.message);
+      expect(localizeDiagnostic(message, translatorFor('zh-CN'))).toContain(zh);
+      expect(localizeDiagnostic(message, translatorFor('en'))).toContain(en);
+      expect(message).not.toContain('private');
+    }
+    expect(await backend.invoke('projects.list', undefined)).toEqual([project]);
+    expect((await backend.invoke('projects.open', { projectId: project.id })).revisions).toHaveLength(1);
+  });
+
+  it('presents restore timestamps in the UI locale while retaining older summary text', () => {
+    const timestamp = '2026-12-12T15:02:14.381Z';
+    for (const lang of ['zh-CN', 'en'] as const) {
+      const t = translatorFor(lang);
+      expect(localizeRevision('恢复版本 ' + timestamp, t)).toContain(new Date(timestamp).toLocaleString(lang));
+      expect(localizeRevision('恢复版本 take 2', t)).toContain('take 2');
+    }
+  });
+
   it('rejects a relative data or project directory before creating any catalog files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'openmusic-path-boundary-')); directories.push(root);
     const dataRoot = join(root, 'data'), projectsDirectory = join(root, 'projects');
@@ -135,6 +206,7 @@ describe('local project persistence and revision isolation', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(original.revisions[0].song));
     const imported = await backend.importFile({ name: 'band.json', bytes });
     expect(imported.project.id).not.toBe(original.project.id);
+    expect(imported.project).toMatchObject({ origin: 'json', template: 'band' });
     expect(imported.revisions[0].source).toBe('import');
     expect(imported.revisions[0].song.parts).toHaveLength(4);
     const artifact = await backend.invoke('exports.create', { projectId: imported.project.id, revisionId: imported.revisions[0].id, format: 'json' });
@@ -180,6 +252,7 @@ describe('local project persistence and revision isolation', () => {
     const artifact = await backend.invoke('exports.create', { projectId: original.project.id, revisionId: original.revisions[0].id, format: 'gp' });
     const bytes = new Uint8Array(await readFile(await backend.artifactPath(original.project.id, artifact.id)));
     const imported = await backend.importFile({ name: 'Guitar sketch.GP7', bytes });
+    expect(imported.project).toMatchObject({ origin: 'gp', template: 'guitar' });
     expect(imported.revisions[0].song.title).toBe('Guitar sketch');
     expect(imported.revisions[0].song.parts).toHaveLength(1);
     expect(imported.project.id).not.toBe(original.project.id);

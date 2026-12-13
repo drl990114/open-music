@@ -42,3 +42,46 @@ export function readHomeSession(): HomeSession {
     };
   } catch { return defaults; }
 }
+
+function normalizedTitle(value: string, language: string) {
+  return value.trim().normalize('NFKC').toLocaleLowerCase(language);
+}
+
+export function suggestedCopyTitle(project: Project, projects: Project[], language: string) {
+  const titles = new Set(projects.map(item => normalizedTitle(item.title, language)));
+  for (let index = 1; ; index++) {
+    const suffix = (language === 'en' ? ' copy' : ' 副本') + (index > 1 ? ' ' + index : '');
+    const base = project.title.slice(0, 160 - suffix.length).replace(/[\uD800-\uDBFF]$/u, '').trimEnd();
+    const title = base + suffix;
+    if (!titles.has(normalizedTitle(title, language))) return title;
+  }
+}
+
+/** Resolve collisions against the whole library, independently of filtering and sort order. */
+export function projectNameHints(projects: Project[], language: string) {
+  const groups = new Map<string, Project[]>();
+  for (const project of projects) {
+    const key = normalizedTitle(project.title, language);
+    const group = groups.get(key);
+    if (group) group.push(project);
+    else groups.set(key, [project]);
+  }
+  const hints = new Map<string, { short: string; full: string }>();
+  const origins = { json: 'JSON', gp: 'Guitar Pro', abc: 'YuE2 ABC', copy: language === 'en' ? 'Copy' : '副本' };
+  const format = new Intl.DateTimeFormat(language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const seen = new Map<string, number>();
+    for (const project of group.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
+      const source = project.builtinDemo ? (language === 'en' ? 'Demo' : '示范曲') : project.origin && origins[project.origin];
+      const date = new Date(project.createdAt);
+      const when = Number.isFinite(date.getTime()) ? format.format(date) : project.createdAt;
+      const label = source || when;
+      const index = (seen.get(label) ?? 0) + 1;
+      seen.set(label, index);
+      const name = index > 1 ? label + ' #' + index : label;
+      hints.set(project.id, { short: name, full: source ? name + ' · ' + when : name });
+    }
+  }
+  return hints;
+}

@@ -1,5 +1,6 @@
 import type { PlayerState, TrackSoundfonts } from '@local-score/engine';
 import { soundfontsForInstrument, trackSoundfontId } from '@local-score/engine/soundfonts';
+import { partKey, projectSoundfontKey } from './track-preferences';
 export { defaultTrackSoundfonts, soundfontsForInstrument, trackSoundfontId, trackSoundfonts } from '@local-score/engine/soundfonts';
 
 type Song = NonNullable<PlayerState['song']>;
@@ -22,12 +23,15 @@ function preferenceKey(song: Song): string {
 export function loadTrackSoundfontPreferences(
   song: Song,
   automaticDefaults = true,
+  projectId?: string,
 ): TrackSoundfonts {
   let saved: Record<string, unknown> = {};
+  let projectScoped = false;
   try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem(preferenceKey(song)) ?? '{}',
-    );
+    // Older clients stored choices against the imported song, before project scoping.
+    const scoped = projectId ? localStorage.getItem(projectSoundfontKey(projectId)) : null;
+    projectScoped = scoped !== null;
+    const value: unknown = JSON.parse(scoped ?? localStorage.getItem(preferenceKey(song)) ?? '{}');
     if (value && typeof value === 'object' && !Array.isArray(value))
       saved = value as Record<string, unknown>;
   } catch {
@@ -36,7 +40,7 @@ export function loadTrackSoundfontPreferences(
   const selected: TrackSoundfonts = {};
   for (const part of song.parts) {
     const available = soundfontsForInstrument(part.instrumentId);
-    const id = saved[part.partId];
+    const id = saved[projectScoped ? partKey(part) : part.partId];
     if (id === 'default') continue;
     const choice =
       available.find((font) => font.id === id) ??
@@ -51,15 +55,16 @@ export function loadTrackSoundfontPreferences(
 export function saveTrackSoundfontPreferences(
   song: Song,
   selected: TrackSoundfonts,
+  projectId?: string,
 ): void {
   const choices = Object.fromEntries(
     song.parts.map((part) => [
-      part.partId,
+      projectId ? partKey(part) : part.partId,
       trackSoundfontId(selected[part.partId]),
     ]),
   );
   try {
-    localStorage.setItem(preferenceKey(song), JSON.stringify(choices));
+    localStorage.setItem(projectId ? projectSoundfontKey(projectId) : preferenceKey(song), JSON.stringify(choices));
   } catch {
     /* Playback also works when browser storage is unavailable. */
   }

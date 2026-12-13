@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import { createPortal } from 'react-dom';
 import type { PlayerState, ScoreContextSelection, ScorePlayer } from '@local-score/engine';
 import type { PlayerRecordingPlayback } from '@local-score/player-ui';
+import { TrackPreferences } from '@local-score/player-ui/track-preferences';
 import type { AppSettings, MixSettings, ScoreSnapshot } from '../shared/contracts';
 import { errorMessage, snapshotOf } from './state';
 import { CircleAlert, LoaderCircle, RotateCcw, X } from 'lucide-react';
@@ -18,6 +19,7 @@ export interface PlayerHandle {
   switchPreview(snapshot: ScoreSnapshot, selection?: ScoreContextSelection): Promise<boolean>;
 }
 interface Props {
+  projectId?: string;
   initial: ScoreSnapshot; language: AppSettings['language']; theme: 'light' | 'dark'; preview?: boolean;
   initialContext?: ScoreContextSelection;
   recording?: PlayerRecordingPlayback;
@@ -124,6 +126,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
         assets: assets.createIndependentPlayerAssets(worklet.default), createPlayer: engine.createScorePlayer,
         contextSelection: !latest.current.preview, i18n: locale,
         host: { managesPersistence: true, deferInitialLoad: true, recording: latest.current.recording,
+          trackPreferences: latest.current.projectId ? new TrackPreferences(latest.current.projectId, latest.current.preview) : undefined,
           mountRecordingView: latest.current.recording ? setRecordingViewport : undefined,
           pickFile: async () => { latest.current.onImport?.(); return undefined; },
           exportSong: async () => { latest.current.onExport?.(); },
@@ -165,7 +168,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
     const localeListener = () => i18n?.setLocale(latest.current.language);
     window.addEventListener('openmusic-language', localeListener);
     return () => { disposed = true; loaded.current = false; subscriptions.forEach(off => off()); mount?.destroy(); player.current = undefined; window.removeEventListener('openmusic-language', localeListener); };
-  }, [attempt]);
+  }, [attempt, props.projectId, props.preview]);
   useEffect(() => { if (loaded.current) player.current?.setContextSelection(props.initialContext); }, [props.initialContext?.partId, props.initialContext?.startMeasure, props.initialContext?.endMeasure]);
   useEffect(() => { void player.current?.configure({ theme: props.theme }).catch(cause => setError(errorMessage(cause))); }, [props.theme]);
   useEffect(() => { window.dispatchEvent(new Event('openmusic-language')); }, [props.language]);

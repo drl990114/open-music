@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Home } from '../apps/desktop/src/renderer/Home';
 import { NewProjectDialog } from '../apps/desktop/src/renderer/NewProjectDialog';
-import { HOME_SESSION_KEY, readHomeSession, selectHomeProjects } from '../apps/desktop/src/renderer/home-library';
+import { HOME_SESSION_KEY, projectNameHints, readHomeSession, selectHomeProjects, suggestedCopyTitle } from '../apps/desktop/src/renderer/home-library';
 import type { Project } from '../apps/desktop/src/shared/contracts';
 
 let container: HTMLDivElement;
@@ -84,14 +84,38 @@ it('opens the most recently updated project independently of current filters', a
   expect(button('Continue creating')?.disabled).toBe(true);
 });
 
-it('disambiguates duplicate names with their local directory and accessible name', async () => {
+it('distinguishes normalized duplicate names while keeping their full directories accessible', async () => {
   const source = [project('one', { title: 'Rain', directory: '/albums/one' }), project('two', { title: 'Ｒａｉｎ', directory: '/albums/two' })];
   await mount({ projects: source });
-  const locations = Array.from(container.querySelectorAll('.om-project-location')).map(element => element.textContent);
-  expect(locations).toEqual(['/albums/one', '/albums/two']);
+  const locations = Array.from(container.querySelectorAll('.om-project-location'));
+  expect(locations.map(element => element.getAttribute('title'))).toEqual(['/albums/one', '/albums/two']);
+  expect(new Set(locations.map(element => element.textContent)).size).toBe(2);
+  expect(locations[0].textContent).not.toContain('/albums');
   expect(container.querySelector('[data-project-id="two"]')?.getAttribute('aria-label')).toContain('/albums/two');
   await click(container.querySelector('[data-project-id="two"]'));
   expect(onOpen).toHaveBeenCalledWith(source[1]);
+});
+
+it('keeps source labels stable when same-name imports move and numbers repeated copies', () => {
+  const source = [
+    project('a', { title: 'Rain', builtinDemo: 'demo' }),
+    project('b', { title: 'rain', origin: 'gp' }),
+    project('c', { title: 'Rain', origin: 'json' }),
+    project('d', { title: 'Rain', origin: 'json' }),
+    project('e', { title: 'RAIN COPY' }),
+  ];
+  const hints = projectNameHints(source, 'en');
+  expect(hints.get('a')?.short).toContain('Demo');
+  expect(hints.get('b')?.short).toContain('Guitar Pro');
+  expect(hints.get('c')?.short).toContain('JSON');
+  expect(hints.get('d')?.short).toContain('JSON #2');
+  expect(hints.has('e')).toBe(false);
+  expect(projectNameHints([...source].reverse(), 'en')).toEqual(hints);
+  expect(suggestedCopyTitle(source[0], source, 'en')).toBe('Rain copy 2');
+  const long = project('long', { title: '歌'.repeat(156) + '🎹🎹' });
+  const title = suggestedCopyTitle(long, [long], 'zh-CN');
+  expect(title.length).toBeLessThanOrEqual(160);
+  expect(title).toBe('歌'.repeat(156) + ' 副本');
 });
 
 it('restores library query, instrument and sort after returning from a project', async () => {

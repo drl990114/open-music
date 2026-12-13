@@ -3,7 +3,7 @@ import { join, resolve, relative, isAbsolute, extname, basename } from 'node:pat
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { validateSong } from '@local-score/importers';
-import { importGuitarPro } from '@local-score/importers/guitar-pro';
+import { readScoreImport } from './score-import.ts';
 import { importYue2Abc } from '@local-score/importers/yue2-abc';
 import { validateDocumentIdentity } from '@local-score/engine';
 import type { RawPart, SongDocument } from '@local-score/engine/model';
@@ -16,7 +16,6 @@ import { RevisionRepository } from './revisions.ts';
 import { MusicManager, testMusicService } from './music.ts';
 import { isBackendMethod } from '../shared/contracts.ts';
 import type { ApiMap, BackendMethod, AppEvent, Artifact, ArtifactFileInfo, ComposerDraft, Conversation, ExportFormat, Message, MixSettings, ProjectDetail, ResolvedMusicService, Run, RunInput, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot, TemplateId, WorkspacePage } from '../shared/contracts.ts';
-import { SCORE_IMPORT_EXTENSIONS } from '../shared/file-formats.ts';
 import { MUSIC_LYRICS_MAX_LENGTH, MUSIC_STYLE_MAX_LENGTH, normalizeMusicServiceURL } from '../shared/music-service.ts';
 import { createWelcomeScore, WELCOME_SCORE_ID, WELCOME_SCORE_TITLE } from './welcome-score.ts';
 import { createWavCredits } from './wav-credits.ts';
@@ -85,9 +84,15 @@ export function normalizeSnapshot(value: unknown): ScoreSnapshot {
   }
   return snapshot;
 }
+function importedTemplate(song: SongDocument): TemplateId {
+  if (song.parts.length > 1) return 'band';
+  const { instrumentId } = song.parts[0];
+  return instrumentId >= 24 && instrumentId <= 31 ? 'guitar' : 'piano';
+}
+
 export function templateScore(template: TemplateId, name: string): SongDocument {
   const instruments = template === 'piano' ? [{ name: '钢琴', program: 0, tuning: [0] }] : template === 'guitar' ? [{ name: '吉他', program: 24, tuning: [64, 59, 55, 50, 45, 40] }] : [{ name: '主音吉他', program: 29, tuning: [64, 59, 55, 50, 45, 40] }, { name: '节奏吉他', program: 27, tuning: [64, 59, 55, 50, 45, 40] }, { name: '贝斯', program: 33, tuning: [43, 38, 33, 28] }, { name: '鼓', program: 1024, tuning: [0, 0, 0, 0, 0, 0] }];
-  const parts: RawPart[] = instruments.map((instrument, partId) => ({ partId, name: instrument.name, instrumentId: instrument.program, strings: instrument.tuning.length, tuning: instrument.tuning, frets: instrument.tuning.length === 1 ? 127 : 36, automations: { tempo: [{ bpm: 100, type: 1, measure: 0, position: 0 }] }, measures: Array.from({ length: 4 }, () => ({ signature: [4, 4], voices: [{ beats: [{ type: 1, duration: [1, 1], rest: true, notes: [{ rest: true }] }] }] })) }));
+  const parts: RawPart[] = instruments.map((instrument, partId) => ({ partId, name: instrument.name, instrumentId: instrument.program, strings: instrument.tuning.length, tuning: instrument.tuning, frets: instrument.tuning.length === 1 ? 127 : 36, automations: { tempo: [{ bpm: 100, type: 4, measure: 0, position: 0 }] }, measures: Array.from({ length: 4 }, () => ({ signature: [4, 4], voices: [{ beats: [{ type: 1, duration: [1, 1], rest: true, notes: [{ rest: true }] }] }] })) }));
   return validateSong({ title: name, artist: '', songId: 0, revisionId: 0, defaultTrack: 0, source: 'file', parts });
 }
 
@@ -375,6 +380,18 @@ export async function createBackend(options: BackendOptions) {
       await revisions.write(store, createScoreSnapshot(templateScore(input.template, input.title)), { source: 'manual', status: 'accepted', summary: '创建空白曲谱' });
       return detail(store, compact);
     },
+    'projects.duplicate': async (raw) => {
+      const input = projectInput.extend({ title }).strict().parse(raw);
+      const source = catalog.get(input.projectId);
+      const { currentRevisionId, template, constraints } = source.project();
+      if (!currentRevisionId) throw new Error('作品还没有已保存的曲谱，暂时无法复制。');
+      // Fork only the current score. A new document has its own identities and history.
+      const current = source.require<ScoreRevision>('revision', currentRevisionId);
+      const snapshot = createScoreSnapshot(current.song);
+      const copy = await catalog.create({ title: input.title, template, constraints, origin: 'copy' });
+      await revisions.write(copy, snapshot, { source: 'manual', status: 'accepted', summary: '创建作品副本' });
+      return copy.project();
+    },
     'projects.open': async (raw) => {
       const input = projectInput.extend({ compact: z.boolean().optional() }).parse(raw);
       const store = catalog.get(input.projectId);
@@ -500,20 +517,13 @@ export async function createBackend(options: BackendOptions) {
       if (!input.projectId && catalog.storageError()) throw new Error(catalog.storageError());
       if (input.bytes.byteLength > 64 * 1024 * 1024) throw new Error('导入文件不能超过 64 MiB');
       const extension = extname(input.name).toLowerCase();
-      const fallbackTitle = basename(input.name, extname(input.name)) || basename(input.name);
-      let song: SongDocument;
-      if (extension === '.json') {
-        const value = JSON.parse(new TextDecoder().decode(input.bytes));
-        const source = value.song ?? value;
-        song = validateSong(source);
-        if (typeof source.title !== 'string' || !source.title.trim()) song.title = fallbackTitle;
-      } else if (extension === '.abc') song = importYue2Abc(input.bytes, fallbackTitle);
-      else if (SCORE_IMPORT_EXTENSIONS.some(value => `.${value}` === extension)) song = validateSong(await importGuitarPro(input.bytes, { fallbackTitle }));
-      else throw new Error('支持 JSON、Guitar Pro 和 YuE2 ABC 曲谱');
-      const store = input.projectId ? catalog.get(input.projectId) : await catalog.create({ title: song.title || basename(input.name), template: 'piano', constraints: '' });
+      const { snapshot, origin } = await readScoreImport(input.name, input.bytes);
+      const store = input.projectId ? catalog.get(input.projectId) : await catalog.create({
+        title: snapshot.song.title || basename(input.name), template: importedTemplate(snapshot.song), constraints: '', origin,
+      });
       const imported = join(store.directory, 'imports'); await mkdir(imported, { recursive: true });
       await atomicFile(join(imported, `${randomUUID()}${extension}`), input.bytes);
-      await revisions.write(store, createScoreSnapshot(song), { source: 'import', status: 'accepted', parentId: store.project().currentRevisionId, summary: `导入 ${basename(input.name)}` });
+      await revisions.write(store, snapshot, { source: 'import', status: 'accepted', parentId: store.project().currentRevisionId, summary: `导入 ${basename(input.name)}` });
       return detail(store, input.compact);
     }); },
     artifactPath(projectId: string, artifactId: string) { return operate(async () => {

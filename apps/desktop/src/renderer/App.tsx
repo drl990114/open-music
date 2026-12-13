@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Home as HomeIcon, PanelLeftClose, PanelLeftOpen, Plus, Settings2, Upload, MoreHorizontal, Search, X, LoaderCircle, RotateCcw } from 'lucide-react';
 import { themeStorageKey } from '@local-score/player-ui/theme-bootstrap';
+import { clearTrackPreferences } from '@local-score/player-ui/track-preferences';
 import { resolveLocale } from '@local-score/player-ui/i18n';
 import type { AppSettings, Project, ProjectDetail, ProviderProfile, TemplateId } from '../shared/contracts';
 import { localizeDiagnostic, localizeProjectTitle } from '../shared/localization';
 import { Settings, type SettingsHandle } from './Settings';
-import { Home, FileGlyph, ProjectMenu } from './Home';
+import { Home, FileGlyph, ProjectMenu, type ProjectNameAction } from './Home';
+import { ProjectNameDialog, type ProjectNameRequest } from './ProjectNameDialog';
+import { projectNameHints, suggestedCopyTitle } from './home-library';
 import { NewProjectDialog } from './NewProjectDialog';
 import { Workspace, type WorkspaceHandle } from './Workspace';
 import { errorMessage } from './state';
@@ -67,7 +70,9 @@ export function App() {
   const [deleteTarget, setDeleteTarget] = useState<Project>();
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [projectNotice, setProjectNotice] = useState('');
+  const [projectNotice, setProjectNotice] = useState<string | Project>('');
+  const [nameRequest, setNameRequest] = useState<ProjectNameRequest>();
+  const [chooseAnotherFile, setChooseAnotherFile] = useState(false);
   const retryAction = useRef<(() => void) | undefined>(undefined);
   const [retryLabel, setRetryLabel] = useState('');
   const [assistantVisible, setAssistantVisible] = useState(false);
@@ -92,6 +97,7 @@ export function App() {
     const title = localizeProjectTitle(project, t);
     return title === project.title ? project : { ...project, title };
   }), [storedProjects, t]);
+  const nameHints = useMemo(() => projectNameHints(projects, language), [projects, language]);
   const theme = settings?.theme === 'system' || !settings ? (systemDark ? 'dark' : 'light') : settings.theme;
   const openUpdates = useCallback(() => setShowSettings('updates'), []);
   const openSongSettings = (reopen: () => void) => {
@@ -179,12 +185,34 @@ export function App() {
   }, [theme, language]);
   const perform = async (action: () => Promise<void>, label: string, canRetry = true) => {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setOperation(label); setError(''); setProjectNotice(''); setRetryLabel(''); retryAction.current = undefined;
+    pending.current = true; setBusy(true); setOperation(label); setChooseAnotherFile(false); setError(''); setProjectNotice(''); setRetryLabel(''); retryAction.current = undefined;
     try { await workspace.current?.flush(); await action(); }
     catch (cause) {
       setError(errorMessage(cause));
       if (canRetry) { retryAction.current = () => { void perform(action, label, canRetry); }; setRetryLabel(label); }
     } finally { pending.current = false; setBusy(false); setOperation(''); }
+  };
+  const requestName = (project: Project, action: ProjectNameAction) => {
+    if (pending.current) return;
+    if (action === 'duplicate' && settings?.projectsDirectoryError) { setShowSettings('preferences'); return; }
+    setError(''); setProjectNotice(''); setRetryLabel(''); retryAction.current = undefined;
+    setNameRequest({
+      project, action, hint: nameHints.get(project.id)?.full,
+      initialName: action === 'duplicate' ? suggestedCopyTitle(project, projects, language) : project.title,
+    });
+  };
+  const saveName = (title: string) => {
+    if (!nameRequest) return;
+    const { project, action } = nameRequest;
+    const copying = action === 'duplicate';
+    void perform(async () => {
+      const saved = await window.openMusic.invoke(copying ? 'projects.duplicate' : 'projects.update', { projectId: project.id, title });
+      ++listSequence.current;
+      setProjects(previous => [saved, ...previous.filter(item => item.id !== saved.id)]);
+      setActive(previous => previous?.project.id === saved.id ? { ...previous, project: saved } : previous);
+      setNameRequest(undefined);
+      if (copying) setProjectNotice(saved);
+    }, copying ? t('复制作品', 'Duplicate project') : t('重命名作品', 'Rename project'), false);
   };
   const requestDelete = (project: Project) => {
     if (pending.current) return;
@@ -197,6 +225,7 @@ export function App() {
     try {
       await workspace.current?.flush();
       await window.openMusic.invoke('projects.delete', { projectId: target.id });
+      clearTrackPreferences(target.id);
       // A library request started before deletion must not put this project back.
       listSequence.current++;
       setProjects(previous => previous.filter(project => project.id !== target.id));
@@ -241,8 +270,10 @@ export function App() {
     void perform(async () => {
       // Parsing may finish before the former editor can save changes made while
       // the picker was open. Retry the transition, retaining the imported copy.
-      if (imported === undefined) imported = await window.openMusic.invoke('projects.import', {});
-      else if (imported) imported = await window.openMusic.invoke('projects.open', { projectId: imported.project.id, compact: true, activate: true });
+      if (imported === undefined) {
+        try { imported = await window.openMusic.invoke('projects.import', {}); }
+        catch (cause) { setChooseAnotherFile(true); throw cause; }
+      } else if (imported) imported = await window.openMusic.invoke('projects.open', { projectId: imported.project.id, compact: true, activate: true });
       if (imported) { refreshProjects(); await flushBeforeSwitch(); setInitialPrompt(''); setActive(imported); }
     }, t('导入曲谱', 'Import score'));
   };
@@ -296,10 +327,26 @@ export function App() {
         event.preventDefault();
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
         buttons[next]?.focus();
-      }}><div className="om-nav-caption"><span className="om-sidebar-label">{t('你的作品', 'Your library')}<span className="om-library-count">{projects.length}</span></span><DropdownMenu><DropdownMenuTrigger asChild><Button tone="ghost" size="icon" className="om-library-menu" aria-label={t('作品菜单', 'Library menu')} title={t('作品菜单', 'Library menu')}><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuItem disabled={busy || !settings} onSelect={() => newProject()}><Plus />{t('新建作品', 'New project')}</DropdownMenuItem><DropdownMenuItem disabled={busy || !settings} onSelect={importScore}><Upload />{t('导入曲谱', 'Import score')}</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem disabled={!settings} onSelect={() => setShowSettings(true)}><Settings2 />{t('设置', 'Settings')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>{projects.length ? <div className="om-nav-search om-sidebar-label"><Search size={13} /><Input variant="inline" ref={librarySearch} aria-label={t('搜索导航作品', 'Search library navigation')} placeholder={t('查找作品', 'Find a project')} title={t('查找作品（⌘ / Ctrl + Shift + F）', 'Find a project (⌘ / Ctrl + Shift + F)')} aria-keyshortcuts="Meta+Shift+F Control+Shift+F" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && libraryQuery) { event.preventDefault(); setLibraryQuery(''); } }} />{libraryQuery ? <Button tone="ghost" size="icon" aria-label={t('清除导航搜索', 'Clear library search')} onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}><X size={12} /></Button> : null}</div> : null}{projects.length ? (sidebarCollapsed ? projects : filteredProjects).map(project => <div key={project.id} className="om-nav-project-row"><Button tone="ghost" className={`om-nav-project ${active?.project.id === project.id ? 'is-selected' : ''}`} aria-current={active?.project.id === project.id ? 'page' : undefined} aria-label={project.title} title={project.title} disabled={busy} onClick={() => open(project)}><FileGlyph template={project.template} /><span className="om-sidebar-label">{project.title}</span></Button><ProjectMenu project={project} busy={busy} t={t} onDelete={requestDelete} /></div>) : <p className="om-nav-empty om-sidebar-label">{t('从一个小小的灵感开始。', 'It starts with a little idea.')}</p>}{projects.length > 0 && !sidebarCollapsed && !filteredProjects.length ? <p className="om-nav-empty" role="status">{t('没有匹配作品', 'No matching projects')}<Button tone="ghost" onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}>{t('清除搜索', 'Clear search')}</Button></p> : null}</div>
+      }}><div className="om-nav-caption"><span className="om-sidebar-label">{t('你的作品', 'Your library')}<span className="om-library-count">{projects.length}</span></span><DropdownMenu><DropdownMenuTrigger asChild><Button tone="ghost" size="icon" className="om-library-menu" aria-label={t('作品菜单', 'Library menu')} title={t('作品菜单', 'Library menu')}><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuItem disabled={busy || !settings} onSelect={() => newProject()}><Plus />{t('新建作品', 'New project')}</DropdownMenuItem><DropdownMenuItem disabled={busy || !settings} onSelect={importScore}><Upload />{t('导入曲谱', 'Import score')}</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem disabled={!settings} onSelect={() => setShowSettings(true)}><Settings2 />{t('设置', 'Settings')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>{projects.length ? <div className="om-nav-search om-sidebar-label"><Search size={13} /><Input variant="inline" ref={librarySearch} aria-label={t('搜索导航作品', 'Search library navigation')} placeholder={t('查找作品', 'Find a project')} title={t('查找作品（⌘ / Ctrl + Shift + F）', 'Find a project (⌘ / Ctrl + Shift + F)')} aria-keyshortcuts="Meta+Shift+F Control+Shift+F" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && libraryQuery) { event.preventDefault(); setLibraryQuery(''); } }} />{libraryQuery ? <Button tone="ghost" size="icon" aria-label={t('清除导航搜索', 'Clear library search')} onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}><X size={12} /></Button> : null}</div> : null}{projects.length ? (sidebarCollapsed ? projects : filteredProjects).map(project => {
+        const hint = nameHints.get(project.id);
+        const label = hint ? `${project.title} · ${hint.full}` : project.title;
+        return <div key={project.id} className="om-nav-project-row">
+          <Button tone="ghost" className={`om-nav-project ${active?.project.id === project.id ? 'is-selected' : ''}`}
+            aria-current={active?.project.id === project.id ? 'page' : undefined} aria-label={label}
+            title={hint ? `${label}\n${project.directory}` : label} disabled={busy} onClick={() => open(project)}>
+            <FileGlyph template={project.template} />
+            <span className="om-sidebar-label">{hint ? <><span>{project.title}</span><small>{hint.short}</small></> : project.title}</span>
+          </Button>
+          <ProjectMenu project={project} busy={busy} t={t} hint={hint?.full} onNameProject={requestName} onDelete={requestDelete} />
+        </div>;
+      }) : <p className="om-nav-empty om-sidebar-label">{t('从一个小小的灵感开始。', 'It starts with a little idea.')}</p>}{projects.length > 0 && !sidebarCollapsed && !filteredProjects.length ? <p className="om-nav-empty" role="status">{t('没有匹配作品', 'No matching projects')}<Button tone="ghost" onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}>{t('清除搜索', 'Clear search')}</Button></p> : null}</div>
       <footer className="om-sidebar-bottom"><UpdateNotice t={t} onOpen={openUpdates} /><Button tone="ghost" className="om-nav-item" disabled={!settings} aria-label={t('设置', 'Settings')} title={t('设置（⌘ / Ctrl + ,）', 'Settings (⌘ / Ctrl + ,)')} aria-keyshortcuts="Meta+, Control+," onClick={() => setShowSettings(true)}><Settings2 size={17} /><span className="om-sidebar-label">{t('设置', 'Settings')}</span></Button><div className="om-local-status"><span className="om-local-dot" /><span className="om-sidebar-label">{t('本地工作空间', 'Local workspace')}</span></div></footer>
     </aside>
-    <main id="main-content" data-navigation-key={active?.project.id ?? 'home'} ref={main} tabIndex={-1} className="om-main" aria-busy={busy || undefined} aria-label={activeTitle ?? t('工作台', 'Workspace')}>{error ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span>{startup === 'ready' ? <div className="om-shell-feedback-actions">{retryLabel ? <Button disabled={busy} onClick={() => retryAction.current?.()} title={retryLabel}><RotateCcw size={14} />{t('重试此操作', 'Retry action')}</Button> : null}<Button tone="ghost" aria-label={t('关闭错误', 'Dismiss error')} onClick={() => { setError(''); setRetryLabel(''); retryAction.current = undefined; }}><X size={15} /></Button></div> : null}</div> : null}{projectNotice ? <div className="om-banner om-project-notice" role="status"><span>{projectNotice}</span><Button tone="ghost" aria-label={t('关闭提示', 'Dismiss notification')} onClick={() => setProjectNotice('')}><X size={15} /></Button></div> : null}{libraryError && startup === 'ready' ? <div className="om-banner om-library-warning" role="alert"><span>{t('作品列表刷新失败，当前显示上次读取的内容。', 'Library refresh failed. Showing the last loaded projects.')} {localizeDiagnostic(libraryError, t)}</span><Button disabled={busy} onClick={refreshProjects}><RotateCcw size={14} />{t('刷新作品列表', 'Refresh library')}</Button></div> : null}{busy && !deleting ? <div className="om-banner om-operation-status" role="status"><LoaderCircle size={14} className="om-spin" /><span>{operation}…</span></div> : null}{startup !== 'ready' ? <div className="om-startup-state" role="status" aria-busy={startup === 'loading'}>{startup === 'loading' ? <><LoaderCircle size={24} className="om-spin" /><h1>{t('正在打开工作台', 'Opening your workspace')}</h1><p>{t('正在读取本地作品与偏好设置…', 'Loading local projects and preferences…')}</p></> : <><h1>{t('暂时无法打开工作台', 'Unable to open your workspace')}</h1><p>{t('本地内容尚未载入，可以重新连接。', 'Your local content has not loaded. Try connecting again.')}</p><Button onClick={() => { setError(''); setStartup('loading'); setStartupAttempt(value => value + 1); }}><RotateCcw size={15} />{t('重试连接', 'Retry connection')}</Button></>}</div> : active && settings ? <Workspace key={active.project.id} ref={workspace} initial={active} initialPrompt={initialPrompt} profiles={profiles} settings={settings} theme={theme} t={t} onImport={importScore} onSettings={() => setShowSettings(true)} onMusicSettings={openSongSettings} onProjectsChanged={refreshProjects} onChatOpenChange={setAssistantVisible} /> : <Home projects={projects} profiles={profiles} settings={settings} busy={busy} t={t} onStart={newProject} onImport={importScore} onOpen={open} onWelcome={openExample} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onDirectorySettings={() => setShowSettings('preferences')} />}</main>
+    <main id="main-content" data-navigation-key={active?.project.id ?? 'home'} ref={main} tabIndex={-1} className="om-main" aria-busy={busy || undefined} aria-label={activeTitle ?? t('工作台', 'Workspace')}>{error && !nameRequest ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span>{startup === 'ready' ? <div className="om-shell-feedback-actions">{retryLabel ? <Button disabled={busy} onClick={() => retryAction.current?.()} title={retryLabel}>{chooseAnotherFile ? <><Upload size={14} />{t('重新选文件', 'Choose another file')}</> : <><RotateCcw size={14} />{t('重试此操作', 'Retry action')}</>}</Button> : null}<Button tone="ghost" aria-label={t('关闭错误', 'Dismiss error')} onClick={() => { setError(''); setRetryLabel(''); retryAction.current = undefined; }}><X size={15} /></Button></div> : null}</div> : null}{projectNotice ? <div className="om-banner om-project-notice" role="status"><span>{typeof projectNotice === 'string' ? projectNotice : t(`已创建“${projectNotice.title}”`, `Created “${projectNotice.title}”`)}</span>
+      {typeof projectNotice !== 'string' && <Button tone="ghost" disabled={busy} onClick={() => open(projectNotice)}>{t('打开副本', 'Open copy')}</Button>}
+      <Button tone="ghost" aria-label={t('关闭提示', 'Dismiss notification')} onClick={() => setProjectNotice('')}><X size={15} /></Button></div> : null}{libraryError && startup === 'ready' ? <div className="om-banner om-library-warning" role="alert"><span>{t('作品列表刷新失败，当前显示上次读取的内容。', 'Library refresh failed. Showing the last loaded projects.')} {localizeDiagnostic(libraryError, t)}</span><Button disabled={busy} onClick={refreshProjects}><RotateCcw size={14} />{t('刷新作品列表', 'Refresh library')}</Button></div> : null}{busy && !deleting ? <div className="om-banner om-operation-status" role="status"><LoaderCircle size={14} className="om-spin" /><span>{operation}…</span></div> : null}{startup !== 'ready' ? <div className="om-startup-state" role="status" aria-busy={startup === 'loading'}>{startup === 'loading' ? <><LoaderCircle size={24} className="om-spin" /><h1>{t('正在打开工作台', 'Opening your workspace')}</h1><p>{t('正在读取本地作品与偏好设置…', 'Loading local projects and preferences…')}</p></> : <><h1>{t('暂时无法打开工作台', 'Unable to open your workspace')}</h1><p>{t('本地内容尚未载入，可以重新连接。', 'Your local content has not loaded. Try connecting again.')}</p><Button onClick={() => { setError(''); setStartup('loading'); setStartupAttempt(value => value + 1); }}><RotateCcw size={15} />{t('重试连接', 'Retry connection')}</Button></>}</div> : active && settings ? <Workspace key={active.project.id} ref={workspace} initial={active} initialPrompt={initialPrompt} profiles={profiles} settings={settings} theme={theme} t={t} onImport={importScore} onSettings={() => setShowSettings(true)} onMusicSettings={openSongSettings} onProjectsChanged={refreshProjects} onChatOpenChange={setAssistantVisible} /> : <Home projects={projects} projectHints={nameHints} profiles={profiles} settings={settings} busy={busy} t={t} onStart={newProject} onImport={importScore} onOpen={open} onWelcome={openExample} onNameProject={requestName} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onDirectorySettings={() => setShowSettings('preferences')} />}</main>
+    {nameRequest && <ProjectNameDialog request={nameRequest} busy={busy} t={t} error={error} onSave={saveName}
+      onClose={() => { setNameRequest(undefined); setError(''); }} />}
     {deleteTarget ? <Dialog closeLabel={t('关闭', 'Close')} title={t('将作品移到回收站？', 'Move this project to Trash?')} description={t(`“${deleteTarget.title}”的整个作品文件夹（包括版本历史、聊天和导出文件）将移到系统回收站。最初导入的原文件（例如下载目录中的曲谱）会保留。`, `The entire folder for “${deleteTarget.title}”, including revision history, chats and exports, will move to the system Trash. The original file you imported, such as a score in Downloads, will be kept.`)} error={localizeDiagnostic(deleteError, t)} closeDisabled={deleting} onClose={() => { if (!pending.current) setDeleteTarget(undefined); }}>
       <div className="om-delete-project" aria-busy={deleting || undefined}><code className="om-directory">{deleteTarget.directory}</code>{deleting ? <p className="om-help" role="status">{t('正在保存更改并移到回收站…', 'Saving changes and moving to Trash…')}</p> : null}<div className="om-form-actions"><Button disabled={deleting} onClick={() => { if (!pending.current) setDeleteTarget(undefined); }}>{t('取消', 'Cancel')}</Button><Button tone="danger" disabled={deleting} onClick={() => void deleteProject()}>{t('移到回收站', 'Move to Trash')}</Button></div></div>
     </Dialog> : null}

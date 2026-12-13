@@ -9,7 +9,7 @@
   padding: 8px 10px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  background: var(--raised);
+  background: var(--om-well);
   font-size: var(--om-type-body);
 }
 .om-text-control::placeholder {

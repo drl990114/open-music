@@ -171,6 +171,7 @@ export const en = {
   "多轨：已选择 {{count}} 音轨，选择显示音轨与混音_one": "Multi-track: {{count}} track selected. Choose visible tracks and mix",
   "至少保留一条音轨；勾选只影响谱面，混音保持不变。": "Keep at least one track visible. Selection changes the score display; your mix stays the same.",
   "点击音轨显示单轨谱面；开启多轨会选中全部音轨。": "Choose a track to show its part. Turning on multi-track selects all tracks.",
+  "点击音轨切换单轨谱面，切回多轨时恢复上次勾选。": "Choose a single track. Switching back to multi-track restores your last selection.",
   "勾选显示谱面 · 耳机独奏 · 喇叭静音": "Select visible tracks · Headphones solo · Speaker mutes",
   总谱: "Full score",
   "总谱 · 全曲播放": "Full score · Play all tracks",

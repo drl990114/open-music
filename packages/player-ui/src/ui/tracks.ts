@@ -1,4 +1,5 @@
 import type { PlayerState, ScorePlayer } from "@local-score/engine";
+import type { TrackPreferences } from "../track-preferences";
 import type { PlayerShell } from "./shell";
 import { translateDiagnostic } from "../i18n";
 import {
@@ -17,7 +18,7 @@ import {
   trackSoundfontId,
 } from "../track-soundfonts";
 
-export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
+export function bindTracks(shell: PlayerShell, player: ScorePlayer, preferences?: TrackPreferences) {
   const { element, listen, fail, signal, i18n } = shell;
   const { t } = i18n;
   let shownSong: PlayerState["song"];
@@ -42,6 +43,16 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
     volumeFrame = undefined;
     pendingVolumes.clear();
   };
+  // The SDK commits the view synchronously, before awaiting notation and audio.
+  // Record only menu actions, never an automatic reveal of a passage or a new layout.
+  function changeView(operation: Promise<void>) {
+    preferences?.rememberView(player.getState());
+    return operation;
+  }
+  function changeMix(state: PlayerState, mix: PlayerState["mix"]) {
+    void player.configure({ mix }).catch(fail);
+    preferences?.rememberMix(state, mix);
+  }
   const toggleMix = (partId: number, property: "muted" | "solo") => {
     const state = player.getState();
     const index =
@@ -50,7 +61,7 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
     const mix = state.mix.map((track, trackIndex) =>
       trackIndex === index ? { ...track, [property]: !track[property] } : track,
     );
-    void player.configure({ mix }).catch(fail);
+    changeMix(state, mix);
   };
   function flushVolumes() {
     volumeFrame = undefined;
@@ -59,14 +70,13 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
       pendingVolumes.clear();
       return;
     }
-    const mix = state.mix;
-    for (const [partId, value] of pendingVolumes) {
-      const index =
-        state.song?.parts.findIndex((part) => part.partId === partId) ?? -1;
-      if (index >= 0) mix[index].volume = value;
-    }
+    const mix = state.mix.map((track, index) => {
+      const part = state.song?.parts[index];
+      const volume = part && pendingVolumes.get(part.partId);
+      return volume === undefined ? track : { ...track, volume };
+    });
     pendingVolumes.clear();
-    void player.configure({ mix }).catch(fail);
+    changeMix(state, mix);
   }
   function queueVolume(
     partId: number,
@@ -118,10 +128,10 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
       await player.configure({ trackSoundfonts: selected });
       const current = player.getState();
       if (
-        current.song === song &&
+        !signal.aborted && !preferences?.preview && current.song === song &&
         trackSoundfontId(current.trackSoundfonts[partId]) === id
       )
-        saveTrackSoundfontPreferences(song, current.trackSoundfonts);
+        saveTrackSoundfontPreferences(song, current.trackSoundfonts, preferences?.projectId);
     } finally {
       refresh(player.getState());
     }
@@ -139,7 +149,9 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
     element("track-selection-count").textContent = t("已选择 {{count}} 音轨", { count: visible.length });
     element("track-selection-help").textContent = t(fullScore
       ? "至少保留一条音轨；勾选只影响谱面，混音保持不变。"
-      : "点击音轨显示单轨谱面；开启多轨会选中全部音轨。");
+      : preferences
+        ? "点击音轨切换单轨谱面，切回多轨时恢复上次勾选。"
+        : "点击音轨显示单轨谱面；开启多轨会选中全部音轨。");
     element("track-menu-help").textContent = t(fullScore
       ? "勾选显示谱面 · 耳机独奏 · 喇叭静音"
       : "点击切换谱面 · 耳机独奏 · 喇叭静音");
@@ -180,11 +192,11 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
               const next = selected.includes(part.partId)
                 ? selected.filter(id => id !== part.partId)
                 : current.song!.parts.filter(track => selected.includes(track.partId) || track.partId === part.partId).map(track => track.partId);
-              void player.configure({ scoreView: "full", visibleTrackIds: next }).catch(fail);
+              void changeView(player.configure({ scoreView: "full", visibleTrackIds: next })).catch(fail);
               return;
             }
             const close = shell.panels.deferClose(event);
-            void player.selectTrack(part.partId).then(close).catch(fail);
+            void changeView(player.selectTrack(part.partId)).then(close).catch(fail);
           },
           { signal: trackEvents.signal },
         );
@@ -367,16 +379,20 @@ export function bindTracks(shell: PlayerShell, player: ScorePlayer) {
     }
   }
   listen("full-score", "change", () => {
-    const options = element<HTMLInputElement>("full-score").checked
-      ? { scoreView: "full" as const, visibleTrackIds: player.getState().song?.parts.map(part => part.partId) ?? [] }
-      : { scoreView: "track" as const };
-    void player.configure(options).catch(error => { refresh(player.getState()); fail(error); });
+    const { song } = player.getState();
+    if (!song) return;
+    const full = element<HTMLInputElement>("full-score").checked;
+    const last = preferences?.view(song, full ? "full" : "track");
+    const operation = last?.scoreView === "track"
+      ? player.selectTrack(last.trackId)
+      : player.configure(last ?? (full
+          ? { scoreView: "full", visibleTrackIds: song.parts.map(part => part.partId) }
+          : { scoreView: "track" }));
+    void changeView(operation).catch(error => { refresh(player.getState()); fail(error); });
   });
   listen("reset-mix", "click", () => {
-    const mix = player
-      .getState()
-      .mix.map((track) => ({ ...track, muted: false, solo: false }));
-    void player.configure({ mix }).catch(fail);
+    const state = player.getState();
+    changeMix(state, state.mix.map(track => ({ ...track, muted: false, solo: false })));
   });
   listen("track-solo", "click", () =>
     toggleMix(player.getState().trackId, "solo"),

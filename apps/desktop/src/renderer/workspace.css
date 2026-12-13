@@ -1,7 +1,7 @@
 @import './player-controls.css';
 
 .om-workspace {
-  --om-workspace-bar-height: 48px;
+  --om-workspace-bar-height: 44px;
   --om-workspace-gutter: 18px;
   --om-workspace-gap: var(--om-shell-gap, 10px);
   --om-workspace-radius: var(--radius-panel);
@@ -73,7 +73,7 @@
 .om-chat-content { display: flow-root; }
 .om-chat-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .om-chat-page { display: flex; margin: 0 auto 10px; }
-.om-chat-welcome { display: grid; gap: 7px; margin: 3px 0 14px; }
+.om-chat-welcome { display: grid; gap: 6px; margin: 3px 0 14px; }
 .om-chat-welcome h3 { font: 600 clamp(15px, 5cqi, 18px)/1.4 var(--font-ui); letter-spacing: -.015em; margin: 0 0 4px; text-wrap: balance; }
 .om-chat-welcome > .ui-button, .om-candidate-list > .ui-button {
   justify-content: space-between;
@@ -81,9 +81,9 @@
   min-width: 0;
   min-height: 36px;
   padding: 8px 10px;
-  border: 1px solid var(--divider);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--surface-inset);
   color: var(--foreground);
   font-size: var(--om-type-label);
   font-weight: 500;
@@ -104,7 +104,7 @@
 .om-message > .ui-button { margin-top: 8px; }
 .om-message-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 6px; margin-block-start: 4px; }
 .om-message-actions > .ui-button { min-height: 28px; padding-inline: 6px; color: var(--muted); font-size: var(--om-type-caption); }
-.om-composer { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: min(390px, 60%); margin: 0 var(--om-chat-gutter) var(--om-chat-gutter); border: 1px solid var(--control-border); border-radius: var(--radius-dialog); background: var(--surface); }
+.om-composer { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: min(390px, 60%); margin: 0 var(--om-chat-gutter) var(--om-chat-gutter); border: 1px solid var(--control-border); border-radius: var(--radius-panel); background: var(--om-well); }
 .om-composer:has(textarea:focus) { border-color: var(--accent); box-shadow: var(--om-focus-ring); }
 .om-composer-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 11px 0; scroll-padding-block: 5px; }
 .om-composer-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-width: 0; max-width: 100%; }
@@ -117,6 +117,10 @@
 .om-composer > footer .ui-button { font-size: var(--om-type-caption); }
 .om-composer > footer > .ui-button { margin-inline-start: auto; }
 .om-chat-heading-actions { display: flex; align-items: center; gap: 3px; }
+@container music-chat (max-width: 300px) {
+  .om-chat-heading > h2 { gap: 6px; }
+  .om-chat-heading-actions .ui-button[data-size="sm"] { gap: 4px; padding-inline: 6px; }
+}
 .om-composer-scope { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; column-gap: 6px; padding-inline: 4px; }
 .om-composer-scope .om-context-help { margin: 0 auto 0 0; }
 .om-composer-scope > .ui-button { min-height: 26px; padding: 2px 5px; }
@@ -160,7 +164,11 @@
 .om-export-source p { color: var(--muted); font-size: var(--om-type-caption); line-height: 1.7; margin-top: 5px; }
 .om-artifact-item > small { display: block; color: var(--muted); font-size: var(--om-type-caption); line-height: 1.6; margin: 0 10px 8px; }
 .om-run-budget { display: grid; grid-template-columns: auto minmax(45px, 1fr); align-items: center; gap: 10px; margin: 10px 0 5px; font-size: var(--om-type-caption); color: var(--muted); }
-.om-run-budget > meter { width: 100%; height: 7px; accent-color: var(--accent); }
+.om-run-budget > meter { width: 100%; height: 5px; appearance: none; }
+.om-run-budget > meter::-webkit-meter-bar { border: 0; border-radius: 3px; background: var(--om-selected); }
+.om-run-budget > meter::-webkit-meter-optimum-value { background: var(--accent); }
+.om-run-budget > meter::-webkit-meter-suboptimum-value { background: var(--warning); }
+.om-run-budget > meter::-webkit-meter-even-less-good-value { background: var(--danger); }
 .om-run-card > small { font-variant-numeric: tabular-nums; }
 .om-generation-options [aria-invalid='true'] { border-color: var(--danger); }
 

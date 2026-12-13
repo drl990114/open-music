@@ -22,6 +22,7 @@
     "./catalog": "./src/catalog.ts",
     "./i18n": "./src/i18n/index.ts",
     "./soundfonts": "./src/soundfonts.ts",
+    "./track-preferences": "./src/track-preferences.ts",
     "./track-soundfonts": "./src/track-soundfonts.ts",
     "./theme": "./src/ui/theme.ts",
     "./theme-bootstrap": "./src/ui/theme-bootstrap.ts",

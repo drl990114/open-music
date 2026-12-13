@@ -19,6 +19,11 @@ const english: Readonly<Record<string, string>> = {
   'YuE2 歌曲旋律与和弦': 'Melodies and chords from the YuE2 song',
   '此歌曲版本尚无可用的 ABC 曲谱。': 'This song version has no saved ABC score.',
   '成歌文件丢失或完整性校验失败。': 'The saved song file is missing or failed its integrity check.',
+  'JSON 文件不完整或格式有误。请重新导出曲谱，或选择其他文件。': 'This JSON file is incomplete or malformed. Export the score again or choose another file.',
+  'JSON 中没有有效的曲谱数据。请选择 OpenMusic 导出的曲谱 JSON 文件。': 'No valid score was found in this JSON file. Choose a score exported from OpenMusic.',
+  '无法读取 Guitar Pro 曲谱。请检查文件是否完整，或重新导出后再试。': 'Could not read the Guitar Pro score. Check that the file is complete or export it again.',
+  '作品还没有已保存的曲谱，暂时无法复制。': 'Save a score before duplicating this project.',
+  '创建作品副本': 'Duplicated project',
   '支持 JSON、Guitar Pro 和 YuE2 ABC 曲谱': 'Choose a JSON, Guitar Pro, or YuE2 ABC score.',
   '请在 OpenMusic 桌面应用中打开工作台。本地服务连接不可用。': 'Open the workspace in the OpenMusic desktop app. The local service is unavailable.',
   '操作失败': 'The operation failed.',
@@ -111,6 +116,9 @@ const english: Readonly<Record<string, string>> = {
 export function localizeDiagnostic(raw: string, t: Translate): string {
   // Electron's remote error wrapper is a transport detail rather than copy.
   const message = raw.replace(/^Error invoking remote method 'openmusic:invoke': (?:Error: )?/, '');
+  if (message.startsWith('结构或曲谱校验失败: 编辑实体不存在或类型错误')) {
+    return t('模型要修改的音符或小节不存在。原谱已保留，请重新选择片段后再试。', 'The model targeted an invalid note or measure. Your score is unchanged. Select the passage again and retry.');
+  }
   const abc = localizeYue2AbcDiagnostic(message, t);
   if (abc) return abc;
   const translated = Object.hasOwn(english, message) ? english[message] : message;
@@ -127,7 +135,13 @@ export function localizeRevision(summary: string, t: Translate): string {
     return `${label} · ${title}${note}`;
   }
   if (summary.startsWith('导入 ')) return `${t('导入', 'Imported')} ${summary.slice(3)}`;
-  if (summary.startsWith('恢复版本 ')) return `${t('恢复版本', 'Restored revision')} ${summary.slice(5)}`;
+  if (summary.startsWith('恢复版本 ')) {
+    const source = summary.slice(5);
+    const date = new Date(source);
+    const label = Number.isFinite(date.getTime()) && date.toISOString() === source
+      ? date.toLocaleString(t('zh-CN', 'en')) : source;
+    return t('恢复自 ' + label, 'Restored from ' + label);
+  }
   return localizeDiagnostic(summary, t);
 }
 

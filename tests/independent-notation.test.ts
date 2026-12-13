@@ -42,6 +42,34 @@ function fixture(bars = 16): SongDocument {
 }
 afterEach(() => vi.unstubAllGlobals());
 describe("independent notation adapter", () => {
+  it("uses the engraving font size independently of the UI and leaves zoom to the SVG", async () => {
+    const dom = new JSDOM('<div style="font-size:13px"></div>');
+    vi.stubGlobal("document", dom.window.document);
+    vi.stubGlobal("window", dom.window);
+    vi.stubGlobal("Worker", undefined);
+    const add = vi.fn();
+    Object.defineProperty(document, "fonts", { value: { add } });
+    vi.stubGlobal("FontFace", class {
+      constructor(readonly family: string, readonly source: string, readonly descriptors?: FontFaceDescriptors) {}
+      async load() { return this; }
+    });
+    const container = document.querySelector("div")!;
+    Object.defineProperty(container, "clientWidth", { value: 900 });
+    const view = new IndependentNotationView({ container, onContextSelection: vi.fn(), onSeek: vi.fn() });
+    const song = fixture(2);
+    for (const scale of [1, 1.5]) {
+      await view.render(song, 7, { scale, notation: "std", revision: 0 });
+      const score = view.shadow.querySelector<HTMLElement>(".independent-score")!;
+      expect(score.style.getPropertyValue("--music-font-size")).toBe("36px");
+    }
+    expect(add).toHaveBeenCalledTimes(2);
+    const [base, dynamics] = add.mock.calls.map(([face]) => face);
+    expect(dynamics.source).toBe(base.source);
+    expect(dynamics.descriptors).toMatchObject({ unicodeRange: "U+E520-E53F", sizeAdjust: "72%" });
+    view.destroy();
+    dom.window.close();
+  });
+
   it("keeps selection independent of playback and retains the host accent as a fallback", () => {
     const dom = new JSDOM("<main><div></div></main>");
     vi.stubGlobal("document", dom.window.document);
@@ -559,6 +587,7 @@ describe("independent notation adapter", () => {
                 revision: message.input!.revision,
                 width: 900,
                 height: 100,
+                musicFontSize: 36,
                 lineCount: 1,
                 fragments: [
                   {

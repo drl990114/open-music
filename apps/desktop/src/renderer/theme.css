@@ -3,14 +3,17 @@
  * Keep these host overrides after player-ui so embedded controls share the palette. */
 :root, [data-theme="light"] {
   color-scheme: light;
-  --canvas: #ebece8;
-  --surface: #fffefa;
+  --canvas: #e5e8ec;
+  --om-well: #f5f7f9;
+  --om-active-surface: #d8ebe6;
+  --om-active-ink: #0e5e50;
+  --surface: #ffffff;
   --raised: #fff;
-  --surface-inset: #edeee9;
-  --foreground: #202320;
-  --muted: #626660;
-  --divider: #dedfd9;
-  --control-border: #81867f;
+  --surface-inset: #edf0f3;
+  --foreground: #202630;
+  --muted: #5e6876;
+  --divider: #dce1e7;
+  --control-border: #bbc4cf;
   --accent: var(--om-selection);
   --on-accent: var(--om-on-selection);
   --accent-soft: var(--om-selection-soft);
@@ -18,10 +21,10 @@
   --om-brand: var(--accent);
   --om-brand-hover: #105446;
   --om-brand-ink: var(--on-accent);
-  --om-panel: #f5f5f1;
-  --om-hover: #e5e7e1;
-  --om-selected: #e1e4dd;
-  --om-line-strong: #b8bdb4;
+  --om-panel: #f3f5f8;
+  --om-hover: #e5eaf0;
+  --om-selected: #dbe1e9;
+  --om-line-strong: #a2adbb;
   --om-focus-ring: 0 0 0 3px rgb(23 106 89 / 18%);
   --om-shadow-card: 0 6px 20px rgb(0 0 0 / 6%);
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 4%);
@@ -43,14 +46,17 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #151817;
-  --surface: #1f2221;
-  --raised: #282d2a;
-  --surface-inset: #2b302d;
-  --foreground: #f1f2eb;
-  --muted: #b9beb8;
-  --divider: #393e3b;
-  --control-border: #858e86;
+  --canvas: #121419;
+  --om-well: #171a20;
+  --om-active-surface: #27423f;
+  --om-active-ink: #a0e6cf;
+  --surface: #202329;
+  --raised: #292d35;
+  --surface-inset: #2d313a;
+  --foreground: #edf0f5;
+  --muted: #aab2c0;
+  --divider: #363c45;
+  --control-border: #474e5b;
   --accent: var(--om-selection);
   --on-accent: var(--om-on-selection);
   --accent-soft: var(--om-selection-soft);
@@ -58,10 +64,10 @@
   --om-brand: var(--accent);
   --om-brand-hover: #a6e4cd;
   --om-brand-ink: var(--on-accent);
-  --om-panel: #1c1f1e;
-  --om-hover: #353c38;
-  --om-selected: #363e39;
-  --om-line-strong: #565e58;
+  --om-panel: #1b1e24;
+  --om-hover: #333944;
+  --om-selected: #353e4b;
+  --om-line-strong: #626c79;
   --om-focus-ring: 0 0 0 3px rgb(145 214 188 / 22%);
   --om-shadow-card: 0 6px 20px rgb(0 0 0 / 18%);
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 12%);
@@ -83,12 +89,16 @@
 :root {
   --om-sidebar: clamp(176px, 17vw, 222px);
   --om-type-caption: 12px;
-  --om-type-label: 12px;
+  --om-type-label: 13px;
   --om-type-body: 13px;
-  --om-type-input: 14px;
-  --radius-small: 6px;
-  --radius-control: var(--om-control-radius);
-  --radius-panel: var(--om-panel-radius);
+  --om-type-input: 13px;
+  --radius-small: 5px;
+  --radius-control: 6px;
+  --radius-panel: 10px;
   --radius-dialog: 12px;
   --duration-hover: var(--om-hover-duration);
+}
+
+@media (prefers-contrast: more) {
+  :root, [data-theme] { --control-border: var(--muted); --divider: var(--om-line-strong); }
 }

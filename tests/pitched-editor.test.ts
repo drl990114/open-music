@@ -63,7 +63,7 @@ describe("non-stringed score editing", () => {
       staff: { x: 0, y: 0, width: 100, height: 100 }, x: 20,
       notes: addresses.map((selection, index) => ({ selection, bounds: { x: 20, y: index * 30, width: 10, height: 10 } })),
     };
-    expect(hitTestNotation({ revision: 0, width: 100, height: 100, lineCount: 1, fragments: [], beats: [geometry], diagnostics: [] }, 25, 65)?.selection.note).toBe(2);
+    expect(hitTestNotation({ revision: 0, width: 100, height: 100, musicFontSize: 36, lineCount: 1, fragments: [], beats: [geometry], diagnostics: [] }, 25, 65)?.selection.note).toBe(2);
     const events = compilePerformance(song).events.filter((event) => event.type === "note");
     expect(events.map((event) => event.key)).toEqual([60, 64, 67]);
     expect(new Set(events.map((event) => event.channel)).size).toBe(3);

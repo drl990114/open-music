@@ -88,6 +88,8 @@ export interface ScoreLoadRecovery {
   documentIdentity?: DocumentIdentity;
   selection?: ScoreSelection;
   documentRevision?: number;
+  /** Initial listening view, separate from the score's saved editor selection. */
+  trackView?: { scoreView: "track"; trackId: number } | { scoreView: "full"; visibleTrackIds: number[] };
 }
 export interface ScorePlayer {
   setContextSelection(selection?: ScoreContextSelection): void;

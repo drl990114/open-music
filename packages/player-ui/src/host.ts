@@ -3,6 +3,7 @@ import type {
   SongDocument,
   ScoreLoadRecovery,
 } from "@local-score/engine";
+import type { TrackPreferences } from "./track-preferences";
 
 export interface PlayerHostControls {
   load(input: SongDocument | File, recovery?: ScoreLoadRecovery): Promise<void>;
@@ -33,6 +34,7 @@ export interface PlayerHost {
   /** A host with its own library waits until the user opens a score. */
   deferInitialLoad?: boolean;
   managesPersistence?: boolean;
+  trackPreferences?: TrackPreferences;
   recording?: PlayerRecordingPlayback;
   mountRecordingView?(container: HTMLElement): void;
   beforeLoad?(): Promise<void>;

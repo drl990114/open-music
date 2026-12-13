@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SongDocument } from "@local-score/engine";
+import type { PlayerOptions, SongDocument } from "@local-score/engine";
+import { TrackPreferences } from "@local-score/player-ui/track-preferences";
 import { createIndependentScorePlayer } from "../packages/engine/src/independent/player.ts";
 import type { IndependentAudioPlayer } from "../packages/engine/src/independent/audio.ts";
 import type { IndependentNotationView } from "../packages/engine/src/independent/notation.ts";
@@ -103,7 +104,12 @@ async function fixture({ load = true, withInput = false, withPlayback = false, h
     });
     updateSong = vi.fn(async (_song: SongDocument, _changes: unknown) => {});
     synchronizeTimeline = vi.fn(async () => {});
-    configure = vi.fn(async () => {});
+    configure = vi.fn(async ({ mix }: PlayerOptions) => {
+      if (mix) {
+        this.mix = structuredClone(mix);
+        this.dispatchEvent(new dom.window.Event("change"));
+      }
+    });
     selectTrack = vi.fn(async () => {});
     pause = vi.fn(() => {
       this.playing = false;
@@ -183,6 +189,116 @@ function key(
   );
   return event;
 }
+describe("project playback preferences", () => {
+  beforeEach(() => { vi.stubGlobal("localStorage", dom.window.localStorage); });
+
+  async function open(song: SongDocument, projectId = "original", preview = false) {
+    const trackPreferences = new TrackPreferences(projectId, preview);
+    const pane = await fixture({ load: false, withInput: true, host: { trackPreferences } });
+    cleanup.push(bindTracks(pane.shell, pane.player, trackPreferences));
+    await pane.input!.load(song);
+    const row = (id: number) => pane.root.querySelector<HTMLElement>(`.track[data-part-id="${id}"]`)!;
+    const select = (id: number) => row(id).querySelector<HTMLButtonElement>(".track-select")!.click();
+    const toggle = () => pane.shell.element<HTMLInputElement>("full-score").click();
+    return { ...pane, select, toggle, row };
+  }
+
+  it("restores single and multi-track choices on the first render without modifying the song", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    await first.player.play();
+    first.select(0);
+    first.toggle();
+    first.select(0);
+    await settle();
+    const reopened = await open(song);
+    expect(reopened.view.render).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, expect.objectContaining({ scoreView: "track" }));
+    expect(reopened.audio.selectTrack).toHaveBeenCalledExactlyOnceWith(0, true);
+    expect(reopened.player.getState()).toMatchObject({ editor: { revision: 0 }, scoreView: "track", trackId: 0 });
+    reopened.toggle();
+    expect(reopened.player.getState()).toMatchObject({ scoreView: "full", visibleTrackIds: [1] });
+    const full = await open(song);
+    expect(full.view.render).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, expect.objectContaining({ scoreView: "full", visibleTrackIds: [1] }));
+    expect(full.audio.selectTrack).toHaveBeenCalledExactlyOnceWith(0, false);
+    full.toggle();
+    expect(full.player.getState()).toMatchObject({ scoreView: "track", trackId: 0 });
+    expect(song).toEqual(createPlayerFixtureScore());
+  });
+
+  it("keeps preview changes, automatic passage reveals and an identical copy out of the original's choices", async () => {
+    const song = createPlayerFixtureScore();
+    const original = await open(song);
+    original.toggle();
+    original.select(1);
+    await settle();
+    original.player.setContextSelection({ partId: 0, startMeasure: 0, endMeasure: 0 });
+    expect(original.player.getState().trackId).toBe(0);
+    const preview = await open(song, "original", true);
+    expect(preview.player.getState().trackId).toBe(1);
+    preview.toggle();
+    preview.row(0).querySelector<HTMLButtonElement>('[data-mix="solo"]')!.click();
+    const copy = await open(song, "copy");
+    expect(copy.player.getState()).toMatchObject({ scoreView: "full", visibleTrackIds: [0, 1] });
+    copy.select(1);
+    const reopened = await open(song);
+    expect(reopened.player.getState()).toMatchObject({ scoreView: "track", trackId: 1, song: { defaultTrack: 0 } });
+    expect(reopened.player.getState().mix.every(track => !track.solo)).toBe(true);
+  });
+
+  it("keeps only manual gain overrides, mute and solo by part across reordering and mixer reset", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    first.audio.mix[0].volume = 75;
+    first.row(0).querySelector<HTMLButtonElement>('[data-mix="solo"]')!.click();
+    first.row(1).querySelector<HTMLButtonElement>('[data-mix="muted"]')!.click();
+    const slider = first.row(1).querySelector<HTMLInputElement>('input[type="range"]')!;
+    slider.value = "42";
+    slider.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    await new Promise<void>(resolve => dom.window.requestAnimationFrame(() => resolve()));
+    const reordered = { ...song, title: "New title", parts: [...song.parts].reverse() };
+    const reopened = await open(reordered);
+    expect(reopened.player.getState().mix).toEqual([
+      { volume: 42, muted: true, solo: false }, { volume: 100, muted: false, solo: true },
+    ]);
+    reopened.shell.element("reset-mix").click();
+    const reset = await open(song);
+    expect(reset.player.getState().mix).toEqual([
+      { volume: 100, muted: false, solo: false }, { volume: 42, muted: false, solo: false },
+    ]);
+  });
+
+  it("drops incompatible instruments and falls back to the default view if no selection survives", async () => {
+    const song = createPlayerFixtureScore();
+    song.parts.push({ ...structuredClone(song.parts[0]), partId: 7 });
+    const first = await open(song);
+    first.select(1);
+    first.row(0).querySelector<HTMLButtonElement>('[data-mix="solo"]')!.click();
+    song.parts[0].instrumentId = 29;
+    const next = await open(song);
+    expect(next.player.getState().visibleTrackIds).toEqual([7]);
+    expect(next.player.getState().mix[0].solo).toBe(false);
+    song.parts.pop();
+    expect((await open(song)).player.getState().visibleTrackIds).toEqual([0, 1]);
+  });
+
+  it("continues playing with missing or unusable preference storage", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    first.select(0);
+    localStorage.setItem(localStorage.key(0)!, "{");
+    const next = await open(song);
+    expect(next.player.getState().visibleTrackIds).toEqual([0, 1]);
+    vi.stubGlobal("localStorage", { getItem() { throw new Error("Denied"); }, setItem() { throw new Error("Full"); } });
+    const blocked = await open(song);
+    blocked.select(0);
+    blocked.toggle();
+    blocked.toggle();
+    expect(blocked.player.getState().visibleTrackIds).toEqual([1]);
+    await blocked.player.play();
+    expect(blocked.player.getState().playing).toBe(true);
+  });
+});
+
 describe("independent SDK with the selectable player UI", () => {
   it.each(["", "demo", "stairwell-dust", "watertower-last-train"])("opens the one bundled score from the player URL %s", async oldSample => {
     window.history.replaceState(null, "", oldSample ? `?sample=${oldSample}&import=1` : "?import=1");

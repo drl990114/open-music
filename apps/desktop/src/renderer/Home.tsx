@@ -1,14 +1,14 @@
 import { localizeDiagnostic } from '../shared/localization';
 import { WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, FolderOpen, Guitar, Library, MoreHorizontal, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
 import { requiresApiKey } from '../shared/provider-presets';
 import { Button, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
-import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu';
+import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, projectNameHints, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 
 export const templates = [
   { id: 'piano' as const, name: ['钢琴', 'Piano'], icon: Piano },
@@ -20,11 +20,14 @@ const ideas = [
   { template: 'guitar' as const, title: ['让和弦慢慢展开', 'Let the chords unfold'], subtitle: ['轻盈 · 民谣 · 入门', 'Gentle · Folk · Beginner'], prompt: ['写一段轻盈的民谣乐队编配，用简单的和弦与流动的分解和弦，鼓和贝斯轻柔衬托，适合初学者。', 'Write a gentle folk band arrangement with simple chords, flowing arpeggios and soft bass and drums for a beginner.'], icon: Guitar },
   { template: 'band' as const, title: ['从一个律动出发', 'Start with a groove'], subtitle: ['松弛 · 乐队 · 多声部', 'Laid-back · Band · Multitrack'], prompt: ['写一段松弛的乐队编配，用鼓和贝斯建立律动，加入干净的吉他与简短旋律。', 'Write a laid-back band arrangement with a drum and bass groove, clean guitar and a short melody.'], icon: AudioLines },
 ];
+export type ProjectNameAction = 'rename' | 'duplicate';
 interface Props {
+  projectHints?: ReturnType<typeof projectNameHints>;
+  onNameProject?(project: Project, action: ProjectNameAction): void;
   projects: Project[]; profiles: ProviderProfile[]; settings?: AppSettings; busy: boolean; t: Translate;
   onStart(template: TemplateId, brief?: string): void; onImport(): void; onOpen(project: Project): void; onSettings(): void; onDirectorySettings?(): void; onWelcome?(): void; onDelete?(project: Project): void;
 }
-export function Home({ projects, profiles, settings, busy, t, onStart, onImport, onOpen, onSettings, onDirectorySettings = onSettings, onWelcome, onDelete }: Props) {
+export function Home({ projects, projectHints, profiles, settings, busy, t, onStart, onImport, onOpen, onSettings, onDirectorySettings = onSettings, onWelcome, onDelete, onNameProject }: Props) {
   const [restored] = useState(readHomeSession);
   const [brief, setBrief] = useState(restored.brief);
   const instrument: TemplateId = 'band';
@@ -57,12 +60,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
   const visibleProjects = filtered.slice(0, visibleCount);
   const latest = useMemo(() => selectHomeProjects(projects, '', 'all', 'recent', language)[0], [projects, language]);
   const latestTemplate = templates.find(item => item.id === latest?.template);
-  const duplicateTitles = useMemo(() => {
-    const titleCounts = new Map<string, number>();
-    const normalizeTitle = (title: string) => title.normalize('NFKC').toLocaleLowerCase(language);
-    for (const project of projects) titleCounts.set(normalizeTitle(project.title), (titleCounts.get(normalizeTitle(project.title)) ?? 0) + 1);
-    return new Set(projects.filter(project => titleCounts.get(normalizeTitle(project.title))! > 1).map(project => project.id));
-  }, [projects, language]);
+  const nameHints = useMemo(() => projectHints ?? projectNameHints(projects, language), [projectHints, projects, language]);
   const templateCounts = useMemo(() => {
     const counts: Record<LibraryFilter, number> = { all: projects.length, piano: 0, guitar: 0, band: 0 };
     for (const project of projects) counts[project.template]++;
@@ -112,7 +110,7 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
             {latestTemplate && t(latestTemplate.name[0]!, latestTemplate.name[1]!)} · <time dateTime={latest.updatedAt}>{new Date(latest.updatedAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
             {latest.constraints && ` · ${latest.constraints}`}
           </small>
-          {duplicateTitles.has(latest.id) ? <small title={latest.directory}>{latest.directory}</small> : null}
+          {nameHints.has(latest.id) ? <small title={latest.directory}>{nameHints.get(latest.id)?.full}</small> : null}
           <Button tone="primary" disabled={busy} onClick={() => onOpen(latest)} aria-label={t(`继续作品：${latest.title}`, `Continue project: ${latest.title}`)}>{t('继续创作', 'Continue creating')}<ArrowRight size={14} /></Button>
         </div>
         <ScoreMotif template={latest.template} />
@@ -170,20 +168,20 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
           <div className="om-recent-list" ref={library}>
             {visibleProjects.map(project => {
               const template = templates.find(item => item.id === project.template)!;
-              const duplicate = duplicateTitles.has(project.id);
+              const hint = nameHints.get(project.id)?.full;
               const updated = new Date(project.updatedAt);
               return <div className="om-project-card-wrap" key={project.id}>
                 <button className="om-project-card" data-project-id={project.id} disabled={busy} onClick={() => onOpen(project)}
-                  aria-label={t(`打开作品：${project.title}${duplicate ? ` · ${project.directory}` : ''}`, `Open project: ${project.title}${duplicate ? ` · ${project.directory}` : ''}`)}>
+                  aria-label={t(`打开作品：${project.title}${hint ? ` · ${hint} · ${project.directory}` : ''}`, `Open project: ${project.title}${hint ? ` · ${hint} · ${project.directory}` : ''}`)}>
                   <span className={`om-project-art om-project-art-${project.template}`} aria-hidden="true"><FileGlyph template={project.template} /></span>
                   <span className="om-project-card-copy">
                     <strong title={project.title}>{project.title}</strong>
-                    {duplicate ? <small className="om-project-location" title={project.directory}><bdi dir="ltr">{project.directory}</bdi></small> : null}
+                    {hint ? <small className="om-project-location" title={project.directory}>{hint}</small> : null}
                   </span>
                   <small title={project.constraints}>{project.constraints || t(template.name[0]!, template.name[1]!)}</small>
                   <time dateTime={project.updatedAt} title={updated.toLocaleString(language)}>{updated.toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
                 </button>
-                {onDelete ? <ProjectMenu project={project} busy={busy} t={t} onDelete={onDelete} className="om-project-card-actions" /> : null}
+                {onDelete ? <ProjectMenu project={project} busy={busy} t={t} hint={hint} onNameProject={onNameProject} onDelete={onDelete} className="om-project-card-actions" /> : null}
               </div>;
             })}
             {!filtered.length ? <div className="om-search-empty"><Search size={21} /><p>{t('没有找到相关作品', 'No matching projects')}</p><span>{t('试试其他关键词，或清除筛选。', 'Try another search, or clear the filters.')}</span><Button tone="ghost" onClick={resetFilters}>{query && filter === 'all' ? t('清除搜索', 'Clear search') : t('清除筛选', 'Clear filters')}</Button></div> : null}
@@ -197,14 +195,41 @@ export function Home({ projects, profiles, settings, busy, t, onStart, onImport,
 }
 // Library summaries omit score data. Keep this motif decorative and avoid loading each revision.
 function ScoreMotif({ template }: { template: TemplateId }) {
-  return <div className="om-score-motif" aria-hidden="true">
-    <FileGlyph template={template} />
-    {Array.from({ length: 24 }, (_, index) => <i key={index} />)}
-  </div>;
+  return <svg className="om-score-motif" aria-hidden="true" viewBox="0 0 400 112" fill="none">
+    <g stroke="currentColor">
+      {Array.from({ length: 17 }, (_, i) => (
+        <path key={i} d={`M${i * 25} 4v104`} opacity={i % 4 ? .08 : .24} />
+      ))}
+      <path d="M0 36h400M0 78h400" opacity=".14" />
+    </g>
+    <g strokeWidth="5" strokeLinecap="round">
+      <path stroke="var(--om-active-ink)" d="M3 29h16m9-8h40m10-7h14m11 7h17m8 8h28m9-8h27m11-7h40m10 7h29m9 8h29m8-8h13m9-7h12m8-7h22" />
+      <path stroke="currentColor" opacity=".78" d="M3 49h66M3 58h66M3 67h66M103 53h88M103 62h88M103 71h88M203 45h65M203 54h65M203 63h65M303 49h88M303 58h88M303 67h88" />
+      <path stroke="var(--om-playback)" opacity=".8" d="M3 91h40M53 91h16M78 86h14M103 97h66M178 97h14M203 91h40M253 91h16M278 86h14M303 97h40M353 91h38" />
+    </g>
+    {template === 'band' && <path d="M2 106h400" stroke="currentColor" strokeWidth="3" strokeDasharray="6 19" opacity=".6" />}
+  </svg>;
 }
 
 export function FileGlyph({ template }: { template: TemplateId }) { const Icon = template === 'guitar' ? Guitar : template === 'band' ? AudioLines : Piano; return <Icon size={17} strokeWidth={1.5} />; }
 
-export function ProjectMenu({ project, busy, t, onDelete, className = '' }: { project: Project; busy: boolean; t: Translate; onDelete(project: Project): void; className?: string }) {
-  return <DropdownMenu><DropdownMenuTrigger asChild><Button tone="ghost" className={`om-project-actions ${className}`} disabled={busy} aria-label={t(`作品操作：${project.title}`, `Project actions: ${project.title}`)} title={t(`作品操作：${project.title}`, `Project actions: ${project.title}`)}><MoreHorizontal size={16} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem className="text-[var(--danger)]" disabled={busy} onSelect={() => onDelete(project)}><Trash2 />{t('删除作品…', 'Delete project…')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>;
+export function ProjectMenu({ project, busy, t, hint, onNameProject, onDelete, className = '' }: {
+  project: Project; busy: boolean; t: Translate; hint?: string; className?: string;
+  onNameProject?: Props['onNameProject']; onDelete(project: Project): void;
+}) {
+  const name = hint ? `${project.title} · ${hint}` : project.title;
+  const label = t(`作品操作：${name}`, `Project actions: ${name}`);
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button tone="ghost" className={`om-project-actions ${className}`} disabled={busy} aria-label={label} title={label}><MoreHorizontal size={16} /></Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      {onNameProject && <>
+        <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'rename')}><Pencil />{t('重命名…', 'Rename…')}</DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'duplicate')}><Copy />{t('复制作品…', 'Duplicate project…')}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+      </>}
+      <DropdownMenuItem className="text-[var(--danger)]" disabled={busy} onSelect={() => onDelete(project)}><Trash2 />{t('删除作品…', 'Delete project…')}</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }

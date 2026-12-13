@@ -23,6 +23,12 @@ function setup(options: { projects?: Project[]; list?: () => Promise<Project[]>;
     if (method === 'settings.get') return { projectsDirectory: '/isolated', theme: 'light', language: 'en' };
     if (method === 'window.getState') return { platform: 'darwin', focused: true, fullScreen: false, maximized: false };
     if (method === 'projects.open') return { project: library.find(item => item.id === (input as { projectId: string }).projectId), revisions: [], messages: [], runs: [], artifacts: [] };
+    if (method === 'projects.duplicate' || method === 'projects.update') {
+      const { projectId, title } = input as { projectId: string; title: string };
+      const saved = project(method === 'projects.duplicate' ? 'copy' : projectId, { title });
+      library = [saved, ...library.filter(item => item.id !== saved.id)];
+      return saved;
+    }
     if (method === 'projects.delete') {
       await options.remove?.();
       library = library.filter(item => item.id !== (input as { projectId: string }).projectId);
@@ -41,13 +47,17 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 async function click(element: Element | null | undefined) { expect(element).toBeTruthy(); await act(async () => { (element as HTMLElement).click(); await delay(); }); }
 async function press(element: Element, key: string) { await act(async () => { element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await delay(); }); }
 function button(label: string, scope: ParentNode = document) { return [...scope.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === label); }
-async function openDelete(id: string, scope: ParentNode = document.querySelector('.om-home')!) {
+async function openAction(id: string, scope: ParentNode, label: string) {
   const trigger = scope.querySelector<HTMLButtonElement>(`[aria-label="Project actions: Piece ${id}"]`)!;
   expect(trigger).toBeTruthy();
   await act(async () => trigger.focus());
   await press(trigger, 'ArrowDown');
-  const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => node.textContent?.trim() === 'Delete project…');
+  const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => node.textContent?.trim() === label);
   await click(item);
+  return trigger;
+}
+async function openDelete(id: string, scope: ParentNode = document.querySelector('.om-home')!) {
+  const trigger = await openAction(id, scope, 'Delete project…');
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Move this project to Trash?');
   return trigger;
 }
@@ -63,6 +73,39 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => { root.unmount(); await delay(); }); container.remove(); vi.unstubAllGlobals(); });
+
+it('renames a library item without touching its brief and rejects blank names', async () => {
+  const invoke = setup(); await mount();
+  await openAction('a', document.querySelector('.om-home')!, 'Rename…');
+  const field = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  expect(field.value).toBe('Piece a');
+  expect(button('Save name')?.disabled).toBe(true);
+  const fill = async (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await fill('   ');
+  expect(button('Save name')?.disabled).toBe(true);
+  await fill('  Acoustic take  '); await click(button('Save name'));
+  expect(invoke).toHaveBeenCalledWith('projects.update', { projectId: 'a', title: 'Acoustic take' });
+  expect(document.querySelector('.om-nav-project[aria-label="Acoustic take"]')).not.toBeNull();
+  expect(document.querySelector('[data-project-id="a"]')?.textContent).toContain('Acoustic take');
+});
+
+it('flushes the open workspace before copying from the sidebar and opens the independent copy on request', async () => {
+  const invoke = setup(); await mount();
+  await click(document.querySelector('.om-nav-project'));
+  await openAction('a', document.querySelector('.om-sidebar')!, 'Duplicate project…');
+  const gate = deferred<void>();
+  state.flush.mockImplementationOnce(() => gate.promise);
+  await click(button('Create copy'));
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.duplicate')).toBe(false);
+  await act(async () => gate.resolve());
+  expect(invoke).toHaveBeenCalledWith('projects.duplicate', { projectId: 'a', title: 'Piece a copy' });
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece a');
+  await click(button('Open copy'));
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece a copy');
+});
 
 it('opens the card action without navigating, explains the scope and returns focus on cancel', async () => {
   const invoke = setup(); await mount();

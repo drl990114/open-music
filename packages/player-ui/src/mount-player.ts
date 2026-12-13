@@ -82,7 +82,7 @@ export function mountPlayer(root: HTMLElement, options: MountPlayerOptions) {
     };
     if (instance.getState().theme !== theme.theme) applyTheme(theme.theme);
     const offError = instance.on("error", shell.fail);
-    const offTracks = bindTracks(shell, instance);
+    const offTracks = bindTracks(shell, instance, options.host?.trackPreferences);
     const playback = bindPlayback(shell, instance, options.host?.recording, !!options.host?.mountRecordingView);
     const input = bindInput(shell, instance, playback.reset, options);
     options.host?.onReady?.(instance, {

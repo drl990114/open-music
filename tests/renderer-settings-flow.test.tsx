@@ -71,6 +71,7 @@ const nameInput = 'input[placeholder="My composing model"]';
 describe('settings creation and recovery flow', () => {
   it('connects a first model without naming it or opening advanced settings', async () => {
     await mount([]);
+    expect(document.querySelector('.om-settings-nav')).toBeNull();
     expect(document.querySelector<HTMLDetailsElement>('.om-settings-advanced')?.open).toBe(false);
     expect(document.querySelector<HTMLDetailsElement>('.om-role-details')?.open).toBe(false);
     expect(document.querySelector('.om-settings-setup')).toBeNull();
@@ -81,6 +82,7 @@ describe('settings creation and recovery flow', () => {
     await input('#settings-api-key', 'secret-key');
     expect(invoke).not.toHaveBeenCalled();
     await submit();
+    expect(document.querySelector('.om-settings-nav .om-profile-item[aria-pressed="true"]')?.textContent).toContain(MODEL_SUGGESTIONS.openai[0]);
     expect(invoke.mock.calls).toEqual([['providers.save', expect.objectContaining({ name: `OpenAI · ${MODEL_SUGGESTIONS.openai[0]}`, model: MODEL_SUGGESTIONS.openai[0], apiKey: 'secret-key' })]]);
     expect(document.querySelector<HTMLDetailsElement>('.om-settings-advanced')?.open).toBe(false);
   });

@@ -334,7 +334,7 @@ export class Catalog {
     return store;
   }
   completeWelcome(seed: WelcomeSeed) { this.saveWelcomeState({ ...seed, state: 'complete' }); }
-  async create(input: Pick<Project, 'title' | 'template' | 'constraints'>) {
+  async create(input: Pick<Project, 'title' | 'template' | 'constraints' | 'origin'>) {
     if (this.directoryError) throw new Error(this.directoryError);
     const id = randomUUID();
     const slug = input.title.replace(/[^\p{L}\p{N}_-]/gu, '-').slice(0, 50) || 'project';

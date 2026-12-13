@@ -1,6 +1,6 @@
 import { localizeDiagnostic } from '../shared/localization';
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
-import { Check, LoaderCircle, RotateCcw } from 'lucide-react';
+import { Check, LoaderCircle, Music, RotateCcw } from 'lucide-react';
 import type { MusicServiceProfile } from '../shared/contracts';
 import { MUSIC_SERVICE_URL_MAX_LENGTH, normalizeMusicServiceURL } from '../shared/music-service';
 import { Input } from './components/ui/input';
@@ -29,6 +29,7 @@ export const MusicServiceSettings = forwardRef<MusicServiceSettingsHandle, Props
   const addressInput = useRef<HTMLInputElement>(null);
   const addressHintId = useId();
   const addressErrorId = useId();
+  const testHintId = useId();
   const pending = useRef(false);
   const address = baseURL.trim();
   let canonicalAddress: string | undefined;
@@ -36,6 +37,8 @@ export const MusicServiceSettings = forwardRef<MusicServiceSettingsHandle, Props
   const storedKeyUsable = profile?.hasKey && canonicalAddress === profile.baseURL;
   const replacingAddress = profile?.hasKey && !!canonicalAddress && canonicalAddress !== profile.baseURL;
   const dirty = (canonicalAddress ?? address) !== (profile?.baseURL ?? '') || !!apiKey.trim() || rememberKey !== (profile?.keyStorage === 'encrypted');
+
+  const needsSaveForTest = !profile?.hasKey || dirty;
 
   function fill(saved?: MusicServiceProfile | null) {
     setBaseURL(saved?.baseURL ?? '');
@@ -109,7 +112,7 @@ export const MusicServiceSettings = forwardRef<MusicServiceSettingsHandle, Props
   }));
 
   return <section className="om-general-settings om-music-settings">
-    <header className="om-settings-section-heading"><div>
+    <header className="om-settings-section-heading"><span className="om-settings-section-icon"><Music size={18} /></span><div>
       <h3>{t('YuE2-Turbo 歌曲生成服务', 'YuE2-Turbo song generation service')}</h3>
       {dirty ? <span className="om-settings-dirty" role="status">{t('有未保存的更改', 'Unsaved changes')}</span> : null}
     </div></header>
@@ -139,9 +142,10 @@ export const MusicServiceSettings = forwardRef<MusicServiceSettingsHandle, Props
             : t('勾选后使用系统加密。加密不可用时，密钥仅保留在本次会话。', 'Uses system encryption when available. Otherwise, the key is kept for this session.')}</p>
           <div className="om-form-actions">
             <Button type="submit" tone="primary" disabled={!address || !dirty || !!operation}><Check size={15} />{t('保存服务配置', 'Save service settings')}</Button>
-            <Button disabled={!profile?.hasKey || dirty || !!operation} onClick={() => void testConnection()}>{t('测试连接', 'Test connection')}</Button>
+            <Button disabled={needsSaveForTest || !!operation} aria-describedby={needsSaveForTest ? testHintId : undefined} onClick={() => void testConnection()}>{t('测试连接', 'Test connection')}</Button>
             {storedKeyUsable ? <Button tone="ghost" disabled={dirty || !!operation} onClick={() => void clearKey()}>{t('移除密钥', 'Remove key')}</Button> : null}
           </div>
+          {needsSaveForTest && <p className="om-help" id={testHintId}>{t('保存服务地址和密钥后即可测试连接。', 'Save the service address and API key to test the connection.')}</p>}
         </fieldset>
       </form>}
     {operation ? <p className="om-settings-progress" role="status"><LoaderCircle className="om-spin" size={14} />{operation === 'save' ? t('正在保存…', 'Saving…') : t('正在测试…', 'Testing…')}</p> : null}

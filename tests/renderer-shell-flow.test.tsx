@@ -41,6 +41,23 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it('reopens the picker after a parser error and keeps the current project until another file succeeds', async () => {
+  let count = 0;
+  const invoke = setup(method => {
+    if (method !== 'projects.import') return;
+    if (!count++) throw new Error('JSON 文件不完整或格式有误。请重新导出曲谱，或选择其他文件。');
+    return detail('imported');
+  });
+  await act(async () => root.render(<App />)); await click('.om-nav-project');
+  await command('import-score');
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece a');
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('incomplete or malformed');
+  expect(document.querySelector('.om-shell-feedback-actions button')?.textContent).toBe('Choose another file');
+  await click('.om-shell-feedback-actions button');
+  expect(invoke.mock.calls.filter(([method]) => method === 'projects.import')).toHaveLength(2);
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece imported');
+});
+
 it('routes native menu imports through flush, opens the result, and rejects commands behind a modal', async () => {
   const pending = deferred<void>();
   const invoke = setup(method => method === 'projects.import' ? detail('imported') : undefined);

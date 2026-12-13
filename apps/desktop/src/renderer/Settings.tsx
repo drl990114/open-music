@@ -2,7 +2,7 @@ import { localizeDiagnostic, translatorFor } from '../shared/localization';
 import { languageOptions } from '@local-score/player-ui/i18n';
 import * as Tabs from '@radix-ui/react-tabs';
 import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, Eye, EyeOff, FolderOpen, KeyRound, LoaderCircle, Music, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, X } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, FileMusic, FolderOpen, KeyRound, LoaderCircle, Music, PlugZap, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, X } from 'lucide-react';
 import type { AppSettings, ProviderInput, ProviderProfile, ProviderTestKind } from '../shared/contracts';
 import { errorMessage } from './state';
 import { duplicateProfile, fromProfile, profileFingerprint, validateProfile, withProfileName, type ProfileErrors, type ProfileField } from './settings-form';
@@ -242,7 +242,7 @@ export const Settings = forwardRef<SettingsHandle, {
         <Tabs.Trigger value="music" asChild><Button tone="ghost"><Music size={16} aria-hidden="true" />{t('歌曲生成', 'Song generation')}</Button></Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content forceMount value="models" className="om-settings-panel om-settings-model-panel" hidden={section !== 'models'}>
-        <aside className="om-settings-nav" aria-label={t('模型配置', 'Model profiles')}>
+        {profiles.length > 0 && <aside className="om-settings-nav" aria-label={t('模型配置', 'Model profiles')}>
           <div className="om-settings-nav-header">
             <h3>{t('模型配置', 'Model profiles')}</h3>
             <Button tone="ghost" className="om-add-profile" disabled={busy} onClick={() => navigate(() => { load(); setQuery(''); })}><Plus size={15} />{t('添加配置', 'Add profile')}</Button>
@@ -261,9 +261,9 @@ export const Settings = forwardRef<SettingsHandle, {
                 {form.id === profile.id ? <Check size={14} aria-hidden="true" /> : null}
               </Button>;
             })}
-            {profiles.length > 0 && !visibleProfiles.length ? <div className="om-settings-no-results" role="status"><p>{t('没有匹配的配置', 'No matching profiles')}</p><Button tone="ghost" onClick={clearProfileSearch}>{t('清除搜索', 'Clear search')}</Button></div> : null}
+            {!visibleProfiles.length ? <div className="om-settings-no-results" role="status"><p>{t('没有匹配的配置', 'No matching profiles')}</p><Button tone="ghost" onClick={clearProfileSearch}>{t('清除搜索', 'Clear search')}</Button></div> : null}
           </div>
-        </aside>
+        </aside>}
         <form className="om-settings-profile-form" noValidate onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && !event.altKey && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !event.repeat) {
             event.preventDefault();
@@ -272,36 +272,39 @@ export const Settings = forwardRef<SettingsHandle, {
         }} onSubmit={event => { event.preventDefault(); void perform('saving', async () => { await save(); setFeedback({ message: t('配置已保存。', 'Profile saved.') }); }); }}>
           <div className="om-settings-content" ref={modelContent}>
           <header className="om-settings-section-heading">
+            <span className="om-settings-section-icon"><KeyRound size={18} /></span>
             <div><h3 className="om-profile-name" title={selected?.name}>{selected ? selected.name : t('连接模型', 'Connect a model')}</h3>{dirty ? <span className="om-settings-dirty" role="status">{t('有未保存的更改', 'Unsaved changes')}</span> : null}</div>
           </header>
           <fieldset className="om-settings-fieldset" disabled={busy}>
           <div className="om-settings-fields">
-            <label className="om-field">{t('服务商', 'Provider')}<SelectField disabled={busy} aria-label={t('服务商', 'Provider')} value={presetId} onValueChange={value => {
-              const next = PROVIDER_PRESETS.find(item => item.id === value)!;
-              const original = selected && inferProviderPreset(selected).preset.id === value ? selected : undefined;
-              update({ provider: next.provider, model: original?.model ?? '', baseURL: original ? original.baseURL : next.baseURL, outputMode: original?.outputMode ?? next.outputMode, apiKey: '' });
-              setPresetId(value);
-              setCustomModel(original ? usesCustomModel(original) : false); setShowKey(false);
-            }} options={PROVIDER_PRESETS.map(item => ({ value: item.id, label: item.id === 'openai-compatible' ? t('自定义 / OpenAI 兼容', 'Custom / OpenAI compatible') : t(item.labelZh ?? item.label, item.label) }))} /></label>
+            <div className="om-settings-model-choice">
+              <label className="om-field">{t('服务商', 'Provider')}<SelectField disabled={busy} aria-label={t('服务商', 'Provider')} value={presetId} onValueChange={value => {
+                const next = PROVIDER_PRESETS.find(item => item.id === value)!;
+                const original = selected && inferProviderPreset(selected).preset.id === value ? selected : undefined;
+                update({ provider: next.provider, model: original?.model ?? '', baseURL: original ? original.baseURL : next.baseURL, outputMode: original?.outputMode ?? next.outputMode, apiKey: '' });
+                setPresetId(value);
+                setCustomModel(original ? usesCustomModel(original) : false); setShowKey(false);
+              }} options={PROVIDER_PRESETS.map(item => ({ value: item.id, label: item.id === 'openai-compatible' ? t('自定义 / OpenAI 兼容', 'Custom / OpenAI compatible') : t(item.labelZh ?? item.label, item.label) }))} /></label>
+              <div className="om-field om-model-field" ref={element => { fields.current.model = element; }}>
+                <label htmlFor={manualModel ? 'settings-model-id' : 'settings-model'}>{t('模型', 'Model')}</label>
+                {!manualModel ? <SelectField id="settings-model" disabled={busy} aria-label={t('模型', 'Model')} value={modelIsCustom ? customModelValue : form.model} placeholder={t('选择模型…', 'Choose a model…')} options={[...modelSuggestions.map(value => ({ value, label: value })), { value: customModelValue, label: t('自定义模型…', 'Custom model…') }]} {...fieldProps('model')} onValueChange={value => {
+                  setCustomModel(value === customModelValue);
+                  if (value !== customModelValue) update({ model: value });
+                  else requestAnimationFrame(() => focusField('model'));
+                }} /> : null}
+                {manualModel || modelIsCustom ? <Input id="settings-model-id" aria-label={t('模型 ID', 'Model ID')} value={form.model} onChange={event => update({ model: event.target.value })} placeholder="model-id" required autoComplete="off" spellCheck={false} maxLength={200} {...fieldProps('model')} /> : null}
+                {errorFor('model')}
+                {manualModel || modelIsCustom ? <span className="om-help">{t('填写服务商提供的模型 ID。', 'Enter the model ID supplied by your provider.')}</span> : null}
+              </div>
+            </div>
             {customService ? addressField : null}
-            <div className="om-field"><label htmlFor="settings-api-key">API Key</label><div className="om-key-input"><Input variant="inline" id="settings-api-key" ref={element => { fields.current.apiKey = element; }} type={showKey ? 'text' : 'password'} value={form.apiKey ?? ''} onChange={event => update({ apiKey: event.target.value })} placeholder={storedKeyUsable ? t('已设置，留空保留', 'Configured; leave blank to keep') : 'API Key'} autoComplete="new-password" spellCheck={false} maxLength={16384} {...fieldProps('apiKey')} /><Button tone="ghost" disabled={busy || !form.apiKey} aria-label={showKey ? t('隐藏密钥', 'Hide API key') : t('显示密钥', 'Show API key')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</Button></div>{errorFor('apiKey')}{!storedKeyUsable && !form.apiKey && requiresApiKey(form) ? <span className="om-help">{t('尚未配置密钥。保存后也可随时补充，AI 创作和连接测试需要密钥。', 'No key configured yet. You can add one after saving; AI creation and connection tests need a key.')}</span> : null}</div>
+            <div className="om-field"><label htmlFor="settings-api-key">API Key</label><div className="om-key-input"><Input variant="inline" id="settings-api-key" ref={element => { fields.current.apiKey = element; }} type={showKey ? 'text' : 'password'} value={form.apiKey ?? ''} onChange={event => update({ apiKey: event.target.value })} placeholder={storedKeyUsable ? t('已设置，留空保留', 'Configured; leave blank to keep') : 'API Key'} autoComplete="new-password" spellCheck={false} maxLength={16384} {...fieldProps('apiKey')} /><Button tone="ghost" disabled={busy || !form.apiKey} aria-label={showKey ? t('隐藏密钥', 'Hide API key') : t('显示密钥', 'Show API key')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</Button></div>{errorFor('apiKey')}{!storedKeyUsable && !form.apiKey && requiresApiKey(form) ? <span className="om-help">{t('可稍后填写。创作和测试需要密钥。', 'You can add a key later. Creating music and testing require a key.')}</span> : null}</div>
             <div className="om-key-preference">
               <label className="om-check"><Checkbox disabled={busy} checked={form.rememberKey ?? false} onCheckedChange={checked => update({ rememberKey: checked })} aria-label={t('在本机记住密钥', 'Remember key on this device')} />{t('在本机记住密钥', 'Remember key on this device')}</label>
-              <p className="om-help">{storedKeyUsable ? `${t('当前保存方式', 'Current storage')}: ${selected.keyStorage === 'encrypted' ? t('系统加密', 'Encrypted') : selected.keyStorage === 'session' ? t('仅本次会话', 'Session only') : t('未设置', 'Not configured')}` : form.rememberKey ? t('使用系统加密保存；不可用时仅保留本次会话。', 'Uses system encryption when available; otherwise kept for this session.') : t('不勾选时只在本次应用会话中保留。', 'Without this option, the key is kept for this session only.')}{storedKeyUsable ? ` ${t('更改保存方式时，请重新输入密钥。', 'To change key storage, enter the key again.')}` : ''}</p>
-            </div>
-            <div className="om-field om-model-field" ref={element => { fields.current.model = element; }}>
-              <label htmlFor={manualModel ? 'settings-model-id' : 'settings-model'}>{t('模型', 'Model')}</label>
-              {!manualModel ? <SelectField id="settings-model" disabled={busy} aria-label={t('模型', 'Model')} value={modelIsCustom ? customModelValue : form.model} placeholder={t('选择模型…', 'Choose a model…')} options={[...modelSuggestions.map(value => ({ value, label: value })), { value: customModelValue, label: t('自定义模型…', 'Custom model…') }]} {...fieldProps('model')} onValueChange={value => {
-                setCustomModel(value === customModelValue);
-                if (value !== customModelValue) update({ model: value });
-                else requestAnimationFrame(() => focusField('model'));
-              }} /> : null}
-              {manualModel || modelIsCustom ? <Input id="settings-model-id" aria-label={t('模型 ID', 'Model ID')} value={form.model} onChange={event => update({ model: event.target.value })} placeholder="model-id" required autoComplete="off" spellCheck={false} maxLength={200} {...fieldProps('model')} /> : null}
-              {errorFor('model')}
-              <span className="om-help">{manualModel || modelIsCustom ? t('填写服务商提供的模型 ID。', 'Enter the model ID supplied by your provider.') : t('常用模型供快速选择，以你的服务商实际开放为准。', 'Model shortcuts; availability depends on your provider.')}</span>
+              <p className="om-help">{storedKeyUsable ? `${t('当前保存方式', 'Current storage')}: ${selected.keyStorage === 'encrypted' ? t('系统加密', 'Encrypted') : selected.keyStorage === 'session' ? t('仅本次会话', 'Session only') : t('未设置', 'Not configured')}` : form.rememberKey ? t('使用系统加密保存；不可用时仅保留本次会话。', 'Uses system encryption when available; otherwise kept for this session.') : t('未勾选时，退出应用即清除。', 'Otherwise, the key is cleared on quit.')}{storedKeyUsable ? ` ${t('更改保存方式时，请重新输入密钥。', 'To change key storage, enter the key again.')}` : ''}</p>
             </div>
             <div className="om-settings-destination" role="note">
-              <p>{endpointHost ? t(`AI 请求将发送到 ${endpointHost}。`, `AI requests will be sent to ${endpointHost}.`) : t('AI 请求将发送到所选服务商的默认接口。', 'AI requests will use the selected provider’s default endpoint.')}</p>
+              <p>{endpointHost ? t(`AI 请求将发送到 ${endpointHost}。`, `AI requests will be sent to ${endpointHost}.`) : t('请求将发送到服务商的默认接口。', 'AI requests will use the selected provider’s default endpoint.')}</p>
               {insecureEndpoint ? <p className="om-field-error">{t('此远程地址使用 HTTP，传输未加密。请核对服务商是否提供 HTTPS。', 'This remote address uses unencrypted HTTP. Check whether your provider offers HTTPS.')}</p> : null}
             </div>
           </div>
@@ -338,11 +341,11 @@ export const Settings = forwardRef<SettingsHandle, {
             {feedback ? <p className={`om-settings-feedback ${feedback.failed ? 'om-error' : 'om-success'}`} role={feedback.failed ? 'alert' : 'status'}>{localizeDiagnostic(feedback.message, t)}</p> : null}
             {operation === 'saving' || operation === 'testing' || operation === 'validating-score' || operation === 'removing' ? <p className="om-settings-progress" role="status"><LoaderCircle size={14} className="om-spin" />{operation === 'testing' ? t('正在测试连接…', 'Testing the connection…') : operation === 'validating-score' ? t('正在验证曲谱输出…', 'Checking score output…') : operation === 'removing' ? t('正在移除配置…', 'Removing the profile…') : t('正在保存配置…', 'Saving the profile…')}</p> : null}
             <div className="om-settings-primary-actions">
+              <Button disabled={busy} onClick={() => testProfile('connection')} aria-describedby="settings-test-note"><PlugZap size={15} />{t('测试连接', 'Test connection')}</Button>
+              <Button disabled={busy} onClick={() => testProfile('score')} aria-describedby="settings-test-note"><FileMusic size={15} />{t('验证曲谱输出', 'Check score output')}</Button>
               <Button tone="primary" type="submit" disabled={busy}><Check size={15} />{t('保存配置', 'Save profile')}</Button>
-              <Button disabled={busy} onClick={() => testProfile('connection')} aria-describedby="settings-test-note">{t('测试连接', 'Test connection')}</Button>
-              <Button disabled={busy} onClick={() => testProfile('score')} aria-describedby="settings-test-note">{t('验证曲谱输出', 'Check score output')}</Button>
             </div>
-            <p className="om-help om-test-note" id="settings-test-note">{t('测试使用当前草稿，无需先保存。连接测试检查当前模型能否返回文本。曲谱测试请作曲模型修改示例小节。每项发送一次请求，可能计费。', 'Tests use your current draft. The connection test checks for a text response from this model. The score check asks the composer to edit a sample measure. Each test sends one request and may incur a charge.')}</p>
+            <p className="om-help om-test-note" id="settings-test-note">{t('可直接测试未保存的配置。连接测试检查文本回复，曲谱测试修改示例小节。每次请求可能计费。', 'Tests use your current draft. Each text or score test sends one request and may incur a charge.')}</p>
           </footer>
         </form>
       </Tabs.Content>
@@ -351,7 +354,7 @@ export const Settings = forwardRef<SettingsHandle, {
       </Tabs.Content> : null}
       <Tabs.Content value="preferences" className="om-settings-panel om-settings-content">
         <section className="om-general-settings">
-          <header className="om-settings-section-heading"><div><h3>{t('工作台偏好', 'Workspace preferences')}</h3></div></header>
+          <header className="om-settings-section-heading"><span className="om-settings-section-icon"><Settings2 size={18} /></span><div><h3>{t('工作台偏好', 'Workspace preferences')}</h3></div></header>
           <div className="om-form-grid">
             <label>{t('外观', 'Appearance')}<SelectField disabled={busy} aria-label={t('外观', 'Appearance')} value={settings.theme} onValueChange={value => updatePreference({ theme: value as AppSettings['theme'] })} options={[{ value: 'system', label: t('跟随系统', 'System') }, { value: 'light', label: t('浅色', 'Light') }, { value: 'dark', label: t('深色', 'Dark') }]} /></label>
             <label>{t('界面语言', 'Display language')}<SelectField disabled={busy} aria-label={t('界面语言', 'Display language')} value={settings.language} onValueChange={value => updatePreference({ language: value as AppSettings['language'] })} options={displayLanguages} /></label>

@@ -30,12 +30,13 @@ interface DialogProps {
   closeDisabled?: boolean;
   closeLabel?: string;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function Dialog({
   title, description, error, onClose, children, wide = false, className = '',
-  bodyClassName = '', scrollBody = true, closeDisabled = false, closeLabel = 'Close / 关闭', onEscapeKeyDown, onCloseAutoFocus,
+  bodyClassName = '', scrollBody = true, closeDisabled = false, closeLabel = 'Close / 关闭', onEscapeKeyDown, onOpenAutoFocus, onCloseAutoFocus,
 }: DialogProps) {
   // These dialogs are conditionally mounted from several entry points, without
   // a single Radix Trigger. Return focus to the actual invoking control.
@@ -44,7 +45,7 @@ export function Dialog({
     page: document.querySelector<HTMLElement>('#main-content')?.dataset.navigationKey,
   }));
   return <DialogRoot open onOpenChange={open => { if (!open && !closeDisabled) onClose(); }}>
-    <DialogContent className={`${wide ? 'om-dialog-wide' : ''} ${className}`} {...(!description ? { 'aria-describedby': undefined } : {})} onEscapeKeyDown={onEscapeKeyDown} onCloseAutoFocus={event => {
+    <DialogContent className={`${wide ? 'om-dialog-wide' : ''} ${className}`} {...(!description ? { 'aria-describedby': undefined } : {})} onEscapeKeyDown={onEscapeKeyDown} onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={event => {
       onCloseAutoFocus?.(event);
       if (event.defaultPrevented) return;
       event.preventDefault();

@@ -84,12 +84,18 @@ export function bindInput(
           : validateSong(await input);
       if (revision !== sequence || disposed) return;
       reset();
-      await player.load(song, recovery);
+      const preferences = options.host?.trackPreferences;
+      const trackView = preferences?.view(song);
+      await player.load(song, trackView ? { ...recovery, trackView } : recovery);
       if (revision !== sequence || disposed) return;
+      const state = player.getState();
+      const mix = preferences?.mix(state);
       await player.configure({
+        ...(mix && { mix }),
         trackSoundfonts: loadTrackSoundfontPreferences(
           song,
-          automaticTrackDefaults(player.getState().soundfont),
+          automaticTrackDefaults(state.soundfont),
+          preferences?.projectId,
         ),
       });
       if (revision !== sequence || disposed) return;

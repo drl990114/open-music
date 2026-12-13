@@ -33,6 +33,8 @@ export interface NotationLayout {
   revision: number;
   width: number;
   height: number;
+  /** Base size in CSS pixels. The SVG already scales each music symbol for zoom. */
+  musicFontSize: number;
   lineCount: number;
   fragments: NotationFragment[];
   beats: NotationBeatGeometry[];
@@ -295,6 +297,7 @@ export class IndependentNotationRenderer {
       revision: input.revision,
       width: input.width,
       height: Math.max(0, ...this.fragments.map((f) => f.y + f.height)),
+      musicFontSize: this.settings.display.resources.engravingSettings.musicFontSize,
       lineCount: lookup.staffSystems.length,
       fragments: this.fragments,
       beats,

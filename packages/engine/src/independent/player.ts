@@ -267,18 +267,21 @@ export function createIndependentScorePlayer(
         identity.key.length > 1024
       )
         throw new Error("恢复来源标识无效");
-      audio.pause();
-      rendering?.abort();
       const retained = preserve && !!editor;
       const allTracks = visibleTrackIds(next.song);
-      const previousTrack = trackId;
+      const initialView = retained ? undefined : recovery?.trackView;
+      const preferredTrack = retained ? trackId : initialView?.scoreView === "track" ? initialView.trackId : undefined;
+      const visible = retained
+        ? allTracks.filter(id => fullTrackIds.includes(id))
+        : initialView?.scoreView === "full" ? visibleTrackIds(next.song, initialView.visibleTrackIds) : allTracks;
+      audio.pause();
+      rendering?.abort();
       editor = next;
       session++;
-      trackId = retained && allTracks.includes(previousTrack) ? previousTrack : next.selection.partId;
+      trackId = preferredTrack !== undefined && allTracks.includes(preferredTrack) ? preferredTrack : next.selection.partId;
       next.select({ ...next.selection, partId: trackId });
-      scoreView = retained ? scoreView : next.song.parts.length > 1 ? "full" : "track";
-      fullTrackIds = retained ? allTracks.filter(id => fullTrackIds.includes(id)) : allTracks;
-      if (!fullTrackIds.length) fullTrackIds = allTracks;
+      if (!retained) scoreView = initialView?.scoreView ?? (next.song.parts.length > 1 ? "full" : "track");
+      fullTrackIds = visible.length ? visible : allTracks;
       sourceIdentity = identity;
       lineCount = 0;
       diagnostics = [];
