@@ -22,6 +22,7 @@ async function asset(directory: string, name: string, content = `installer ${nam
   await writeFile(join(directory, name), content);
 }
 async function releaseProject(root: string, versions: { declared?: string; installed?: string; locked?: string } = {}) {
+  await asset(root, 'CHANGELOG.md', `## ${valid.packageVersion}\n\n- Changes for desktop users.`);
   await writeFile(join(root, 'package.json'), JSON.stringify({ version: valid.packageVersion, devDependencies: { electron: versions.declared ?? electronVersion }, build: { appId: 'app.openmusic.desktop' } }));
   await writeFile(join(root, 'package-lock.json'), JSON.stringify({ version: valid.lockfileVersion, packages: { '': { version: valid.lockPackageVersion }, 'node_modules/electron': { version: versions.locked ?? electronVersion } } }));
   const directory = join(root, 'node_modules', 'electron');
@@ -78,9 +79,10 @@ describe('release identity and builder metadata', () => {
     const env = { RELEASE_TAG: tag, GITHUB_REPOSITORY: valid.repository, UPDATE_REPOSITORY: valid.repository, BUILDER_CONFIG: outputPath };
     await main(['prepare'], { cwd: f.root, env, readGitCommit: () => sha });
     expect(JSON.parse(await readFile(outputPath, 'utf8')).releaseInfo).toEqual({ releaseNotes: notes });
-    await asset(f.root, 'CHANGELOG.md', '# 更新日志\n\n## 1.2.2\n\n- Older changes.');
-    await main(['prepare'], { cwd: f.root, env, readGitCommit: () => sha });
-    expect(JSON.parse(await readFile(outputPath, 'utf8')).releaseInfo).toBeUndefined();
+    for (const invalid of ['## 1.2.2\nOlder changes.', `## ${valid.packageVersion}\n\n`, changelog + '\n\n' + changelog]) {
+      await asset(f.root, 'CHANGELOG.md', invalid);
+      await expect(main(['prepare'], { cwd: f.root, env, readGitCommit: () => sha })).rejects.toThrow('CHANGELOG.md');
+    }
   });
   it.each([
     { visibility: 'public', override: '', expected: valid.repository },
@@ -229,7 +231,7 @@ async function updateJob(directory: string, releaseTag: string, target: { platfo
     const bytes = Buffer.from(`installer ${url}`);
     return { url, size: bytes.length, sha512: createHash('sha512').update(bytes).digest('base64') };
   });
-  const manifest = { version: parseReleaseTag(releaseTag).version, files, path: files[0].url, sha512: files[0].sha512 };
+  const manifest = { version: parseReleaseTag(releaseTag).version, releaseNotes: 'User update log', files, path: files[0].url, sha512: files[0].sha512 };
   await asset(directory, updateManifestName(releaseTag, target.platform), JSON.stringify(manifest));
   return manifest;
 }
@@ -263,7 +265,8 @@ describe('public GitHub update assets', () => {
     const names = await collectReleaseAssets({ ...f, updateRepository });
     expect(names).toEqual([...expectedReleaseAssets(releaseTag, undefined, true), 'SHA256SUMS']);
     const { load } = await import('js-yaml');
-    const merged = load(await readFile(join(f.assetsDirectory, updateManifestName(releaseTag, 'mac')), 'utf8')) as { files: { url: string }[]; path: string };
+    const merged = load(await readFile(join(f.assetsDirectory, updateManifestName(releaseTag, 'mac')), 'utf8')) as { files: { url: string }[]; path: string; releaseNotes: string };
+    expect(merged.releaseNotes).toBe('User update log');
     expect(merged.files.map(file => file.url).sort()).toEqual(expectedReleaseAssets(releaseTag).filter(name => name.includes('-mac-')).sort());
     expect(merged.path).toMatch(/\.zip$/);
     if (releaseTag.includes('-')) expect(names).not.toContain('latest.yml');
@@ -273,12 +276,14 @@ describe('public GitHub update assets', () => {
     }
   });
 
-  it.each(['version', 'sha512', 'size', 'path', 'duplicate', 'missing blockmap', 'missing architecture', 'wrong channel'])('rejects %s before exposing a collected update', async failure => {
+  it.each(['version', 'sha512', 'size', 'path', 'duplicate', 'missing blockmap', 'missing architecture', 'wrong channel', 'missing notes', 'different notes'])('rejects %s before exposing a collected update', async failure => {
     const f = await fixture();
     for (const target of targets) await updateJob(join(f.releaseDirectory, `${target.platform}-${target.arch}`), tag, target);
     const macDir = join(f.releaseDirectory, 'mac-arm64'), manifestPath = join(macDir, 'rc-mac.yml');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     if (failure === 'version') manifest.version = '1.2.2';
+    if (failure === 'missing notes') delete manifest.releaseNotes;
+    if (failure === 'different notes') manifest.releaseNotes = 'Other architecture';
     if (failure === 'sha512') manifest.files[0].sha512 = 'wrong';
     if (failure === 'size') manifest.files[0].size += 1;
     if (failure === 'path') manifest.files[0].url = '../untrusted.zip';

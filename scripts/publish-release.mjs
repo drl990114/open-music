@@ -80,7 +80,7 @@ function validateRemoteAssets(assets, files, { complete = false, compareLocal = 
   if (complete && seen.size !== files.size) throw new Error('Release is incomplete: one or more expected installers or SHA256SUMS are missing.');
 }
 
-function releaseNotes(tag, signing, updates) {
+function releaseNotes(tag, signing, updates, changes) {
   const macStatus = !signing.mac
     ? 'macOS builds are ad-hoc signed, without a Developer ID certificate or Apple notarization. Gatekeeper may block these downloads.'
     : signing.macNotarized
@@ -90,6 +90,8 @@ function releaseNotes(tag, signing, updates) {
     ? 'Windows builds are certificate signed. SmartScreen reputation warnings may still appear.'
     : 'Windows builds are not code signed. Windows or SmartScreen may warn or block installation.';
   return `${notesStart}
+${changes}
+
 ## Downloads
 
 - **macOS Apple Silicon:** choose the \`mac-arm64.dmg\` installer or \`mac-arm64.zip\` archive.
@@ -121,7 +123,7 @@ function withReleaseNotes(body, notes) {
 }
 
 /** All remote mutations are confined to a draft; a failed upload remains resumable. */
-export async function publishRelease({ github, sourceGithub = github, repository, sourceRepository = repository, updateRepository, tag, version, prerelease, sha, assetsDirectory, signing = {} }) {
+export async function publishRelease({ github, sourceGithub = github, repository, sourceRepository = repository, updateRepository, commitNotes, updateNotes, tag, version, prerelease, sha, assetsDirectory, signing = {} }) {
   const identity = parseReleaseTag(tag);
   if (identity.version !== version || identity.prerelease !== prerelease)
     throw new Error('Release tag, version and prerelease flag must agree.');
@@ -135,20 +137,26 @@ export async function publishRelease({ github, sourceGithub = github, repository
     throw new Error('The update feed repository must match the release destination.');
   const crossRepository = `${repository.owner}/${repository.repo}`.toLowerCase() !== `${sourceRepository.owner}/${sourceRepository.repo}`.toLowerCase();
   if (crossRepository && !updateRepository) throw new Error('Cross-repository publishing requires UPDATE_REPOSITORY.');
+  if (!crossRepository && !commitNotes?.trim()) throw new Error('Missing git-cliff release notes.');
+  if (updateRepository && !updateNotes?.trim()) throw new Error('Missing CHANGELOG.md update notes.');
   if (typeof sha !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) throw new Error('A full Git commit SHA is required.');
   const signingStatus = { mac: false, windows: false, macNotarized: false, ...signing };
   if (Object.values(signingStatus).some(value => typeof value !== 'boolean')) throw new Error('Signing flags must be boolean.');
   if (signingStatus.macNotarized && !signingStatus.mac) throw new Error('macOS notarization requires Developer ID signing.');
   const files = await validateAssets(assetsDirectory, expectedReleaseAssets(tag, undefined, !!updateRepository));
   if (updateRepository) {
-    for (const platform of ['mac', 'win', 'linux']) await validateUpdateManifest({ tag, platform,
-      manifestPaths: [join(assetsDirectory, updateManifestName(tag, platform))],
-      files: new Map([...files].map(([name, file]) => [name, file.path])),
-      expectedInstallers: expectedReleaseAssets(tag).filter(name => name.includes(`-${platform}-`)) });
+    for (const platform of ['mac', 'win', 'linux']) {
+      const manifest = await validateUpdateManifest({ tag, platform,
+        manifestPaths: [join(assetsDirectory, updateManifestName(tag, platform))],
+        files: new Map([...files].map(([name, file]) => [name, file.path])),
+        expectedInstallers: expectedReleaseAssets(tag).filter(name => name.includes(`-${platform}-`)) });
+      if (manifest.releaseNotes !== updateNotes) throw new Error(`${platform} update notes do not match CHANGELOG.md for ${version}.`);
+    }
   }
   const repos = github.rest.repos;
   const sourceMarker = `<!-- openmusic-source:${sourceRepository.owner}/${sourceRepository.repo}@${sha} -->`;
-  const notes = releaseNotes(tag, signingStatus, !!updateRepository).replace(notesEnd, `${crossRepository ? `${sourceMarker}\n` : ''}${notesEnd}`);
+  const changes = crossRepository ? `## What's Changed\n\n${updateNotes.trim()}` : commitNotes.trim();
+  const notes = releaseNotes(tag, signingStatus, !!updateRepository, changes).replace(notesEnd, `${crossRepository ? `${sourceMarker}\n` : ''}${notesEnd}`);
   const verifyTag = async () => {
     const { data } = await sourceGithub.rest.repos.getCommit({ ...sourceRepository, ref: `refs/tags/${tag}` });
     if (data.sha !== sha) throw new Error(`Release tag ${tag} points to a different commit than ${sha}.`);
@@ -168,7 +176,7 @@ export async function publishRelease({ github, sourceGithub = github, repository
     release = (await repos.createRelease({ ...repository, tag_name: tag,
       // In a separate release-only repo GitHub creates a missing tag on that
       // repo's default branch. Never pass a private source SHA absent there.
-      name: `OpenMusic ${tag}`, draft: true, prerelease, generate_release_notes: !crossRepository, body: notes })).data;
+      name: `OpenMusic ${tag}`, draft: true, prerelease, generate_release_notes: false, body: notes })).data;
   }
   const releaseId = release.id;
   const parameters = { ...repository, release_id: releaseId };

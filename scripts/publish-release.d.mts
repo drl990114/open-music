@@ -37,6 +37,8 @@ export interface PublishReleaseInput {
   repository: ReleaseRepository;
   sourceRepository?: ReleaseRepository;
   updateRepository?: string;
+  commitNotes?: string;
+  updateNotes?: string;
   tag: string;
   version: string;
   prerelease: boolean;

@@ -3,6 +3,7 @@ export interface ReleaseMetadata extends ReleaseIdentity { repository: string; s
 export interface ReleaseDirectories { tag: string; releaseDirectory: string; assetsDirectory: string; updateRepository?: string }
 export interface ElectronReleaseDistribution { version: string; checksums: Record<string, string> }
 export function parseReleaseTag(tag: unknown): ReleaseIdentity;
+export function readReleaseNotes(changelogPath: string, version: string): Promise<string>;
 export function validateReleaseMetadata(input: {
   tag: unknown; repository: unknown; packageVersion: unknown; lockfileVersion: unknown; lockPackageVersion: unknown; sha: unknown; tagSha: unknown;
 }): ReleaseMetadata;

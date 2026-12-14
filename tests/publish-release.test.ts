@@ -3,12 +3,15 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { load } from 'js-yaml';
 import { expectedReleaseAssets, parseReleaseTag, updateManifestName } from '../scripts/release.mjs';
 import { publishRelease, type ReleaseAsset, type ReleaseClient, type ReleaseRecord } from '../scripts/publish-release.mjs';
 
 const roots: string[] = [];
 const sha = 'a'.repeat(40), tag = 'v1.2.3';
 const repository = { owner: 'open-music', repo: 'openmusic' };
+const commitNotes = "## What's Changed\n\n### Features\n\n- A direct commit ([abc1234](https://github.com/open-music/openmusic/commit/abc1234))";
+const updateNotes = '### 更新日志\n\n- 调整播放体验。';
 type Repos = ReleaseClient['rest']['repos'];
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
@@ -26,7 +29,7 @@ async function fixture(releaseTag = tag) {
   }
   await writeFile(join(assetsDirectory, 'SHA256SUMS'), checksums);
   assets.push({ id: 8, name: 'SHA256SUMS', size: Buffer.byteLength(checksums), state: 'uploaded', digest: `sha256:${digest(checksums)}` });
-  return { input: { repository, ...parseReleaseTag(releaseTag), sha, assetsDirectory }, names, assets, checksums };
+  return { input: { repository, ...parseReleaseTag(releaseTag), sha, assetsDirectory, commitNotes }, names, assets, checksums };
 }
 
 function releaseRecord(options: Partial<ReleaseRecord> = {}): ReleaseRecord {
@@ -54,7 +57,7 @@ function mockGithub(options: { release?: ReleaseRecord; assets?: ReleaseAsset[];
     }),
     createRelease: vi.fn<Repos['createRelease']>(async input => {
       events.push('create');
-      release = releaseRecord({ ...input, body: `${input.body}\n\nGenerated change notes` });
+      release = releaseRecord(input);
       return { data: { ...release } };
     }),
     listReleaseAssets: vi.fn<Repos['listReleaseAssets']>(async ({ page, per_page }) => ({ data: assets.slice((page - 1) * per_page, page * per_page) })),
@@ -90,6 +93,21 @@ function expectNoMutations(mock: ReturnType<typeof mockGithub>) {
 
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 
+it('generates commit notes only from the checked source history and keeps the updater input separate', async () => {
+  const workflow = load(await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')) as {
+    jobs: { publish: { steps: { uses?: string; run?: string; if?: string; with?: Record<string, unknown> }[] } };
+  };
+  const { steps } = workflow.jobs.publish;
+  const checkout = steps.find(step => step.uses?.startsWith('actions/checkout@'));
+  const notes = steps.find(step => step.run?.startsWith('bash scripts/commit-notes.sh'));
+  const publish = steps.find(step => step.uses?.startsWith('actions/github-script@'));
+  expect(checkout?.with).toMatchObject({ ref: '${{ needs.version.outputs.sha }}', 'fetch-depth': 0 });
+  expect(notes?.if).toBe("env.UPDATE_REPOSITORY == '' || env.UPDATE_REPOSITORY == github.repository");
+  expect(steps.indexOf(notes!)).toBeLessThan(steps.indexOf(publish!));
+  expect(publish?.with?.script).toContain("crossRepository ? undefined : await readFile('release-changes.md'");
+  expect(publish?.with?.script).toContain("readReleaseNotes('CHANGELOG.md', process.env.RELEASE_VERSION)");
+});
+
 describe('draft-first GitHub release publishing', () => {
   it('uploads all validated files sequentially and publishes a stable draft only after the final inventory check', async () => {
     const f = await fixture(), mock = mockGithub();
@@ -98,7 +116,7 @@ describe('draft-first GitHub release publishing', () => {
     expect(mock.repos.getCommit).toHaveBeenCalledWith({ ...repository, ref: `refs/tags/${tag}` });
     expect(mock.repos.getCommit.mock.invocationCallOrder[0]).toBeLessThan(mock.repos.createRelease.mock.invocationCallOrder[0]);
     expect(mock.repos.createRelease).toHaveBeenCalledWith(expect.objectContaining({ ...repository, tag_name: tag,
-      name: `OpenMusic ${tag}`, draft: true, prerelease: false, generate_release_notes: true }));
+      name: `OpenMusic ${tag}`, draft: true, prerelease: false, generate_release_notes: false }));
     expect(mock.repos.createRelease.mock.calls[0][0]).not.toHaveProperty('target_commitish');
     expect(mock.events).toEqual(['create', ...[...f.names, 'SHA256SUMS'].map(name => `upload:${name}`), 'publish']);
     expect(mock.repos.listReleaseAssets).toHaveBeenCalledTimes(2);
@@ -109,7 +127,8 @@ describe('draft-first GitHub release publishing', () => {
     expect(mock.release?.body).toContain('Windows builds are not code signed');
     expect(mock.release?.body).toContain('`linux-x86_64.AppImage`');
     expect(mock.release?.body).toContain('`linux-amd64.deb`');
-    expect(mock.release?.body).toContain('Generated change notes');
+    expect(mock.release?.body).toContain(commitNotes);
+    expect(mock.release!.body!.indexOf(commitNotes)).toBeLessThan(mock.release!.body!.indexOf('## Downloads'));
     for (const [input] of mock.repos.uploadReleaseAsset.mock.calls) {
       expect(Buffer.isBuffer(input.data)).toBe(true);
       expect(input.headers['content-length']).toBe(input.data.length);
@@ -143,13 +162,21 @@ describe('draft-first GitHub release publishing', () => {
     expect(mock.release?.body).toContain('User release notes');
   });
 
-  it('does not duplicate managed download notes when resuming and preserves generated notes', async () => {
+  it('replaces the managed notes once when resuming and preserves manual credits', async () => {
     const f = await fixture(), failed = mockGithub({ failUploadAt: 2 });
     await expect(publishRelease({ ...f.input, github: failed.github })).rejects.toThrow();
-    const resumed = mockGithub({ release: failed.release, assets: failed.assets });
+    const resumed = mockGithub({ release: releaseRecord({ body: 'Thank you!\n' + failed.release?.body + '\nFollow-up' }), assets: failed.assets });
     await publishRelease({ ...f.input, github: resumed.github });
     expect(resumed.release?.body?.match(/## Downloads/g)).toHaveLength(1);
-    expect(resumed.release?.body).toContain('Generated change notes');
+    expect(resumed.release?.body?.match(/## What's Changed/g)).toHaveLength(1);
+    expect(resumed.release?.body).toContain(commitNotes);
+    expect(resumed.release?.body).toMatch(/^Thank you![\s\S]*Follow-up$/);
+  });
+
+  it('does not create a same-repository draft without generated notes', async () => {
+    const f = await fixture(), mock = mockGithub();
+    await expect(publishRelease({ ...f.input, github: mock.github, commitNotes: '   ' })).rejects.toThrow('git-cliff');
+    expectNoMutations(mock);
   });
 
   it('rejects a tag that no longer points to the built commit before changing its draft', async () => {
@@ -289,12 +316,12 @@ async function updateFixture(releaseTag = tag) {
       const bytes = await readFile(join(f.input.assetsDirectory, url));
       files.push({ url, sha512: createHash('sha512').update(bytes).digest('base64'), size: bytes.length });
     }
-    await writeFile(join(f.input.assetsDirectory, updateManifestName(releaseTag, platform)), JSON.stringify({ version: f.input.version, files, path: files[0].url, sha512: files[0].sha512 }));
+    await writeFile(join(f.input.assetsDirectory, updateManifestName(releaseTag, platform)), JSON.stringify({ version: f.input.version, releaseNotes: updateNotes, files, path: files[0].url, sha512: files[0].sha512 }));
   }
   let checksums = '';
   for (const name of names) checksums += `${digest(await readFile(join(f.input.assetsDirectory, name)))}  ${name}\n`;
   await writeFile(join(f.input.assetsDirectory, 'SHA256SUMS'), checksums);
-  return { ...f, names, input: { ...f.input, updateRepository: `${repository.owner}/${repository.repo}` } };
+  return { ...f, names, input: { ...f.input, updateNotes, updateRepository: `${repository.owner}/${repository.repo}` } };
 }
 
 describe('public release-only repository publishing', () => {
@@ -303,6 +330,8 @@ describe('public release-only repository publishing', () => {
   it('publishes a complete stable feed in the public source repository with its own client', async () => {
     const f = await updateFixture(), mock = mockGithub();
     await publishRelease({ ...f.input, github: mock.github });
+    expect(mock.release?.body).toContain(commitNotes);
+    expect(mock.release?.body).not.toContain(updateNotes);
     expect(mock.repos.get).toHaveBeenCalledWith(repository);
     expect(mock.repos.getCommit).toHaveBeenCalledWith({ ...repository, ref: `refs/tags/${tag}` });
     expect(mock.assets.map(asset => asset.name).sort()).toEqual([...f.names, 'SHA256SUMS'].sort());
@@ -323,6 +352,16 @@ describe('public release-only repository publishing', () => {
     expect(target.assets).toHaveLength(f.names.length + 1);
     expect(target.release?.body).toContain(`openmusic-source:private-owner/source@${sha}`);
     expect(target.release?.body).toContain('electron-updater metadata');
+    expect(target.release?.body).toContain(updateNotes);
+    expect(target.release?.body).not.toContain(commitNotes);
+    expect(target.repos.createRelease.mock.calls[0][0].body).not.toContain('A direct commit');
+  });
+
+  it('rejects notes that differ from the tagged changelog before contacting GitHub', async () => {
+    const f = await updateFixture(), mock = mockGithub();
+    await expect(publishRelease({ ...f.input, github: mock.github, updateNotes: 'Other version' })).rejects.toThrow('CHANGELOG.md');
+    expect(mock.repos.getCommit).not.toHaveBeenCalled();
+    expectNoMutations(mock);
   });
 
   it('keeps beta manifests out of the stable channel and marks the destination release as a prerelease', async () => {

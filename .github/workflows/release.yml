@@ -147,6 +147,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: read
     env:
       RELEASE_TAG: ${{ needs.version.outputs.tag }}
       UPDATE_REPOSITORY: ${{ needs.version.outputs.update_repository }}
@@ -161,6 +162,12 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: node scripts/release.mjs validate
+      # Never copy private commit messages to a separate public download repository.
+      - name: Generate commit notes
+        if: env.UPDATE_REPOSITORY == '' || env.UPDATE_REPOSITORY == github.repository
+        run: bash scripts/commit-notes.sh release-changes.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Install release metadata tooling without lifecycle scripts
         if: env.UPDATE_REPOSITORY != ''
         run: npm ci --ignore-scripts
@@ -186,8 +193,10 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = await import('node:url');
+            const { readFile } = await import('node:fs/promises');
             const { join } = await import('node:path');
             const { publishRelease } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/publish-release.mjs')).href);
+            const { readReleaseNotes } = await import(pathToFileURL(join(process.env.GITHUB_WORKSPACE, 'scripts/release.mjs')).href);
             const destination = process.env.UPDATE_REPOSITORY || `${context.repo.owner}/${context.repo.repo}`;
             if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(destination)) throw new Error('Invalid UPDATE_REPOSITORY');
             const [owner, repo] = destination.split('/');
@@ -198,6 +207,8 @@ jobs:
               github: releaseGithub, sourceGithub: github,
               repository: { owner, repo }, sourceRepository: context.repo,
               updateRepository: process.env.UPDATE_REPOSITORY || undefined,
+              commitNotes: crossRepository ? undefined : await readFile('release-changes.md', 'utf8'),
+              updateNotes: process.env.UPDATE_REPOSITORY ? await readReleaseNotes('CHANGELOG.md', process.env.RELEASE_VERSION) : undefined,
               tag: process.env.RELEASE_TAG,
               version: process.env.RELEASE_VERSION,
               prerelease: process.env.RELEASE_PRERELEASE === 'true',

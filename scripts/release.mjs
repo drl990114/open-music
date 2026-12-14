@@ -138,24 +138,23 @@ export async function prepareBuilderConfig({ repository, updateRepository, tag, 
   return config;
 }
 
-async function readReleaseNotes(changelogPath, version) {
-  const changelog = await readFile(changelogPath, 'utf8').catch(error => {
-    if (error.code === 'ENOENT') return '';
-    throw error;
-  });
-  if (!changelog) return undefined;
+export async function readReleaseNotes(changelogPath, version) {
+  const changelog = await readFile(changelogPath, 'utf8');
   const { marked } = await import('marked');
   const tokens = marked.lexer(changelog);
   const isVersionHeading = token => token.type === 'heading' && token.depth === 2;
-  const start = tokens.findIndex(token => isVersionHeading(token) && token.text === version);
-  if (start === -1) return undefined;
+  const headings = tokens.filter(token => isVersionHeading(token) && token.text === version);
+  if (headings.length !== 1) throw new Error(`Expected exactly one CHANGELOG.md section for ${version}.`);
+  const start = tokens.indexOf(headings[0]);
 
   const notes = [];
   for (const token of tokens.slice(start + 1)) {
     if (isVersionHeading(token)) break;
     notes.push(token.raw);
   }
-  return notes.join('').trim() || undefined;
+  const content = notes.join('').trim();
+  if (!content) throw new Error(`Empty CHANGELOG.md section for ${version}.`);
+  return content;
 }
 
 async function requireAsset(path) {
@@ -219,6 +218,8 @@ export async function validateUpdateManifest({ tag, platform, manifestPaths, fil
     const manifest = load(await readFile(path, 'utf8'));
     if (!manifest || typeof manifest !== 'object' || manifest.version !== version || !Array.isArray(manifest.files) || !manifest.files.length)
       throw new Error(`Invalid update manifest version or files: ${basename(path)}`);
+    if (typeof manifest.releaseNotes !== 'string' || !manifest.releaseNotes.trim() || (first && first.releaseNotes !== manifest.releaseNotes))
+      throw new Error(`Missing or inconsistent update release notes: ${basename(path)}`);
     first ??= manifest;
     for (const entry of manifest.files) {
       if (!entry || typeof entry.url !== 'string' || !expectedInstallers.includes(entry.url) || entries.has(entry.url))
