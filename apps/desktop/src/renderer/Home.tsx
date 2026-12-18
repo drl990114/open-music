@@ -1,13 +1,13 @@
 import { localizeDiagnostic } from '../shared/localization';
 import { WELCOME_SCORE_TIMING, WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Clock3, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
 import { requiresApiKey } from '../shared/provider-presets';
 import { Button, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
-import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, projectNameHints, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
+import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, navigateProjectResults, projectNameHints, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 
 export const templates = [
@@ -104,27 +104,27 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
       </header>
       <p id="home-import-help" className={`om-home-import-help${latest ? ' om-sr-only' : ''}`}>{t('导入 JSON、Guitar Pro 或 YuE2 ABC 曲谱，即可在本地浏览、试听和导出。', 'Import JSON, Guitar Pro, or YuE2 ABC scores to browse, play and export locally.')}</p>
 
-      {settings && latest ? <section className={`om-resume-project om-project-art-${latest.template}`} aria-label={t('继续最近作品', 'Resume your latest project')}>
+      {settings && latest ? <section className="om-resume-project" aria-label={t('继续最近作品', 'Resume your latest project')}>
         <div className="om-resume-details">
-          <span>{t('继续最近作品', 'Resume your latest project')}</span>
+          <span><Clock3 size={14} aria-hidden="true" />{t('继续最近作品', 'Resume your latest project')}</span>
           <strong title={latest.title}>{latest.title}</strong>
           <small title={latest.constraints}>
             {latestTemplate && t(latestTemplate.name[0]!, latestTemplate.name[1]!)} · <time dateTime={latest.updatedAt}>{new Date(latest.updatedAt).toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
             {latest.constraints && ` · ${latest.constraints}`}
           </small>
           {nameHints.has(latest.id) ? <small title={latest.directory}>{nameHints.get(latest.id)?.full}</small> : null}
-          <Button tone="primary" disabled={busy} onClick={() => onOpen(latest)} aria-label={t(`继续作品：${latest.title}`, `Continue project: ${latest.title}`)}>{t('继续创作', 'Continue creating')}<ArrowRight size={14} /></Button>
+          <Button tone="primary" disabled={busy} onClick={() => onOpen(latest)} aria-label={t(`继续创作 · ${latest.title}`, `Continue creating · ${latest.title}`)}>{t('继续创作', 'Continue creating')}<ArrowRight size={14} /></Button>
         </div>
-        <ScoreMotif template={latest.template} />
+        <ScoreMotif />
       </section> : null}
-      {onWelcome && !latest ? <section className="om-welcome-project om-resume-project om-project-art-band" aria-label={t('原创示范曲', 'Original example')}>
+      {onWelcome && !latest ? <section className="om-welcome-project om-resume-project" aria-label={t('原创示范曲', 'Original example')}>
         <div className="om-resume-details">
           <span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span>
           <strong>{t(WELCOME_SCORE_TITLES['zh-CN'], WELCOME_SCORE_TITLES.en)}</strong>
           <small>{t(`贝斯驱动的 5 轨乐队 · ${demoTempo} BPM · 约 ${demoSeconds} 秒。无需配置模型，直接试听、选取片段与导出。`, `A bass-driven five-piece band · ${demoTempo} BPM · about ${demoSeconds} seconds. Listen, select passages and export without a model.`)}</small>
           <Button tone="primary" disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button>
         </div>
-        <ScoreMotif template="band" />
+        <ScoreMotif />
       </section> : null}
 
       <section className="om-home-hero" aria-labelledby="home-title">
@@ -158,30 +158,56 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
         {!configuredProfiles && settings ? <p className="om-home-offline-note">{t('无需模型也能新建、导入、浏览和试听曲谱。', 'Create, import, browse and play scores without a model.')}</p> : null}
       </section>
 
-      <section className="om-recent" aria-labelledby="recent-title">
-        <div className="om-section-heading"><h2 id="recent-title">{t('你的作品', 'Your projects')}<span className="om-count">{projects.length}</span></h2>{projects.length ? <div className="om-project-search"><Search size={14} /><Input variant="inline" ref={search} type="search" aria-label={t('搜索作品', 'Search projects')} placeholder={t('搜索名称、创作说明或目录', 'Search by name, brief or folder')} value={query} onChange={event => changeQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); clearSearch(); } }} />{query ? <Button tone="ghost" aria-label={t('清除搜索', 'Clear search')} onClick={clearSearch}><X size={13} /></Button> : null}</div> : <span>{t('每一个想法，都值得留下', 'Make room for your next idea')}</span>}</div>
-        {settings && projects.length ? <div className="om-library-controls">
-          <div className="om-library-filters" role="group" aria-label={t('按编制筛选', 'Filter by ensemble')}>{[{ id: 'all' as const, name: [t('全部', 'All')] }, ...templates].map(item => <Button key={item.id} ref={item.id === 'all' ? allFilter : undefined} tone="ghost" aria-pressed={filter === item.id} data-count={templateCounts[item.id]} aria-label={`${item.id === 'all' ? item.name[0] : t(item.name[0]!, item.name[1]!)} (${templateCounts[item.id]})`} onClick={() => changeFilter(item.id)}>{item.id === 'all' ? item.name[0] : t(item.name[0]!, item.name[1]!)}</Button>)}</div>
-          <SelectField aria-label={t('作品排序', 'Sort projects')} value={sort} onValueChange={value => { setSort(value as LibrarySort); setVisibleCount(LIBRARY_PAGE_SIZE); }} options={[{ value: 'recent', label: t('最近更新', 'Recently updated') }, { value: 'oldest', label: t('最早创建', 'Oldest created') }, { value: 'name', label: t('名称顺序', 'Name') }]} />
+      <section className="om-recent" aria-labelledby="recent-title" onKeyDown={event => navigateProjectResults(event, search.current)}>
+        <header className="om-section-heading om-library-heading">
+          <h2 id="recent-title">{t('你的作品', 'Your projects')}</h2>
+          {projects.length ? <div className="om-library-controls">
+            {settings && <div className="om-library-filters" role="group" aria-label={t('按编制筛选', 'Filter by ensemble')}>
+              {[{ id: 'all' as const, name: ['全部', 'All'] }, ...templates].map(item => {
+                const label = t(item.name[0]!, item.name[1]!);
+                const count = templateCounts[item.id];
+                return <Button key={item.id} ref={item.id === 'all' ? allFilter : undefined} tone="ghost"
+                  aria-pressed={filter === item.id} data-count={count} aria-label={`${label} (${count})`}
+                  onClick={() => changeFilter(item.id)}>{label}</Button>;
+              })}
+            </div>}
+            <div className="om-project-search">
+              <Search size={15} />
+              <Input variant="inline" ref={search} type="search" aria-controls="home-results" aria-label={t('搜索作品', 'Search projects')}
+                placeholder={t('搜索名称、说明或目录', 'Search title, brief or folder')} value={query}
+                onChange={event => changeQuery(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Escape' && query && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); clearSearch(); } }} />
+              {query && <Button tone="ghost" size="icon" aria-label={t('清除搜索', 'Clear search')} onClick={clearSearch}><X size={13} /></Button>}
+            </div>
+            {settings && <SelectField aria-label={t('作品排序', 'Sort projects')} value={sort}
+              onValueChange={value => { setSort(value as LibrarySort); setVisibleCount(LIBRARY_PAGE_SIZE); }}
+              options={[{ value: 'recent', label: t('最近更新', 'Recently updated') }, { value: 'oldest', label: t('最早创建', 'Oldest created') }, { value: 'name', label: t('名称顺序', 'Name') }]} />}
+          </div> : null}
+        </header>
+        {settings && projects.length && (query.trim() || filter !== 'all') ? <div className="om-active-filters" aria-label={t('当前筛选', 'Active filters')}>{query.trim() ? <Button tone="ghost" onClick={clearSearch} aria-label={t(`移除搜索条件：${query}`, `Remove search: ${query}`)}>{t('搜索', 'Search')}: {query}<X size={12} /></Button> : null}{filter !== 'all' ? <Button tone="ghost" onClick={() => { changeFilter('all'); allFilter.current?.focus(); }} aria-label={t('移除编制筛选', 'Remove ensemble filter')}>{t(templates.find(item => item.id === filter)!.name[0]!, templates.find(item => item.id === filter)!.name[1]!)}<X size={12} /></Button> : null}<Button tone="ghost" onClick={resetFilters}>{t('重置全部', 'Reset all')}</Button>
           <span className="om-library-results" role="status">{t(`${filtered.length} / ${projects.length} 份作品`, `${filtered.length} of ${projects.length} projects`)}</span>
         </div> : null}
-        {settings && projects.length && (query.trim() || filter !== 'all') ? <div className="om-active-filters" aria-label={t('当前筛选', 'Active filters')}>{query.trim() ? <Button tone="ghost" onClick={clearSearch} aria-label={t(`移除搜索条件：${query}`, `Remove search: ${query}`)}>{t('搜索', 'Search')}: {query}<X size={12} /></Button> : null}{filter !== 'all' ? <Button tone="ghost" onClick={() => { changeFilter('all'); allFilter.current?.focus(); }} aria-label={t('移除编制筛选', 'Remove ensemble filter')}>{t(templates.find(item => item.id === filter)!.name[0]!, templates.find(item => item.id === filter)!.name[1]!)}<X size={12} /></Button> : null}<Button tone="ghost" onClick={resetFilters}>{t('重置全部', 'Reset all')}</Button></div> : null}
         {!settings ? <div className="om-library-loading" role="status">{t('正在载入作品库…', 'Loading your library…')}</div> : projects.length ? <>
-          <div className="om-recent-list" ref={library}>
+          <div className="om-recent-list" id="home-results" ref={library}>
             {visibleProjects.map(project => {
               const template = templates.find(item => item.id === project.template)!;
               const hint = nameHints.get(project.id)?.full;
               const updated = new Date(project.updatedAt);
+              const date = updated.toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' });
+              const brief = project.constraints.trim() || t(template.name[0]!, template.name[1]!);
+              // Keep the row and its spoken name short even for a full creative brief.
+              const summary = brief.replace(/\s+/g, ' ').replace(/^(.{64}).+/u, '$1…');
+              const label = [project.title, hint, summary, date, hint && project.directory].filter(Boolean).join(' ');
               return <div className="om-project-card-wrap" key={project.id}>
-                <button className="om-project-card" data-project-id={project.id} disabled={busy} onClick={() => onOpen(project)}
-                  aria-label={t(`打开作品：${project.title}${hint ? ` · ${hint} · ${project.directory}` : ''}`, `Open project: ${project.title}${hint ? ` · ${hint} · ${project.directory}` : ''}`)}>
-                  <span className={`om-project-art om-project-art-${project.template}`} aria-hidden="true"><FileGlyph template={project.template} /></span>
+                <button className="om-project-card" data-project-id={project.id} data-project-result="" disabled={busy} onClick={() => onOpen(project)}
+                  aria-label={t(`打开作品：${label}`, `Open project: ${label}`)}>
+                  <ProjectArt template={project.template} />
                   <span className="om-project-card-copy">
-                    <strong title={project.title}>{project.title}</strong>
+                    <strong title={project.title}>{project.title}</strong>{' '}
                     {hint ? <small className="om-project-location" title={project.directory}>{hint}</small> : null}
-                  </span>
-                  <small title={project.constraints}>{project.constraints || t(template.name[0]!, template.name[1]!)}</small>
-                  <time dateTime={project.updatedAt} title={updated.toLocaleString(language)}>{updated.toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
+                  </span>{' '}
+                  <small title={project.constraints}>{summary}</small>{' '}
+                  <time dateTime={project.updatedAt} title={updated.toLocaleString(language)}>{date}</time>
                 </button>
                 {onDelete ? <ProjectMenu project={project} busy={busy} t={t} hint={hint} onNameProject={onNameProject} onDelete={onDelete} className="om-project-card-actions" /> : null}
               </div>;
@@ -195,37 +221,43 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
     </div>
   </div>;
 }
-// Library summaries omit score data. Keep this motif decorative and avoid loading each revision.
-function ScoreMotif({ template }: { template: TemplateId }) {
-  return <svg className="om-score-motif" aria-hidden="true" viewBox="0 0 400 112" fill="none">
-    <g stroke="currentColor">
-      {Array.from({ length: 17 }, (_, i) => (
-        <path key={i} d={`M${i * 25} 4v104`} opacity={i % 4 ? .08 : .24} />
-      ))}
-      <path d="M0 36h400M0 78h400" opacity=".14" />
+
+// Decorative staff only. The library doesn't load a score to render a project summary.
+function ScoreMotif() {
+  return <svg className="om-score-motif" aria-hidden="true" viewBox="0 0 620 210" preserveAspectRatio="xMaxYMax meet" fill="none">
+    <circle className="om-score-sun" cx="460" cy="68" r="54" />
+    <g stroke="currentColor" strokeWidth=".9" opacity=".28">
+      {Array.from({ length: 22 }, (_, i) => <path key={i}
+        d={`M0 ${90 + 6 * i} C180 ${225 + 3 * i} 340 ${15 + 11 * i} 665 ${206 - 7 * i}`} />)}
     </g>
-    <g strokeWidth="5" strokeLinecap="round">
-      <path stroke="var(--om-active-ink)" d="M3 29h16m9-8h40m10-7h14m11 7h17m8 8h28m9-8h27m11-7h40m10 7h29m9 8h29m8-8h13m9-7h12m8-7h22" />
-      <path stroke="currentColor" opacity=".78" d="M3 49h66M3 58h66M3 67h66M103 53h88M103 62h88M103 71h88M203 45h65M203 54h65M203 63h65M303 49h88M303 58h88M303 67h88" />
-      <path stroke="var(--om-playback)" opacity=".8" d="M3 91h40M53 91h16M78 86h14M103 97h66M178 97h14M203 91h40M253 91h16M278 86h14M303 97h40M353 91h38" />
+    <g stroke="currentColor" strokeWidth="1.5" opacity=".75">
+      {[0, 11, 22, 33, 44].map(y => <path key={y} transform={`translate(0 ${y})`} d="M0 170C120 180 184 16 320 52S490 150 650 0" />)}
     </g>
-    {template === 'band' && <path d="M2 106h400" stroke="currentColor" strokeWidth="3" strokeDasharray="6 19" opacity=".6" />}
+    <g fill="currentColor">
+      {[[111,155], [154,140], [198,105], [230,79], [263,81], [320,52], [375,80], [421,96], [490,128], [550,104], [586,70]].map(([x,y]) =>
+        <ellipse key={x} cx={x} cy={y} rx="8.5" ry="5.6" transform={`rotate(-22 ${x} ${y})`} />)}
+      <path d="M205 64L271 33V40L205 71ZM367 110L414 126V133L367 117ZM557 63L594 33V40L557 70Z" />
+    </g>
+    <path stroke="currentColor" strokeWidth="2.4" d="M118 154V116M161 139V101M205 104V65M237 78V51M270 80V35M313 53V93M368 81V115M414 97V132M497 127V88M557 103V64M593 69V34" />
   </svg>;
 }
 
-export function FileGlyph({ template }: { template: TemplateId }) { const Icon = template === 'guitar' ? Guitar : template === 'band' ? AudioLines : Piano; return <Icon size={17} strokeWidth={1.5} />; }
+export function ProjectArt({ template }: { template: TemplateId }) {
+  const Icon = templates.find(item => item.id === template)!.icon;
+  return <span className={`om-project-art om-project-art-${template}`} aria-hidden="true"><Icon size={17} /></span>;
+}
 
-export function ProjectMenu({ project, busy, t, hint, onNameProject, onDelete, className = '' }: {
-  project: Project; busy: boolean; t: Translate; hint?: string; className?: string;
+export function ProjectMenu({ project, busy, t, hint, onNameProject, onDelete, className = '', side = 'bottom' }: {
+  project: Project; busy: boolean; t: Translate; hint?: string; className?: string; side?: 'right' | 'bottom';
   onNameProject?: Props['onNameProject']; onDelete(project: Project): void;
 }) {
   const name = hint ? `${project.title} · ${hint}` : project.title;
   const label = t(`作品操作：${name}`, `Project actions: ${name}`);
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <Button tone="ghost" className={`om-project-actions ${className}`} disabled={busy} aria-label={label} title={label}><MoreHorizontal size={16} /></Button>
+      <Button tone="ghost" size="icon" className={`om-project-actions ${className}`} disabled={busy} aria-label={label} title={label}><MoreHorizontal size={16} /></Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent side={side} align={side === 'right' ? 'start' : 'end'}>
       {onNameProject && <>
         <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'rename')}><Pencil />{t('重命名…', 'Rename…')}</DropdownMenuItem>
         <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'duplicate')}><Copy />{t('复制作品…', 'Duplicate project…')}</DropdownMenuItem>

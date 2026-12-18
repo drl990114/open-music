@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AppSettings, AppWindowState } from '../shared/contracts';
 
 export interface TitlebarProps {
   title?: string;
   subtitle?: string;
   language?: AppSettings['language'];
+  onHome?(): void;
+  children?: ReactNode;
 }
 
 function isWindowState(value: unknown): value is AppWindowState {
@@ -15,7 +17,7 @@ function isWindowState(value: unknown): value is AppWindowState {
     && 'maximized' in value && typeof value.maximized === 'boolean';
 }
 
-export function Titlebar({ title = 'OpenMusic', subtitle, language = 'zh-CN' }: TitlebarProps) {
+export function Titlebar({ title = 'OpenMusic', subtitle, language = 'zh-CN', onHome, children }: TitlebarProps) {
   const [state, setState] = useState<AppWindowState>();
   useEffect(() => {
     if (!window.openMusic) return;
@@ -45,6 +47,10 @@ export function Titlebar({ title = 'OpenMusic', subtitle, language = 'zh-CN' }: 
     <div
       className={`om-titlebar-content flex h-full min-w-0 items-center justify-center gap-2 px-4 text-xs leading-none ${state?.focused === false ? 'text-[var(--muted)]' : ''} ${trafficLights ? 'pl-[90px] pr-[90px]' : ''} ${overlay ? 'ml-[env(titlebar-area-x,0px)] w-[env(titlebar-area-width,100%)]' : 'w-full'}`}
     >
+      {children}
+      {onHome && <a className="om-brand" href="#" title={language === 'en' ? 'Home' : '工作台'} onClick={event => { event.preventDefault(); onHome(); }}>
+        <img src="/branding/openmusic.png" width={24} height={24} alt={language === 'en' ? 'Home' : '工作台'} draggable={false} />
+      </a>}
       <span className="truncate font-semibold tracking-[-0.01em]">{title}</span>
       {subtitle ? <><span className="text-[var(--control-border)]" aria-hidden="true">/</span><span className="truncate text-[11px] text-[var(--muted)]">{subtitle}</span></> : null}
     </div>

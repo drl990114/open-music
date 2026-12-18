@@ -53,7 +53,7 @@ export function Dialog({
       if (page === main?.dataset.navigationKey && target instanceof HTMLElement && target.isConnected && !target.closest('[hidden], [inert]') && !target.matches(':disabled')) target.focus();
       else main?.focus();
     }}>
-      <header className="om-dialog-heading">
+      <header className="om-dialog-heading" role="presentation">
         <div>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}

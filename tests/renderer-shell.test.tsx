@@ -90,7 +90,7 @@ it('persists collapsed navigation and tolerates unavailable preference storage',
 
 it('temporarily folds the library for narrow three-pane editing and respects manual expansion', async () => {
   const width = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
-  vi.stubGlobal('matchMedia', (query: string) => query.includes('max-width') ? width : { ...width, matches: false });
+  vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 996px)' ? width : { ...width, matches: false });
   const song = project('a', 'Nocturne');
   bridge(method => method === 'projects.list' ? [song] : method === 'projects.open' ? detail(song) : undefined);
   await act(async () => root.render(<App />));
@@ -112,6 +112,19 @@ it('temporarily folds the library for narrow three-pane editing and respects man
   expect(expanded()).toBe('true');
 });
 
+it('allows a temporarily compact window to reveal search without changing the saved layout', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  bridge(method => method === 'projects.list' ? [project('a', 'Nocturne')] : undefined);
+  await act(async () => root.render(<App />));
+  expect(container.querySelector('.om-sidebar-toggle')?.getAttribute('aria-expanded')).toBe('false');
+  await key('f', { metaKey: true, shiftKey: true });
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+  expect(document.activeElement).toBe(container.querySelector('.om-nav-search input'));
+  expect(container.querySelector('.om-sidebar-toggle')?.getAttribute('aria-expanded')).toBe('true');
+  await click('.om-sidebar-toggle');
+  expect(localStorage.getItem('openmusic.sidebar-collapsed')).toBe('false');
+});
+
 it('filters the sidebar independently, clears with Escape, and focuses an already active project without reopening', async () => {
   const a = project('a', 'Nocturne'); const b = project('b', 'Morning');
   const invoke = bridge((method, value) => method === 'projects.list' ? [a, b] : method === 'projects.open' ? detail((value as { projectId: string }).projectId === 'a' ? a : b) : undefined);
@@ -126,6 +139,75 @@ it('filters the sidebar independently, clears with Escape, and focuses an alread
   await act(async () => search.focus()); await key('Escape');
   expect(search.value).toBe(''); expect(document.activeElement).toBe(search);
   expect(document.querySelectorAll('.om-nav-project')).toHaveLength(2);
+});
+
+it('navigates from search to the first match without intercepting IME selection or opening a project', async () => {
+  const invoke = bridge(method => method === 'projects.list'
+    ? [project('a', 'Nocturne'), project('b', 'Rain'), project('c', 'Rainfall')] : undefined);
+  await act(async () => root.render(<App />));
+  const search = container.querySelector<HTMLInputElement>('.om-nav-search input')!;
+  search.focus();
+  await input('.om-nav-search input', 'rain');
+  await key('ArrowDown', { isComposing: true });
+  expect(document.activeElement).toBe(search);
+  await key('Escape', { isComposing: true });
+  expect(search.value).toBe('rain');
+  await key('ArrowDown');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Rain');
+  await key('ArrowDown');
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Rainfall');
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+});
+
+it('matches the same terms and returns focus to the right query in either library', async () => {
+  const projects = [{ ...project('coast', 'Ｒａｉｎ'), constraints: 'Solo violin' }, project('city', 'Rain')];
+  const invoke = bridge(method => method === 'projects.list' ? projects : undefined);
+  await act(async () => root.render(<App />));
+  for (const selector of ['.om-project-search input', '.om-nav-search input']) {
+    const search = container.querySelector<HTMLInputElement>(selector)!;
+    await act(async () => search.focus());
+    await input(selector, 'violin rain coast');
+    const results = document.getElementById(search.getAttribute('aria-controls')!)!.querySelectorAll('[data-project-result]');
+    expect(results).toHaveLength(1);
+    expect(results[0].textContent).toContain('Ｒａｉｎ');
+    await key('ArrowDown', { isComposing: true });
+    await key('ArrowDown', { ctrlKey: true });
+    expect(document.activeElement).toBe(search);
+    await key('ArrowDown');
+    expect(document.activeElement).toBe(results[0]);
+    await key('Escape');
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('violin rain coast');
+    await key('Escape');
+    expect(search.value).toBe('');
+    await key('ArrowUp');
+    const all = document.getElementById(search.getAttribute('aria-controls')!)!.querySelectorAll('[data-project-result]');
+    expect(document.activeElement).toBe(all[1]);
+    await key('Home');
+    expect(document.activeElement).toBe(all[0]);
+  }
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+});
+
+it('keeps the filter on expansion and identifies same-name projects in the collapsed library', async () => {
+  const projects = [project('a', 'Rain'), project('b', 'Rain'), project('c', 'Snow')];
+  bridge(method => method === 'projects.list' ? projects : undefined);
+  await act(async () => root.render(<App />));
+  await input('.om-nav-search input', 'snow');
+  const toggle = container.querySelector<HTMLButtonElement>('.om-titlebar .om-sidebar-toggle')!;
+  expect(toggle.getAttribute('aria-controls')).toBe(container.querySelector('.om-project-nav')?.id);
+  await click('.om-sidebar-toggle');
+  const buttons = container.querySelectorAll<HTMLButtonElement>('.om-nav-project');
+  expect(buttons).toHaveLength(3);
+  await act(async () => buttons[1].focus());
+  expect(container.querySelector('[role="tooltip"]')?.textContent).toContain(projects[1].directory);
+  expect(container.querySelector('[role="tooltip"]')?.textContent).not.toContain(projects[0].directory);
+  await key('ArrowDown');
+  expect(document.activeElement).toBe(buttons[2]);
+  await click('.om-sidebar-toggle');
+  expect(container.querySelector('[role="tooltip"]')).toBeNull();
+  expect(container.querySelectorAll('.om-nav-project')).toHaveLength(1);
+  expect(container.querySelector('.om-nav-project')?.textContent).toBe('Snow');
 });
 
 it('retains a cancelled creation draft and blocks closing, edits and duplicate submission while creating', async () => {

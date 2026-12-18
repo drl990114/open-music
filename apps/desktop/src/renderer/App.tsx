@@ -1,48 +1,55 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home as HomeIcon, PanelLeftClose, PanelLeftOpen, Plus, Settings2, Upload, MoreHorizontal, Search, X, LoaderCircle, RotateCcw } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Upload, X, LoaderCircle, RotateCcw } from 'lucide-react';
 import { themeStorageKey } from '@local-score/player-ui/theme-bootstrap';
 import { clearTrackPreferences } from '@local-score/player-ui/track-preferences';
 import { resolveLocale } from '@local-score/player-ui/i18n';
 import type { AppSettings, Project, ProjectDetail, ProviderProfile, TemplateId } from '../shared/contracts';
 import { localizeDiagnostic, localizeProjectTitle } from '../shared/localization';
 import { Settings, type SettingsHandle } from './Settings';
-import { Home, FileGlyph, ProjectMenu, type ProjectNameAction } from './Home';
+import { Home, type ProjectNameAction } from './Home';
 import { ProjectNameDialog, type ProjectNameRequest } from './ProjectNameDialog';
 import { projectNameHints, suggestedCopyTitle } from './home-library';
 import { NewProjectDialog } from './NewProjectDialog';
 import { Workspace, type WorkspaceHandle } from './Workspace';
 import { errorMessage } from './state';
 import { Button, Dialog, type Translate } from './ui';
-import { Input } from './components/ui/input';
+import { Sidebar } from './Sidebar';
 import { Titlebar } from './Titlebar';
-import { UpdateNotice, UpdateSettings } from './UpdateSettings';
+import { UpdateSettings } from './UpdateSettings';
 import { UpdateToast } from './UpdateToast';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 
 // With the 176px library, 264px assistant and four gaps, a 996px window leaves
 // about 520px for the score. Temporary overrides must never replace the saved layout.
 const compactWorkspace = '(max-width: 996px)';
+const compactWindow = '(max-width: 760px)';
 
 function useProjectSidebar(assistantVisible: boolean) {
   const [preference, setPreference] = useState(() => {
     try { return localStorage.getItem('openmusic.sidebar-collapsed') === 'true'; } catch { return false; }
   });
   const [narrow, setNarrow] = useState(() => window.matchMedia(compactWorkspace).matches);
+  const [small, setSmall] = useState(() => window.matchMedia(compactWindow).matches);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const query = window.matchMedia(compactWorkspace);
+    const windowQuery = window.matchMedia(compactWindow);
     const update = () => {
       setNarrow(query.matches);
+      setSmall(windowQuery.matches);
       if (!query.matches) setExpanded(false);
     };
     query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
+    windowQuery.addEventListener('change', update);
+    return () => {
+      query.removeEventListener('change', update);
+      windowQuery.removeEventListener('change', update);
+    };
   }, []);
   useEffect(() => {
     try { localStorage.setItem('openmusic.sidebar-collapsed', String(preference)); } catch { /* Optional layout preference. */ }
   }, [preference]);
 
-  const compact = narrow && assistantVisible;
+  const compact = small || (narrow && assistantVisible);
   const collapsed = compact ? !expanded : preference;
   function setCollapsed(value: boolean) {
     if (compact) setExpanded(!value);
@@ -77,7 +84,6 @@ export function App() {
   const [retryLabel, setRetryLabel] = useState('');
   const [assistantVisible, setAssistantVisible] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useProjectSidebar(!!active && assistantVisible);
-  const [libraryQuery, setLibraryQuery] = useState('');
   const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
   const [startupAttempt, setStartupAttempt] = useState(0);
   const [draftTemplate, setDraftTemplate] = useState<TemplateId>('band');
@@ -306,42 +312,18 @@ export function App() {
     };
     window.addEventListener('keydown', keydown); return () => window.removeEventListener('keydown', keydown);
   });
-  const filteredProjects = projects.filter(project => `${project.title} ${project.constraints}`.toLocaleLowerCase().includes(libraryQuery.trim().toLocaleLowerCase()));
+  const toggleLabel = sidebarCollapsed ? t('展开侧栏', 'Expand sidebar') : t('收起侧栏', 'Collapse sidebar');
   return <><div className={`om-app ${sidebarCollapsed ? 'om-sidebar-collapsed' : ''}`}>
     <a className="om-skip-link" href="#main-content" onClick={event => { event.preventDefault(); main.current?.focus(); }}>{t('跳到内容', 'Skip to content')}</a>
-    <Titlebar subtitle={active ? undefined : t('本地音乐工作台', 'Local music workspace')} language={language} />
-    <aside className="om-sidebar" aria-label={t('主导航', 'Main navigation')}>
-      <div className="om-brand-row"><a className="om-brand" href="#" aria-label="OpenMusic" title="OpenMusic" onClick={event => { event.preventDefault(); home(); }}><img className="om-brand-mark" src="/branding/openmusic.png" width={32} height={32} alt="" /><span className="om-sidebar-label">OpenMusic</span></a><Button className="om-sidebar-toggle" tone="ghost" aria-label={sidebarCollapsed ? t('展开侧栏', 'Expand sidebar') : t('收起侧栏', 'Collapse sidebar')} title={sidebarCollapsed ? t('展开侧栏', 'Expand sidebar') : t('收起侧栏', 'Collapse sidebar')} aria-expanded={!sidebarCollapsed} aria-controls="project-navigation" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</Button></div>
-      <nav className="om-sidebar-top">
-        <Button tone="ghost" className={`om-nav-item ${!active ? 'is-selected' : ''}`} aria-current={!active ? 'page' : undefined} aria-label={t('工作台', 'Home')} title={t('工作台', 'Home')} disabled={busy} onClick={home}><HomeIcon size={17} /><span className="om-sidebar-label">{t('工作台', 'Home')}</span></Button>
-        <Button className="om-new-project" tone="ghost" disabled={busy || !settings} aria-label={t('新建作品', 'New project')} title={t('新建作品（⌘ / Ctrl + N）', 'New project (⌘ / Ctrl + N)')} aria-keyshortcuts="Meta+N Control+N" onClick={() => newProject()}><Plus size={17} /><span className="om-sidebar-label">{t('新建作品', 'New project')}</span></Button>
-        <Button tone="ghost" className="om-nav-item" aria-label={t('导入曲谱', 'Import score')} title={t('导入曲谱（⌘ / Ctrl + O）', 'Import score (⌘ / Ctrl + O)')} aria-keyshortcuts="Meta+O Control+O" disabled={busy || !settings} onClick={importScore}><Upload size={17} /><span className="om-sidebar-label">{t('导入曲谱', 'Import score')}</span></Button>
-      </nav>
-      <div id="project-navigation" className="om-project-nav" onKeyDown={event => {
-        if (event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-        const target = event.target as HTMLElement;
-        if (!target.closest('.om-nav-project')) return;
-        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.om-nav-project:not(:disabled)'));
-        const current = buttons.findIndex(button => button === target.closest('.om-nav-project'));
-        if (current < 0 || !buttons.length) return;
-        event.preventDefault();
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-        buttons[next]?.focus();
-      }}><div className="om-nav-caption"><span className="om-sidebar-label">{t('你的作品', 'Your library')}<span className="om-library-count">{projects.length}</span></span><DropdownMenu><DropdownMenuTrigger asChild><Button tone="ghost" size="icon" className="om-library-menu" aria-label={t('作品菜单', 'Library menu')} title={t('作品菜单', 'Library menu')}><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuItem disabled={busy || !settings} onSelect={() => newProject()}><Plus />{t('新建作品', 'New project')}</DropdownMenuItem><DropdownMenuItem disabled={busy || !settings} onSelect={importScore}><Upload />{t('导入曲谱', 'Import score')}</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem disabled={!settings} onSelect={() => setShowSettings(true)}><Settings2 />{t('设置', 'Settings')}</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>{projects.length ? <div className="om-nav-search om-sidebar-label"><Search size={13} /><Input variant="inline" ref={librarySearch} aria-label={t('搜索导航作品', 'Search library navigation')} placeholder={t('查找作品', 'Find a project')} title={t('查找作品（⌘ / Ctrl + Shift + F）', 'Find a project (⌘ / Ctrl + Shift + F)')} aria-keyshortcuts="Meta+Shift+F Control+Shift+F" value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && libraryQuery) { event.preventDefault(); setLibraryQuery(''); } }} />{libraryQuery ? <Button tone="ghost" size="icon" aria-label={t('清除导航搜索', 'Clear library search')} onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}><X size={12} /></Button> : null}</div> : null}{projects.length ? (sidebarCollapsed ? projects : filteredProjects).map(project => {
-        const hint = nameHints.get(project.id);
-        const label = hint ? `${project.title} · ${hint.full}` : project.title;
-        return <div key={project.id} className="om-nav-project-row">
-          <Button tone="ghost" className={`om-nav-project ${active?.project.id === project.id ? 'is-selected' : ''}`}
-            aria-current={active?.project.id === project.id ? 'page' : undefined} aria-label={label}
-            title={hint ? `${label}\n${project.directory}` : label} disabled={busy} onClick={() => open(project)}>
-            <FileGlyph template={project.template} />
-            <span className="om-sidebar-label">{hint ? <><span>{project.title}</span><small>{hint.short}</small></> : project.title}</span>
-          </Button>
-          <ProjectMenu project={project} busy={busy} t={t} hint={hint?.full} onNameProject={requestName} onDelete={requestDelete} />
-        </div>;
-      }) : <p className="om-nav-empty om-sidebar-label">{t('从一个小小的灵感开始。', 'It starts with a little idea.')}</p>}{projects.length > 0 && !sidebarCollapsed && !filteredProjects.length ? <p className="om-nav-empty" role="status">{t('没有匹配作品', 'No matching projects')}<Button tone="ghost" onClick={() => { setLibraryQuery(''); librarySearch.current?.focus(); }}>{t('清除搜索', 'Clear search')}</Button></p> : null}</div>
-      <footer className="om-sidebar-bottom"><UpdateNotice t={t} onOpen={openUpdates} /><Button tone="ghost" className="om-nav-item" disabled={!settings} aria-label={t('设置', 'Settings')} title={t('设置（⌘ / Ctrl + ,）', 'Settings (⌘ / Ctrl + ,)')} aria-keyshortcuts="Meta+, Control+," onClick={() => setShowSettings(true)}><Settings2 size={17} /><span className="om-sidebar-label">{t('设置', 'Settings')}</span></Button><div className="om-local-status"><span className="om-local-dot" /><span className="om-sidebar-label">{t('本地工作空间', 'Local workspace')}</span></div></footer>
-    </aside>
+    <Titlebar language={language} onHome={home}>
+      <Button className="om-sidebar-toggle" tone="ghost" size="icon" aria-label={toggleLabel} title={toggleLabel}
+        aria-expanded={!sidebarCollapsed} aria-controls="project-navigation" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
+        {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+      </Button>
+    </Titlebar>
+    <Sidebar projects={projects} hints={nameHints} activeId={active?.project.id} busy={busy} settings={settings} t={t}
+      collapsed={sidebarCollapsed} search={librarySearch} onHome={home} onNew={() => newProject()} onImport={importScore}
+      onOpen={open} onNameProject={requestName} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onUpdates={openUpdates} />
     <main id="main-content" data-navigation-key={active?.project.id ?? 'home'} ref={main} tabIndex={-1} className="om-main" aria-busy={busy || undefined} aria-label={activeTitle ?? t('工作台', 'Workspace')}>{error && !nameRequest ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span>{startup === 'ready' ? <div className="om-shell-feedback-actions">{retryLabel ? <Button disabled={busy} onClick={() => retryAction.current?.()} title={retryLabel}>{chooseAnotherFile ? <><Upload size={14} />{t('重新选文件', 'Choose another file')}</> : <><RotateCcw size={14} />{t('重试此操作', 'Retry action')}</>}</Button> : null}<Button tone="ghost" aria-label={t('关闭错误', 'Dismiss error')} onClick={() => { setError(''); setRetryLabel(''); retryAction.current = undefined; }}><X size={15} /></Button></div> : null}</div> : null}{projectNotice ? <div className="om-banner om-project-notice" role="status"><span>{typeof projectNotice === 'string' ? projectNotice : t(`已创建“${projectNotice.title}”`, `Created “${projectNotice.title}”`)}</span>
       {typeof projectNotice !== 'string' && <Button tone="ghost" disabled={busy} onClick={() => open(projectNotice)}>{t('打开副本', 'Open copy')}</Button>}
       <Button tone="ghost" aria-label={t('关闭提示', 'Dismiss notification')} onClick={() => setProjectNotice('')}><X size={15} /></Button></div> : null}{libraryError && startup === 'ready' ? <div className="om-banner om-library-warning" role="alert"><span>{t('作品列表刷新失败，当前显示上次读取的内容。', 'Library refresh failed. Showing the last loaded projects.')} {localizeDiagnostic(libraryError, t)}</span><Button disabled={busy} onClick={refreshProjects}><RotateCcw size={14} />{t('刷新作品列表', 'Refresh library')}</Button></div> : null}{busy && !deleting ? <div className="om-banner om-operation-status" role="status"><LoaderCircle size={14} className="om-spin" /><span>{operation}…</span></div> : null}{startup !== 'ready' ? <div className="om-startup-state" role="status" aria-busy={startup === 'loading'}>{startup === 'loading' ? <><LoaderCircle size={24} className="om-spin" /><h1>{t('正在打开工作台', 'Opening your workspace')}</h1><p>{t('正在读取本地作品与偏好设置…', 'Loading local projects and preferences…')}</p></> : <><h1>{t('暂时无法打开工作台', 'Unable to open your workspace')}</h1><p>{t('本地内容尚未载入，可以重新连接。', 'Your local content has not loaded. Try connecting again.')}</p><Button onClick={() => { setError(''); setStartup('loading'); setStartupAttempt(value => value + 1); }}><RotateCcw size={15} />{t('重试连接', 'Retry connection')}</Button></>}</div> : active && settings ? <Workspace key={active.project.id} ref={workspace} initial={active} initialPrompt={initialPrompt} profiles={profiles} settings={settings} theme={theme} t={t} onImport={importScore} onSettings={() => setShowSettings(true)} onMusicSettings={openSongSettings} onProjectsChanged={refreshProjects} onChatOpenChange={setAssistantVisible} /> : <Home projects={projects} projectHints={nameHints} profiles={profiles} settings={settings} busy={busy} t={t} onStart={newProject} onImport={importScore} onOpen={open} onWelcome={openExample} onNameProject={requestName} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onDirectorySettings={() => setShowSettings('preferences')} />}</main>

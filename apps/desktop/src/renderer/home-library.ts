@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import type { Project, TemplateId } from '../shared/contracts';
 
 export type LibrarySort = 'recent' | 'oldest' | 'name';
@@ -5,19 +6,48 @@ export type LibraryFilter = 'all' | TemplateId;
 export const HOME_BRIEF_LIMIT = 16_000;
 export const LIBRARY_PAGE_SIZE = 12;
 
-export function selectHomeProjects(projects: Project[], query: string, filter: LibraryFilter, sort: LibrarySort, language: string): Project[] {
+export function matchProjects(projects: Project[], query: string, language: string) {
   const normalized = (value: string) => value.normalize('NFKC').toLocaleLowerCase(language);
   const terms = normalized(query).trim().split(/\s+/).filter(Boolean);
-  const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });
+  if (!terms.length) return projects;
   return projects.filter(project => {
-    if (filter !== 'all' && project.template !== filter) return false;
     const searchable = normalized(`${project.title} ${project.constraints} ${project.directory}`);
     return terms.every(term => searchable.includes(term));
-  }).sort((a, b) => {
+  });
+}
+
+export function selectHomeProjects(projects: Project[], query: string, filter: LibraryFilter, sort: LibrarySort, language: string): Project[] {
+  const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });
+  return matchProjects(projects, query, language).filter(project => filter === 'all' || project.template === filter).sort((a, b) => {
     if (sort === 'name') return collator.compare(a.title, b.title) || a.id.localeCompare(b.id);
     if (sort === 'oldest') return a.createdAt.localeCompare(b.createdAt) || collator.compare(a.title, b.title) || a.id.localeCompare(b.id);
     return b.updatedAt.localeCompare(a.updatedAt) || collator.compare(a.title, b.title) || a.id.localeCompare(b.id);
   });
+}
+
+// The two lists have independent queries and sort orders. Move through the
+// rendered results so paging, filters and disabled projects are respected.
+export function navigateProjectResults(event: KeyboardEvent<HTMLElement>, search: HTMLInputElement | null) {
+  if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey
+    || event.nativeEvent.isComposing || event.keyCode === 229) return;
+  const fromSearch = event.target === search;
+  const result = (event.target as HTMLElement).closest('[data-project-result]');
+  if (result && search && event.key === 'Escape') {
+    event.preventDefault();
+    search.focus();
+    return;
+  }
+  const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  if (!fromSearch && !result) return;
+  if (!arrow && (fromSearch || (event.key !== 'Home' && event.key !== 'End'))) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-project-result]:enabled'));
+  if (!buttons.length) return;
+  event.preventDefault();
+  const current = buttons.findIndex(button => button === result);
+  const next = fromSearch ? (event.key === 'ArrowUp' ? buttons.length - 1 : 0)
+    : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+    : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+  buttons[next]?.focus();
 }
 
 export const HOME_SESSION_KEY = 'openmusic.home.v1';

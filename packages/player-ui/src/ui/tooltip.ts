@@ -1,4 +1,5 @@
 import {
+  type Placement,
   autoUpdate,
   computePosition,
   flip,
@@ -7,6 +8,7 @@ import {
 } from "@floating-ui/dom";
 
 export type TooltipOptions = {
+  placement?: Placement;
   delay?: number;
   closeDelay?: number;
   skipDelayDuration?: number;
@@ -22,6 +24,7 @@ export function mountTooltips(
   root: HTMLElement,
   signal?: AbortSignal,
   {
+    placement = "top",
     delay = 120,
     closeDelay = 80,
     skipDelayDuration = 500,
@@ -101,7 +104,7 @@ export function mountTooltips(
     const current = ++version;
     void computePosition(target, tooltip, {
       strategy: "fixed",
-      placement: "top",
+      placement,
       middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
     })
       .then(({ x, y }) => {

@@ -84,6 +84,19 @@ it('opens the most recently updated project independently of current filters', a
   expect(button('Continue creating')?.disabled).toBe(true);
 });
 
+it('keeps long briefs searchable without announcing the entire draft on every row', async () => {
+  const constraints = 'Piano\n' + '🎶'.repeat(700) + ' finale';
+  await mount({ projects: [project('solo', { constraints })] });
+  await input(container.querySelector('.om-project-search input')!, 'finale');
+  const card = container.querySelector('.om-project-card')!;
+  const label = card.getAttribute('aria-label')!;
+  expect(label).toContain('Piano 🎶');
+  expect(label).not.toContain('finale');
+  expect(label).not.toContain('\uFFFD');
+  expect(label).toContain(card.querySelector('time')!.textContent);
+  expect(card.querySelector('small')?.title).toBe(constraints);
+});
+
 it('distinguishes normalized duplicate names while keeping their full directories accessible', async () => {
   const source = [project('one', { title: 'Rain', directory: '/albums/one' }), project('two', { title: 'Ｒａｉｎ', directory: '/albums/two' })];
   await mount({ projects: source });
@@ -189,6 +202,11 @@ it('explains the selected template and creation-to-composer handoff without issu
   expect(onCreate).not.toHaveBeenCalled();
   await click(Array.from(document.querySelectorAll('button')).find(element => element.textContent === 'Create project'));
   expect(onCreate).toHaveBeenCalledOnce();
+  await act(async () => root.render(<NewProjectDialog {...props} error="Could not save" />));
+  const form = document.querySelector('.om-create-dialog form')!;
+  expect(form.querySelector('.om-create-scroll [role="status"]')).toBeTruthy();
+  expect(form.querySelector(':scope > [role="alert"]')?.textContent).toContain('Could not save');
+  expect(form.querySelector(':scope > .om-form-actions button[type="submit"]')).toBeTruthy();
 });
 
 it('validates stale session state and keeps creation usable when storage is unavailable', async () => {

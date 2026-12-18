@@ -3,17 +3,17 @@
  * Keep these host overrides after player-ui so embedded controls share the palette. */
 :root, [data-theme="light"] {
   color-scheme: light;
-  --canvas: #e5e8ec;
-  --om-well: #f5f7f9;
-  --om-active-surface: #d8ebe6;
-  --om-active-ink: #0e5e50;
+  --canvas: #f3f3f3;
+  --om-well: #f7f8f7;
+  --om-active-surface: #d9eae4;
+  --om-active-ink: #0c5d4e;
   --surface: #ffffff;
   --raised: #fff;
-  --surface-inset: #edf0f3;
-  --foreground: #202630;
-  --muted: #5e6876;
-  --divider: #dce1e7;
-  --control-border: #bbc4cf;
+  --surface-inset: #eff1f0;
+  --foreground: #202522;
+  --muted: #626965;
+  --divider: #dfe3e1;
+  --control-border: #c4cbc7;
   --accent: var(--om-selection);
   --on-accent: var(--om-on-selection);
   --accent-soft: var(--om-selection-soft);
@@ -21,10 +21,10 @@
   --om-brand: var(--accent);
   --om-brand-hover: #105446;
   --om-brand-ink: var(--on-accent);
-  --om-panel: #f3f5f8;
-  --om-hover: #e5eaf0;
-  --om-selected: #dbe1e9;
-  --om-line-strong: #a2adbb;
+  --om-panel: #f8f9f8;
+  --om-hover: #e6e9e7;
+  --om-selected: #dfe5e1;
+  --om-line-strong: #a5b0ab;
   --om-focus-ring: 0 0 0 3px rgb(23 106 89 / 18%);
   --om-shadow-card: 0 6px 20px rgb(0 0 0 / 6%);
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 4%);
@@ -36,27 +36,27 @@
   --danger: #b33d43;
   --danger-soft: #f8e8e9;
   /* Decorative instrument families, never status or selection indicators. */
-  --om-piano-ink: #896326;
-  --om-piano-surface: #f1eadc;
-  --om-guitar-ink: #4f705e;
-  --om-guitar-surface: #e7ede5;
-  --om-band-ink: #526983;
-  --om-band-surface: #e7ecf1;
+  --om-piano-ink: #926129;
+  --om-piano-surface: #f5e6cf;
+  --om-guitar-ink: #347360;
+  --om-guitar-surface: #dcece5;
+  --om-band-ink: #4c6092;
+  --om-band-surface: #e1e8f7;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #121419;
-  --om-well: #171a20;
-  --om-active-surface: #27423f;
+  --canvas: #121212;
+  --om-well: #1a1d1c;
+  --om-active-surface: #244339;
   --om-active-ink: #a0e6cf;
-  --surface: #202329;
-  --raised: #292d35;
-  --surface-inset: #2d313a;
-  --foreground: #edf0f5;
-  --muted: #aab2c0;
-  --divider: #363c45;
-  --control-border: #474e5b;
+  --surface: #202322;
+  --raised: #2a2e2c;
+  --surface-inset: #2d322f;
+  --foreground: #f1f3f2;
+  --muted: #afb8b3;
+  --divider: #373d3a;
+  --control-border: #4e5752;
   --accent: var(--om-selection);
   --on-accent: var(--om-on-selection);
   --accent-soft: var(--om-selection-soft);
@@ -64,10 +64,10 @@
   --om-brand: var(--accent);
   --om-brand-hover: #a6e4cd;
   --om-brand-ink: var(--on-accent);
-  --om-panel: #1b1e24;
-  --om-hover: #333944;
-  --om-selected: #353e4b;
-  --om-line-strong: #626c79;
+  --om-panel: #1c1f1e;
+  --om-hover: #2d322f;
+  --om-selected: #36403b;
+  --om-line-strong: #65716b;
   --om-focus-ring: 0 0 0 3px rgb(145 214 188 / 22%);
   --om-shadow-card: 0 6px 20px rgb(0 0 0 / 18%);
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 12%);
@@ -78,12 +78,12 @@
   --warning: #e2bd79;
   --danger: #f0a0a5;
   --danger-soft: #382226;
-  --om-piano-ink: #d7bc88;
-  --om-piano-surface: #322c22;
-  --om-guitar-ink: #abc6af;
-  --om-guitar-surface: #252e28;
-  --om-band-ink: #aebfd6;
-  --om-band-surface: #272d35;
+  --om-piano-ink: #efc78d;
+  --om-piano-surface: #433529;
+  --om-guitar-ink: #94d8ba;
+  --om-guitar-surface: #253f35;
+  --om-band-ink: #b4c9fb;
+  --om-band-surface: #2b374d;
 }
 
 :root {
@@ -92,10 +92,10 @@
   --om-type-label: 13px;
   --om-type-body: 13px;
   --om-type-input: 13px;
-  --radius-small: 5px;
-  --radius-control: 6px;
-  --radius-panel: 10px;
-  --radius-dialog: 12px;
+  --radius-small: 6px;
+  --radius-control: var(--om-control-radius);
+  --radius-panel: var(--om-panel-radius);
+  --radius-dialog: 14px;
   --duration-hover: var(--om-hover-duration);
 }
 
