@@ -8,7 +8,7 @@
   border: 1px solid var(--signal); border-radius: var(--om-control-radius);
   padding: 6px 14px; background: var(--signal); color: #281a19; font: 600 .82rem/1.35 var(--font-sans);
 }
-.controls .play:hover { background: #ffd1bb; color: #281a19; }
+.controls .play:hover { background: var(--signal-hover, #ffd1bb); color: #281a19; }
 .parts { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 0; min-width: 0; border: 0; }
 .parts label { display: inline-flex; position: relative; cursor: pointer; }
 .parts input { position: absolute; width: 1px; height: 1px; opacity: 0; }

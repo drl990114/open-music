@@ -8,12 +8,12 @@ import { WorkScoreExcerpt } from './work-score-excerpt';
 import { WorkRecording } from './work-recording';
 import { homeCopy } from '../lib/home-copy';
 import { sitePath, type SiteLocale } from '../lib/locale';
-import { findWork, modelCreditLabel, scoreModel, works, workPage, type Work } from '../lib/works';
+import { findWork, modelCreditLabel, waterTowerScore, works, workPage, type Work } from '../lib/works';
 import styles from './works-page.module.css';
 
 export const worksMetadata = {
-  'zh-CN': { title: `${homeCopy['zh-CN'].collection} — OpenMusic`, description: `试听 YuE2 生成的普通话流行歌曲与 ${scoreModel} 创作的多轨器乐。下载歌曲的 ABC 或器乐的 Guitar Pro 曲谱。` },
-  en: { title: `${homeCopy.en.collection} — OpenMusic`, description: `Hear a Mandarin pop song generated with YuE2 and a multitrack instrumental composed with ${scoreModel}. Download the corresponding ABC and Guitar Pro scores.` },
+  'zh-CN': { title: `${homeCopy['zh-CN'].collection} — OpenMusic`, description: `试听 YuE2 生成的普通话流行歌曲与 ${waterTowerScore.model} 创作的多轨器乐。下载歌曲的 ABC 或器乐的 Guitar Pro 曲谱。` },
+  en: { title: `${homeCopy.en.collection} — OpenMusic`, description: `Hear a Mandarin pop song generated with YuE2 and a multitrack instrumental composed with ${waterTowerScore.model}. Download the corresponding ABC and Guitar Pro scores.` },
 };
 const copy = {
   'zh-CN': {
@@ -46,11 +46,10 @@ function WorkArticle({ work, locale, featured, eager }: { work: Work; locale: Si
       </div>
       <Heading className={styles.title} id={`${work.slug}-title`}>{notes.title}</Heading>
       <WorkRecording locale={locale} title={notes.title} source={path + '.mp3'} cueSeconds={work.cueSeconds} cue={notes.cue}
-        duration={work.duration} artwork={path + '.webp'} cover={<>
+        duration={work.duration} artwork={path + '.webp'} cover={
           <Image src={path + '.webp'} alt="" width={960} height={960} loading={eager ? 'eager' : 'lazy'}
             sizes="(max-width: 680px) 90vw, (max-width: 1320px) 44vw, 570px" />
-          <span className={styles.duration}>{work.duration}</span>
-        </>} />
+        } />
       <div className={styles.notes}>
         <p>{notes.note}</p>
         {isScore && <p className={styles.scoreFacts}>{work.tracks} {text.tracks} · {work.bars} {text.bars}</p>}

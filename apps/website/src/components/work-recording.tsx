@@ -2,6 +2,7 @@
 
 import { useId, type ReactNode } from 'react';
 import { LoaderCircle, Pause, Play, SkipForward } from 'lucide-react';
+import { formatDemoTime } from '../lib/demo';
 import type { SiteLocale } from '../lib/locale';
 import { useRecordingLink } from './use-recording-link';
 import styles from './works-page.module.css';
@@ -14,15 +15,17 @@ const copy = {
 export function WorkRecording({ title, source, cueSeconds, cue, cover, locale, duration, artwork }: {
   title: string; source: string; cueSeconds: number; cue: string; cover: ReactNode; locale: SiteLocale; duration: string; artwork: string;
 }) {
-  const { audioRef, audioEvents, listen, playback } = useRecordingLink();
+  const { audioRef, audioEvents, listen, playback, position, duration: measured } = useRecordingLink();
+  const length = measured ? formatDemoTime(measured) : duration;
   const text = copy[locale];
   const controlId = useId();
   const Icon = playback === 'loading' ? LoaderCircle : playback === 'playing' ? Pause : Play;
   return (
     <>
       <a className={styles.cover} href={source} onClick={event => void listen(event)}
-        aria-label={`${text[playback]} · ${title} · ${duration}`}>
+        data-recording-for={controlId} aria-label={`${text[playback]} · ${title} · ${length}`}>
         {cover}
+        <span className={styles.duration}>{position > 0 && `${formatDemoTime(position)} / `}{length}</span>
         <span className={styles.playDisc}><Icon size={23} fill={playback === 'loading' ? 'none' : 'currentColor'} aria-hidden="true" /></span>
       </a>
       <div className={styles.transport}>
@@ -30,7 +33,7 @@ export function WorkRecording({ title, source, cueSeconds, cue, cover, locale, d
           id={controlId} data-recording-control={controlId} data-recording-title={title} data-recording-artwork={artwork} />
         <a className={styles.cue} href={`${source}#t=${cueSeconds}`} onClick={event => void listen(event, cueSeconds)}>
           <SkipForward size={15} aria-hidden="true" />
-          <time>{Math.floor(cueSeconds / 60)}:{String(cueSeconds % 60).padStart(2, '0')}</time>
+          <time>{formatDemoTime(cueSeconds)}</time>
           {cue}
         </a>
         {playback === 'failed' && <p role="status">{text.error} <a href={source}>{text.direct}</a></p>}

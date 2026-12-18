@@ -65,7 +65,7 @@ it('cancels a pending load on collapse and ignores that attempt after reopening'
   }
 });
 
-it('continues while the score is visible and pauses when the listener leaves it', async () => {
+it.each(['details', 'section'] as const)('pauses when the listener leaves the %s containing the score', async tag => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('AudioContext', class {});
   let visible: (value: boolean) => void = () => {};
@@ -81,14 +81,14 @@ it('continues while the score is visible and pauses when the listener leaves it'
   vi.spyOn(SynchronizedLoop.prototype, 'start').mockImplementation(() => {});
   vi.spyOn(SynchronizedLoop.prototype, 'dispose').mockImplementation(() => {});
   const pause = vi.spyOn(SynchronizedLoop.prototype, 'pause').mockImplementation(() => {});
-  const sheet = document.createElement('details');
-  sheet.open = true;
+  const sheet = document.createElement(tag);
+  if (sheet instanceof HTMLDetailsElement) sheet.open = true;
   document.body.append(sheet);
   const root = createRoot(sheet);
   try {
     await act(() => root.render(<WorkPartAudition slug="watertower-last-train" locale="en" />));
     const button = sheet.querySelector('button')!;
-    expect(observe).toHaveBeenCalledWith(sheet);
+    expect(observe).toHaveBeenCalledWith(tag === 'details' ? sheet : sheet.querySelector('[data-work-audition]'));
     await act(async () => button.click());
     await act(() => visible(true));
     expect(button.dataset.playback).toBe('playing');

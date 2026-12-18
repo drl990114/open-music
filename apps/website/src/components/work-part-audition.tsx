@@ -48,12 +48,13 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
 
   useEffect(() => {
     const sheet = panel.current?.closest('details');
+    const region = sheet ?? panel.current;
     const closeSheet = () => { if (!sheet?.open) stop(true); };
     const hide = () => { if (document.hidden) stop(); };
-    const visibility = sheet && typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    const visibility = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
       if (!entries[entries.length - 1]?.isIntersecting) stop();
     }) : undefined;
-    if (sheet) visibility?.observe(sheet);
+    if (region) visibility?.observe(region);
     sheet?.addEventListener('toggle', closeSheet);
     document.addEventListener('visibilitychange', hide);
     return () => {

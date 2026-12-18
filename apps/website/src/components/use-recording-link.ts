@@ -15,6 +15,8 @@ export function useRecordingLink() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const request = useRef(0);
   const [playback, setPlayback] = useState<Playback>('idle');
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -42,12 +44,25 @@ export function useRecordingLink() {
       if (audio.error) audio.load();
       if (at !== undefined) audio.currentTime = at;
       await audio.play();
+      // Seeking in an already playing recording doesn't always fire 'playing'.
+      if (audioRef.current === audio && ticket === request.current && !audio.paused && !audio.error && !audio.ended) {
+        setPlayback('playing');
+      }
     } catch (error) {
-      if (audioRef.current === audio && ticket === request.current && !(error instanceof DOMException && error.name === 'AbortError')) setPlayback('failed');
+      if (audioRef.current !== audio || ticket !== request.current) return;
+      setPlayback(error instanceof DOMException && error.name === 'AbortError' && !audio.error ? 'idle' : 'failed');
     }
   }
 
   const audioEvents = {
+    onDurationChange(event: SyntheticEvent<HTMLAudioElement>) {
+      const seconds = event.currentTarget.duration;
+      setDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
+    },
+    onTimeUpdate(event: SyntheticEvent<HTMLAudioElement>) {
+      const audio = event.currentTarget;
+      setPosition(audio.ended || audio.error ? 0 : audio.currentTime);
+    },
     onWaiting(event: SyntheticEvent<HTMLAudioElement>) {
       if (!event.currentTarget.paused) setPlayback('loading');
     },
@@ -55,9 +70,9 @@ export function useRecordingLink() {
     onPause(event: SyntheticEvent<HTMLAudioElement>) {
       if (event.currentTarget.paused && !event.currentTarget.error) setPlayback('idle');
     },
-    onEnded() { setPlayback('idle'); },
-    onError() { setPlayback('failed'); },
+    onEnded() { setPlayback('idle'); setPosition(0); },
+    onError() { setPlayback('failed'); setPosition(0); },
   };
 
-  return { audioRef, audioEvents, listen, playback };
+  return { audioRef, audioEvents, listen, playback, position, duration };
 }
