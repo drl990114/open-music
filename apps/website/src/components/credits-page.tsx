@@ -7,7 +7,7 @@ import { Button } from '@openmusic/ui';
 import { demo } from '../lib/demo';
 import { homeCopy } from '../lib/home-copy';
 import { sitePath, type SiteLocale } from '../lib/locale';
-import { exampleTitles, scoreModel, songModel, waterTowerScore, workPage, yue2Song } from '../lib/works';
+import { exampleTitles, songModel, waterTowerScore, workPage, yue2Song } from '../lib/works';
 import styles from './credits-page.module.css';
 
 export const creditsMetadata = {
@@ -22,9 +22,11 @@ const samples = [
   { name: 'Bass Guitar YR', source: 'https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html', license: 'CC0 1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/',
     'zh-CN': '拨片贝斯。Andrea Biasior 使用 Yamaha RBX 录制，FreePats 分发。', en: 'Picked bass. Recorded on a Yamaha RBX by Andrea Biasior and distributed by FreePats.' },
   { name: 'FSBS Electric Guitar Distorted', source: 'https://freepats.zenvoid.org/ElectricGuitar/distorted-electric-guitar.html', license: 'CC0 1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/',
-    'zh-CN': '节奏吉他。Fender 电吉他经放大器与效果器处理，由 FreePats 分发。', en: 'Rhythm guitar. Fender electric guitar processed through an amp and effects, distributed by FreePats.' },
+    'zh-CN': '主音吉他和节奏吉他。Fender 电吉他经放大器与效果器处理，由 FreePats 分发。', en: 'Lead and rhythm guitars. Fender electric guitar processed through an amp and effects, distributed by FreePats.' },
+  { name: 'FSBS Clean Guitar', source: 'https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html', license: 'CC0 1.0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    'zh-CN': '清音吉他的分解和弦与桥段和声使用 FreePats 的电吉他采样。', en: 'FreePats clean electric guitar samples for the arpeggios and bridge chords.' },
   { name: 'MuseScore General HQ', source: '/audio/daybreak-drive-credits.txt', license: 'MIT / PD / CC0', terms: '/audio/daybreak-drive-credits.txt',
-    'zh-CN': '主音吉他与风琴使用基础音色。完整署名记录了各采样的作者及许可证。', en: 'Base presets for the lead guitar and organ. The full notice lists the contributors and licenses of its samples.' },
+    'zh-CN': '桌面端默认音色库的备用音源。完整署名列出了各采样的作者及许可证。', en: 'Fallback samples in the desktop soundfont. The full notice lists the contributors and licenses of its samples.' },
 ] as const;
 
 const resources = [
@@ -42,30 +44,30 @@ const copy = {
   'zh-CN': {
     skip: '跳到主要内容', home: '返回 OpenMusic 首页', title: '资源说明', intro: '音乐、采样和视觉素材的来源与许可。',
     nav: '本页目录', top: '返回页首', sections: ['音乐与曲谱', '采样与许可', '标志与封面', '字体、图标与组件'],
-    track: demo.titles['zh-CN'], about: `桌面版内置曲目。原曲由 ${scoreModel} 创作，本版由 ${demo.arrangementModel} 重新编曲。试听与 Guitar Pro 文件来自同一份曲谱。`,
+    track: demo.titles['zh-CN'], about: `桌面版内置曲目。本版由 ${demo.arrangementModel} 作曲与编曲。试听与 Guitar Pro 文件来自同一份曲谱。`,
     comparison: `《${exampleTitles.workflow['zh-CN']}》改谱对比`, comparisonCredit: '原版和候选由 OpenMusic 导出。两版共用 FreePats FSBS Clean 电吉他与 Andrea Biasior 录制的 Finger Bass YR 贝斯采样。',
     generatedSong: `《${yue2Song.notes['zh-CN'].title}》的人声与伴奏由本地 ${songModel}（Q8_0）生成。可下载同一候选的 ABC 曲谱。`,
     checkpoint: '查看 YuE2 权重与许可', generatedListen: '试听生成歌曲',
     facts: '曲目信息', measures: '小节', tracks: '条音轨', tempo: '速度', download: '下载 Guitar Pro 曲谱', listen: '试听示范曲',
     samples: '试听使用桌面端默认音源。', attribution: '完整署名（英文）',
-    art: `Legato 是 OpenMusic 的标志。《${demo.titles['zh-CN']}》的晨曦山路、贝斯主题插图与试听室黑胶插图均由 ImageGen 生成。`,
-    collectionNote: `《${waterTowerScore.notes['zh-CN'].title}》的曲谱由 ${scoreModel} 创作，整曲与分轨从同一份 Guitar Pro 曲谱用 OpenMusic 桌面端的实录音色库渲染。`,
+    art: `Legato 是 OpenMusic 的标志。《${demo.titles['zh-CN']}》的晨曦山路、贝斯手封面与黑胶唱片图均由 ImageGen 生成。`,
+    collectionNote: `《${waterTowerScore.notes['zh-CN'].title}》的曲谱由 ${waterTowerScore.model} 创作，整曲与分轨从同一份 Guitar Pro 曲谱用 OpenMusic 桌面端的实录音色库渲染。`,
     practice: '八小节练习曲', practiceNote: '吉他练习使用 FreePats 的 FSBS Clean Guitar，贝斯使用 Andrea Biasior 录制的 Finger Bass YR。钢琴来自 Zenph Studios 录制、Roberto 编制的 Yamaha Disklavier 采样。',
     returnCollection: '回到作品选集', returnPractice: '回到练习曲', collectionArt: '作品选集的雨夜车窗与水塔封面由 ImageGen 生成。',
     comparisonTerms: '吉他与贝斯采样许可 · CC0 1.0',
-    captions: ['Legato 标志', '贝斯主题插图', '示范曲原始封面'],
+    captions: ['Legato 标志', '《破晓》贝斯手封面', '示范曲原始封面'],
   },
   en: {
     skip: 'Skip to main content', home: 'Back to OpenMusic', title: 'Credits', intro: 'Sources and licenses for music, samples and artwork.',
     nav: 'On this page', top: 'Back to top', sections: ['Music and score', 'Samples and licenses', 'Logo and artwork', 'Fonts, icons, and components'],
-    track: demo.titles.en, about: `OpenMusic’s built-in rock instrumental was composed with ${scoreModel} and rearranged with ${demo.arrangementModel}. The preview and Guitar Pro file share the same score.`,
+    track: demo.titles.en, about: `OpenMusic’s built-in rock instrumental was composed and arranged with ${demo.arrangementModel}. The preview and Guitar Pro file share the same score.`,
     comparison: `${exampleTitles.workflow.en} score comparison`, comparisonCredit: 'Both takes were exported with OpenMusic using FreePats FSBS Clean Guitar and Finger Bass YR, recorded by Andrea Biasior on bass.',
     generatedSong: `A local ${songModel} (Q8_0) generated the vocals and accompaniment for ${yue2Song.notes.en.title}. The ABC score comes from the same take.`,
     checkpoint: 'YuE2 weights and license', generatedListen: 'Listen to the generated song',
     facts: 'Track details', measures: 'Bars', tracks: 'Tracks', tempo: 'Tempo', download: 'Download Guitar Pro score', listen: 'Listen to the demo',
     samples: 'The preview uses the desktop app’s default soundfont.', attribution: 'Full audio credits',
-    art: `Legato is the OpenMusic logo. The dawn road, bass artwork and listening room vinyl illustration for ${demo.titles.en} were generated with ImageGen.`,
-    collectionNote: `The score for ${waterTowerScore.notes.en.title} was composed with ${scoreModel}. OpenMusic rendered the full track and isolated parts from the same Guitar Pro score using its desktop sound bank.`,
+    art: `Legato is the OpenMusic logo. The dawn road, bassist cover and vinyl artwork for ${demo.titles.en} were generated with ImageGen.`,
+    collectionNote: `The score for ${waterTowerScore.notes.en.title} was composed with ${waterTowerScore.model}. OpenMusic rendered the full track and isolated parts from the same Guitar Pro score using its desktop sound bank.`,
     practice: 'Eight-bar studies', practiceNote: 'The guitar study uses FreePats FSBS Clean Guitar. The bass uses Finger Bass YR, recorded by Andrea Biasior. Zenph Studios recorded the Yamaha Disklavier piano samples, which Roberto adapted for FreePats.',
     returnCollection: 'Back to the music collection', returnPractice: 'Back to the studies', collectionArt: 'The rain-streaked train window and water tower covers were created with ImageGen.',
     comparisonTerms: 'Guitar and bass sample terms · CC0 1.0',

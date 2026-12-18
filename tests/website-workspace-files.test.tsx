@@ -6,10 +6,9 @@ import { WorkspaceFiles } from '../apps/website/src/components/workspace-files';
 
 it.each(['zh-CN', 'en'] as const)('keeps the native file guide aligned with desktop formats in %s', locale => {
   const document = new JSDOM(renderToStaticMarkup(<WorkspaceFiles locale={locale} />)).window.document;
-  const section = document.querySelector('#features')!;
-  expect(document.getElementById(section.getAttribute('aria-labelledby')!)?.tagName).toBe('H2');
-  expect(section.querySelector('code')?.textContent).toBe('.openmusic');
-  const details = section.querySelector('details')!;
+  const details = document.querySelector<HTMLDetailsElement>('details#features')!;
+  expect(details.querySelector('summary')?.textContent).toMatch(locale === 'en' ? /formats/ : /文件格式/);
+  expect(details.querySelector('code')?.textContent).toBe('.openmusic');
   expect(details.open).toBe(false);
   details.querySelector('summary')!.click();
   expect(details.open).toBe(true);

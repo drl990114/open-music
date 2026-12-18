@@ -48,7 +48,7 @@ export const faqs = {
   'zh-CN': [
     {
       question: '不接模型能用吗？',
-      answer: '可以试听、练习和导出内置曲谱。用 AI 写谱或改谱时，再到「设置 → 模型与密钥」连接本地或云端模型。',
+      answer: '可以直接导入本地曲谱，分轨播放、选段循环，也能开节拍器跟练。用 AI 生成练习曲、写谱或改谱时，再到「设置 → 模型与密钥」连接本地或云端模型。',
     },
     {
       question: '怎么生成带人声的歌？',
@@ -59,10 +59,6 @@ export const faqs = {
       answer: '曲谱、对话、历史版本和歌曲保存在本地。使用 AI 时，相关内容会发给你配置的服务。',
     },
     {
-      question: '支持哪些文件格式？',
-      answer: '可导入 Guitar Pro、OpenMusic JSON 和 YuE2 双声部 ABC。曲谱可导出 Guitar Pro、JSON、MIDI 或器乐 WAV，歌曲可另存为 FLAC。',
-    },
-    {
       question: '使用 AI 怎么收费？',
       answer: '云端按服务商定价收费。自部署的成本取决于设备或服务器。',
     },
@@ -70,7 +66,7 @@ export const faqs = {
   en: [
     {
       question: 'Do I need a model?',
-      answer: 'You can play, practice and export the demo without one. For AI score editing, connect a local or cloud model in Settings → Models & keys.',
+      answer: 'Import your scores, solo an instrument, loop a passage or practice with the metronome without one. To generate exercises, write or revise scores with AI, connect a local or cloud model in Settings → Models & keys.',
     },
     {
       question: 'How do I make a song with vocals?',
@@ -79,10 +75,6 @@ export const faqs = {
     {
       question: 'Where are projects saved?',
       answer: 'Scores, chats, revisions and songs stay in your project folder. AI requests send relevant content to the service you choose.',
-    },
-    {
-      question: 'Which formats are supported?',
-      answer: 'Import Guitar Pro, OpenMusic JSON or two-voice YuE2 ABC. Export Guitar Pro, JSON, MIDI or instrumental WAV. Save songs as FLAC.',
     },
     {
       question: 'What does AI cost?',

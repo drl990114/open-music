@@ -62,8 +62,11 @@ it('keeps the latest chapter while loading and preserves access to the original 
   const root = createRoot(host);
   try {
     await act(async () => root.render(<DesktopWalkthrough locale="en" />));
+    const disclosure = host.querySelector('details')!;
     const video = host.querySelector('video')!;
     const play = vi.spyOn(video, 'play').mockResolvedValue();
+    const pause = vi.spyOn(video, 'pause').mockImplementation(() => {});
+    disclosure.open = true;
     const steps = host.querySelectorAll<HTMLAnchorElement>('ol a');
     await act(async () => { steps[0].click(); steps[2].click(); });
     expect(play).toHaveBeenCalledTimes(2);
@@ -71,6 +74,17 @@ it('keeps the latest chapter while loading and preserves access to the original 
     expect(video.currentTime).toBe(12);
     await act(async () => video.dispatchEvent(new Event('timeupdate')));
     expect(steps[2].getAttribute('aria-current')).toBe('time');
+
+    // Closing while a jump is loading must not resume it when metadata arrives.
+    await act(async () => steps[0].click());
+    await act(async () => {
+      disclosure.open = false;
+      disclosure.dispatchEvent(new Event('toggle'));
+    });
+    expect(pause).toHaveBeenCalled();
+    await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+    expect(video.currentTime).toBe(12);
+    disclosure.open = true;
 
     // A later jump can seek immediately once the metadata is available.
     Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_METADATA });

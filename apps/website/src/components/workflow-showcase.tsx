@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { ArrowDown, AudioLines, Check, FileMusic, Guitar, Layers3, Music2, Sparkles } from 'lucide-react';
+import { AudioLines, Check, FileMusic, Guitar, Layers3, Music2, Sparkles } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
 import { workflowExcerptSource, workflowScore, workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
@@ -35,8 +35,6 @@ const copy = {
     current: '当前曲谱',
     assistant: '创作助手',
     attachment: '吉他 · 第 2–3 小节',
-    overview: '创作流程概览',
-    scrollCue: '向下看选段修改',
     workflow: '曲谱创作流程',
     steps: {
       compose: {
@@ -81,8 +79,6 @@ const copy = {
     current: 'Current score',
     assistant: 'Music assistant',
     attachment: 'Guitar · Bars 2–3',
-    overview: 'Composition workflow overview',
-    scrollCue: 'Scroll to revise a passage',
     workflow: 'Composition workflow',
     steps: {
       compose: {
@@ -252,6 +248,9 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
     if (!container || !chapters || !panel || typeof window.matchMedia !== 'function') return;
 
     const media = window.matchMedia(storyMedia);
+    const tabs = panel.querySelector('[role="tablist"]');
+    const wide = window.matchMedia('(min-width: 901px)');
+    const orientTabs = () => tabs?.setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
     const markers = Array.from(chapters.children);
     let frame: number | undefined;
     let readingStep: number | undefined;
@@ -335,6 +334,8 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
 
     syncMode();
     media.addEventListener('change', syncMode);
+    orientTabs();
+    wide.addEventListener('change', orientTabs);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('scrollend', onScrollEnd);
     window.addEventListener('resize', schedule);
@@ -342,6 +343,7 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame);
       media.removeEventListener('change', syncMode);
+      wide.removeEventListener('change', orientTabs);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('scrollend', onScrollEnd);
       window.removeEventListener('resize', schedule);
@@ -393,7 +395,10 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = steps.length;
+    const vertical = event.currentTarget.closest('[role="tablist"]')?.getAttribute('aria-orientation') === 'vertical';
     const next = {
+      ArrowUp: vertical ? (index + count - 1) % count : undefined,
+      ArrowDown: vertical ? (index + 1) % count : undefined,
       ArrowLeft: (index + count - 1) % count,
       ArrowRight: (index + 1) % count,
       Home: 0,
@@ -404,9 +409,6 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
     selectStep(next, false);
     document.getElementById(tabId(next))?.focus();
   }
-
-  const { id: currentId, icon: CurrentIcon } = steps[active]!;
-  const currentStep = text.steps[currentId];
 
   return <>
     <noscript>
@@ -421,32 +423,28 @@ export function WorkflowShowcase({ locale = 'zh-CN' }: { locale?: SiteLocale }) 
         {steps.map(step => <div key={step.id} />)}
       </div>
       <div className={styles.exhibit}>
-        <aside className={styles.narrative} aria-label={text.overview}>
-          <div key={currentId} className={styles.chapterCopy} data-animate={animate || undefined}>
-            <span className={styles.chapterIcon}><CurrentIcon size={20} aria-hidden="true" /></span>
-            <h3>{currentStep.title}</h3>
-            <p>{currentStep.description}</p>
-            {active === 0 && <span className={styles.scrollCue}><ArrowDown size={14} aria-hidden="true" />{text.scrollCue}</span>}
-          </div>
-        </aside>
         <div className={styles.stage} ref={stage}>
           <div className={styles.tabs} role="tablist" aria-label={text.workflow} style={{ '--active-step': active } as CSSProperties}>
             {steps.map(({ id, icon: Icon }, index) => (
-              <Button
-                key={id}
-                id={tabId(index)}
-                variant="ghost"
-                className={styles.tab}
-                role="tab"
-                aria-selected={active === index}
-                aria-controls={panelId(index)}
-                tabIndex={active === index ? 0 : -1}
-                onClick={event => selectStep(index, event.detail > 0)}
-                onKeyDown={event => navigate(event, index)}
-              >
-                <Icon size={17} aria-hidden="true" />
-                {text.steps[id].tab}
-              </Button>
+              <div key={id} className={styles.step} role="presentation">
+                <Button
+                  id={tabId(index)}
+                  variant="ghost"
+                  className={styles.tab}
+                  role="tab"
+                  aria-selected={active === index}
+                  aria-label={text.steps[id].tab}
+                  aria-describedby={`${tabId(index)}-note`}
+                  aria-controls={panelId(index)}
+                  tabIndex={active === index ? 0 : -1}
+                  onClick={event => selectStep(index, event.detail > 0)}
+                  onKeyDown={event => navigate(event, index)}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{text.steps[id].tab}</span>
+                </Button>
+                <span id={`${tabId(index)}-note`} className={styles.stepNote}>{text.steps[id].description}</span>
+              </div>
             ))}
           </div>
           <div className={styles.panels}>

@@ -1,5 +1,5 @@
 .walkthrough {
-  margin-top: clamp(32px, 3.5vw, 54px);
+  padding-bottom: 16px;
   padding-top: clamp(18px, 2vw, 28px);
   border-top: 1px solid var(--line);
 }
@@ -13,8 +13,8 @@
 }
 .heading h3 {
   margin: 8px 0 0;
-  font: 540 var(--subheading-size)/1.09 var(--font-editorial);
-  letter-spacing: -.05em;
+  font: 560 var(--subheading-size)/1.12 var(--font-sans);
+  letter-spacing: -.032em;
   text-wrap: balance;
 }
 .format, .byline { max-width: 100%; color: var(--muted); font: 550 .8rem/1.5 var(--font-sans); text-wrap: balance; }

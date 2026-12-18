@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type MouseEvent } from 'react';
-import { ArrowDownToLine, Play } from 'lucide-react';
+import { ArrowDownToLine, ChevronDown, CirclePlay, Play } from 'lucide-react';
 import { demo } from '../lib/demo';
 import type { SiteLocale } from '../lib/locale';
 import styles from './desktop-walkthrough.module.css';
@@ -12,7 +12,8 @@ const videoLoadHints = { loading: 'lazy', preload: 'none' } as const;
 
 const copy = {
   'zh-CN': {
-    title: '循环与恢复', format: 'OpenMusic 0.0.2 · macOS 开发版实录',
+    title: '循环与恢复', format: 'OpenMusic 0.0.2 · macOS 开发版实录 · 早期编曲',
+    watch: '看桌面演示，循环两小节再恢复原版',
     duration: '16.8 秒', chapters: '跳到操作', zoom: '放大操作区',
     download: '下载 MP4', error: '这段实录未能在页面中播放。你可以阅读操作步骤，或下载 MP4。',
     steps: [
@@ -22,7 +23,8 @@ const copy = {
     ],
   },
   en: {
-    title: 'Loop and restore', format: 'OpenMusic 0.0.2 · macOS dev recording',
+    title: 'Loop and restore', format: 'OpenMusic 0.0.2 · macOS dev recording · Earlier arrangement',
+    watch: 'Watch the desktop demo · Loop two bars and restore the original',
     duration: '16.8 sec', chapters: 'Jump to a step', zoom: 'Focus on the workspace',
     download: 'Download the MP4', error: 'This recording could not play here. Read the steps or download the MP4.',
     steps: [
@@ -68,7 +70,7 @@ export function DesktopWalkthrough({ locale }: { locale: SiteLocale }) {
     }
   }
 
-  return <section id="desktop-walkthrough" tabIndex={-1} className={styles.walkthrough} aria-labelledby="desktop-walkthrough-title">
+  const recording = <section id="desktop-walkthrough" tabIndex={-1} className={styles.walkthrough} aria-labelledby="desktop-walkthrough-title">
     <header className={styles.heading}>
       <div>
         <p className={styles.format}>{text.format}</p>
@@ -122,4 +124,15 @@ export function DesktopWalkthrough({ locale }: { locale: SiteLocale }) {
       </div>
     </div>
   </section>;
+
+  // A direct #desktop-walkthrough link can open the disclosure before hydration.
+  return <details className="walkthrough-disclosure" suppressHydrationWarning onToggle={event => {
+    if (event.currentTarget.open) return;
+    attempt.current++;
+    pendingStart.current = null;
+    videoRef.current?.pause();
+  }}>
+    <summary><CirclePlay size={21} aria-hidden="true" />{text.watch}<ChevronDown size={17} aria-hidden="true" /></summary>
+    {recording}
+  </details>;
 }

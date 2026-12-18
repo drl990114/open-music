@@ -101,6 +101,22 @@ it('switches through the workflow with arrows, Home and End and preserves tab fo
   expect(tabs().map(tab => tab.tabIndex)).toEqual([0, -1, -1]);
 });
 
+it('navigates the vertical desktop steps with up and down even with reduced motion', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(min-width: 901px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }));
+  await act(async () => root.render(<WorkflowShowcase key="wide" />));
+  expect(container.querySelector('[role="tablist"]')?.getAttribute('aria-orientation')).toBe('vertical');
+  const [compose, edit, compare] = tabs();
+  await key(compose!, 'ArrowDown');
+  expect(document.activeElement).toBe(edit);
+  await key(edit!, 'ArrowDown');
+  expect(document.activeElement).toBe(compare);
+  await key(compare!, 'ArrowUp');
+  expect(document.activeElement).toBe(edit);
+  expect(document.getElementById(edit!.getAttribute('aria-describedby')!)?.textContent).toBeTruthy();
+});
+
 it('shows the difference between the original notes and candidate without editing the original', async () => {
   await act(async () => tabs()[2]!.click());
   const panel = visiblePanel();
@@ -130,7 +146,7 @@ it('translates workflow controls while preserving the selected comparison', asyn
   await act(async () => tabs()[2]!.click());
   await act(async () => root.render(<WorkflowShowcase locale="en" />));
   expect(container.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Composition workflow');
-  expect(tabs().map(tab => tab.textContent)).toEqual(['Compose', 'Revise', 'Compare']);
+  expect(tabs().map(tab => tab.getAttribute('aria-label'))).toEqual(['Compose', 'Revise', 'Compare']);
   expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
   const comparison = visiblePanel().querySelector('[aria-label="Compare score versions"]');
   expect(comparison?.querySelector('[aria-pressed="true"]')?.textContent).toBe('Candidate');
@@ -150,6 +166,7 @@ it('follows scroll chapters in both directions without replacing focused control
   });
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => { frames.delete(frame); });
   await act(async () => root.render(<WorkflowShowcase key="desktop" />));
+  expect(container.querySelector('[role="tablist"]')?.getAttribute('aria-orientation')).toBe('vertical');
   const rail = container.querySelector('[data-story-markers]')!;
   vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue({ top: 80, bottom: 900 } as DOMRect);
   const markers = Array.from(rail.children);
@@ -180,13 +197,13 @@ it('follows scroll chapters in both directions without replacing focused control
   expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
 
   await act(async () => tabs()[2]!.click());
-  expect(container.querySelector('aside h3')?.textContent).toBe('比较与采用');
+  expect(container.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')).toBe('比较与采用');
   await scrollTo(1);
   expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
   await scrollTo(2);
   await scrollTo(1);
   expect(visiblePanel().textContent).toContain('吉他 · 第 2–3 小节');
-  expect(container.querySelector('aside h3')?.textContent).toBe('选段修改');
+  expect(container.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')).toBe('选段修改');
   await scrollTo(2);
   const original = visiblePanel().querySelector<HTMLButtonElement>('[aria-pressed=false]')!;
   original.focus();
