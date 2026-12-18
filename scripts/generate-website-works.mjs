@@ -32,8 +32,11 @@ try {
     const settings = new Settings();
     const source = await readFile(join(root, 'public/sample', slug, slug + '.gp'));
     const score = importer.ScoreLoader.loadScoreFromBytes(source, settings);
-    score.title = notes['zh-CN'].title;
-    const gp = new exporter.Gp7Exporter().export(score, settings);
+    let gp = source;
+    if (score.title !== notes['zh-CN'].title) {
+      score.title = notes['zh-CN'].title;
+      gp = new exporter.Gp7Exporter().export(score, settings);
+    }
     const song = await importGuitarPro(gp);
     const mix = song.parts.map(part => ({ partId: part.partId, volume: part.midiVolume ?? part.volume ?? 100, muted: false, solo: false }));
     const wav = await renderScoreWav(song, { soundfont: bank, gain: defaultSoundfont.gain, sampleRate: 44100, mix });

@@ -6,14 +6,14 @@ import styles from './work-score-excerpt.module.css';
 
 const excerpts = [
   {
-    slug: 'watertower-last-train', bars: '25–26', meter: '7/8', height: 122, compactHeight: 208,
+    slug: 'watertower-last-train', bars: '25–26', meter: '7/8', height: 146, compactHeight: 256,
     'zh-CN': {
       part: '小号', alt: '第 25–26 小节的小号五线谱，速度为 105 BPM，拍号变为 7/8',
-      note: '第 25 小节按 3 + 2 + 2 数，前两个音占三格。第 26 小节最后两格休止。',
+      note: '按 3 + 2 + 2 数。小号先从 A 跳到 D。第 25 小节末，贝斯用两个十六分音符 G♯、A 走向下一小节的 B♭。',
     },
     en: {
       part: 'Trumpet', alt: 'Trumpet in bars 25–26, where the score changes to 7/8 at 105 BPM',
-      note: 'Count bar 25 in groups of 3 + 2 + 2. The first two notes span three eighths. Rest for the last two eighths of bar 26.',
+      note: 'Count 3 + 2 + 2. The trumpet leaps from A to D. Listen for two sixteenths in the bass at the end of bar 25, G♯ and A leading into B♭.',
     },
   },
 ] as const;

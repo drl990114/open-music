@@ -16,7 +16,9 @@ it.each(workPartScores)('cuts all three recordings of $slug at the printed score
   const first = bars[firstIndex]!;
   const last = bars[firstIndex + 1]!;
   expect(last.sourceMeasure).toBe(first.sourceMeasure + 1);
-  const [start, end] = [64, 68];
+  const work = scoreWorks.find(work => work.slug === piece.slug)!;
+  const [start, end] = [48, 52];
+  expect(work.cueSeconds).toBe(start);
   expect(first.start / 1000).toBeCloseTo(start, 9);
   expect(last.end / 1000).toBeCloseTo(end, 9);
   const startFrame = Math.round(start * 44100);
@@ -43,7 +45,6 @@ it.each(workPartScores)('cuts all three recordings of $slug at the printed score
     }
   }
 
-  const work = scoreWorks.find(work => work.slug === piece.slug)!;
   const preview = await fromWebsite(`/works/${piece.slug}-excerpt.mp3`);
   expect(preview.includes(`Excerpt at ${work.cueSeconds}s. Guitar Pro SHA-256: ${hash}`)).toBe(true);
 });

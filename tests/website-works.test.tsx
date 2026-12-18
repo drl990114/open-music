@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { importer, Settings } from '@coderline/alphatab/core';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -6,21 +7,46 @@ import { expect, it } from 'vitest';
 import { CollectionShelf } from '../apps/website/src/components/collection-shelf';
 import { WorkDetail, WorksPage } from '../apps/website/src/components/works-page';
 import { demo } from '../apps/website/src/lib/demo';
-import { scoreWorks, works, yue2Song } from '../apps/website/src/lib/works';
-import { importGuitarPro } from '../packages/importers/src/guitar-pro';
+import { scoreWorks, waterTowerScore, works, yue2Song } from '../apps/website/src/lib/works';
+import { compilePerformance } from '../packages/engine/src/independent/performance';
+import type { SongDocument } from '../packages/engine/src/model/score';
+import { convertScore, importGuitarPro } from '../packages/importers/src/guitar-pro';
 import { importYue2Abc } from '../packages/importers/src/yue2-abc';
 
-it.each(scoreWorks)('matches the $slug recordings to the retitled score from the original arrangement', async work => {
+it.each(scoreWorks)('matches the $slug recordings and credits to the editable score', async work => {
   const original = await readFile(new URL(`../public/sample/${work.slug}/${work.slug}.gp`, import.meta.url));
   const [gp, mp3, excerpt] = await Promise.all(['.gp', '.mp3', '-excerpt.mp3'].map(extension =>
     readFile(new URL(`../apps/website/public/works/${work.slug}${extension}`, import.meta.url))));
   const [source, song] = await Promise.all([importGuitarPro(original), importGuitarPro(gp)]);
   expect(song).toEqual({ ...source, title: work.notes['zh-CN'].title });
+  if (source.title === song.title) expect(gp.equals(original)).toBe(true);
   expect(song.parts).toHaveLength(work.tracks);
   expect(song.parts[0].measures).toHaveLength(work.bars);
   const scoreId = createHash('sha256').update(gp).digest('hex');
   expect(mp3.includes(scoreId)).toBe(true);
   expect(excerpt.includes(`Excerpt at ${work.cueSeconds}s. Guitar Pro SHA-256: ${scoreId}`)).toBe(true);
+});
+
+it('keeps the Distant Lights parts, mixed meters and composer in sync across JSON, alphaTex and Guitar Pro', async () => {
+  const { slug, model } = waterTowerScore;
+  const path = new URL(`../public/sample/${slug}/`, import.meta.url);
+  const source: SongDocument = JSON.parse(await readFile(new URL('song.json', path), 'utf8'));
+  const tex = new importer.AlphaTexImporter();
+  tex.initFromString(await readFile(new URL(`${slug}.atex`, path), 'utf8'), new Settings());
+  const gp = await importGuitarPro(await readFile(new URL(`${slug}.gp`, path)));
+  const performedNotes = (score: SongDocument) => compilePerformance(score).events.flatMap(event =>
+    event.type === 'note' ? [[event.partId, event.tick, event.endTick, event.key, event.velocity]] : []);
+  expect(model).toBe('GPT-6.3 Astra');
+  expect(source.artist).toContain(model);
+  const notes = performedNotes(source);
+  for (const score of [convertScore(tex.readScore()), gp]) {
+    expect(score.artist).toBe(source.artist);
+    expect(performedNotes(score)).toEqual(notes);
+    const plan = compilePerformance(score);
+    expect(plan.bars).toHaveLength(76);
+    for (const bar of plan.bars.slice(0, 73)) expect(bar.end - bar.start).toBeCloseTo(2000);
+    expect(plan.tempos.map(tempo => tempo.bpm)).toEqual([90, 120, 105, 90, 120, 105, 120, 90, 84, 75, 60]);
+  }
 });
 
 it('opens the homepage demo using the Chinese score title in both locales', async () => {

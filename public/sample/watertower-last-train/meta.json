@@ -1,31 +1,32 @@
 {
-  "title": "末班车驶过水塔",
-  "artist": "AI 原创器乐",
+  "title": "远灯",
+  "artist": "OpenMusic · GPT-6.3 Astra",
   "songId": -1,
-  "revisionId": 2,
+  "revisionId": 3,
+  "source": "file",
   "defaultTrack": 0,
   "tracks": [
     {
       "partId": 0,
-      "name": "清音吉他 · 夜行分解",
+      "name": "清音吉他 · 涟漪",
       "instrumentId": 27,
       "instrument": "Electric Guitar (clean)"
     },
     {
       "partId": 1,
-      "name": "过载吉他 · 铁桥节奏",
-      "instrumentId": 29,
-      "instrument": "Overdriven Guitar"
+      "name": "失真吉他 · 潮汐",
+      "instrumentId": 30,
+      "instrument": "Distortion Guitar"
     },
     {
       "partId": 2,
-      "name": "指弹贝斯 · 轨枕",
+      "name": "指弹贝斯 · 低潮线",
       "instrumentId": 33,
       "instrument": "Electric Bass (finger)"
     },
     {
       "partId": 3,
-      "name": "鼓组 · 道岔",
+      "name": "鼓组 · 桨声",
       "instrumentId": 1024,
       "instrument": "Drums"
     },
@@ -37,13 +38,13 @@
     },
     {
       "partId": 5,
-      "name": "次中音萨克斯 · 回声",
+      "name": "次中音萨克斯 · 归帆",
       "instrumentId": 66,
       "instrument": "Tenor Sax"
     },
     {
       "partId": 6,
-      "name": "小提琴 · 河岸长线",
+      "name": "小提琴 · 海风",
       "instrumentId": 40,
       "instrument": "Violin"
     }

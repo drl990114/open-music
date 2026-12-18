@@ -52,10 +52,10 @@ export const yue2Song = {
 } as const satisfies WorkData & { kind: 'song'; chorus: readonly string[] };
 
 export const waterTowerScore = {
-  kind: 'score', slug: 'watertower-last-train', model: scoreModel, bars: 74, tracks: 7, cueSeconds: 64, duration: '3:00',
+  kind: 'score', slug: 'watertower-last-train', model: 'GPT-6.3 Astra', bars: 76, tracks: 7, cueSeconds: 48, duration: '2:34',
   notes: {
-    'zh-CN': { title: '远灯', genre: '室内摇滚', note: '小号与次中音萨克斯应答。第 25 小节跟着鼓点数三、二、二，听贝斯提前切入。', cue: '听七拍的转折' },
-    en: { title: 'Distant Lights', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade phrases. Count 3, 2, 2 with the drums in bar 25 and listen for the bass pickup.', cue: 'Hear the turn into 7/8' },
+    'zh-CN': { title: '远灯', genre: '室内摇滚', note: '同一句旋律，小号和次中音萨克斯轮流唱。第 25 小节转入七拍，跟着底鼓数三、二、二，听贝斯怎样把两小节连起来。', cue: '听七拍的转折' },
+    en: { title: 'Distant Lights', genre: 'Chamber rock', note: 'Trumpet and tenor sax trade the same tune. In bar 25, count 3, 2, 2 with the kick and listen for the bass run across the bar line.', cue: 'Hear the turn into 7/8' },
   },
 } as const satisfies WorkData & { kind: 'score'; bars: number; tracks: number };
 
