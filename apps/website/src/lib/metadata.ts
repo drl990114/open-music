@@ -4,30 +4,30 @@ import { homeCopy } from './home-copy';
 import { waterTowerScore, workPage, yue2Song } from './works';
 
 export const siteOrigin = 'https://www.open-music.art';
-export const homeViewport = { themeColor: '#241c22' };
-export const worksViewport = { themeColor: '#1a1719' };
-export const creditsViewport = { themeColor: '#f6f3e9' };
+export const homeViewport = { themeColor: '#fcfcf8' };
+export const worksViewport = { themeColor: '#101e22' };
+export const creditsViewport = { themeColor: '#ffffff' };
 
 const homeMetadata = {
   'zh-CN': {
-    title: 'OpenMusic — 用 LLM 写曲谱，用 YuE2-Turbo 写歌',
-    description: '用本地或云端大语言模型（LLM）创作可编辑的多轨曲谱，选中小节继续修改。连接自备的 YuE2-Turbo 音乐模型服务，将歌词和风格做成带人声的歌曲，保存为 FLAC。',
+    title: 'OpenMusic — 用 AI 练琴、写歌的开源本地音乐工作台',
+    description: '让本地或云端大语言模型按乐器和难度生成练习曲，或把灵感写成多轨曲谱。用自备的 YuE2-Turbo 音乐模型服务给歌词配唱。导入本地 Guitar Pro 曲谱，分轨试听、变速和循环跟练。',
   },
   en: {
-    title: 'OpenMusic — LLM scores and YuE2-Turbo songs',
-    description: 'Write editable multitrack scores and revise selected bars with a local or cloud LLM. Connect your own YuE2-Turbo service to turn lyrics and a style into songs with vocals.',
+    title: 'OpenMusic — Open-source music workspace for practice and songwriting',
+    description: 'Write custom exercises and multitrack scores with a local or cloud LLM. Set lyrics to music with your YuE2-Turbo service. Import Guitar Pro scores to solo, slow down and loop parts.',
   },
 } satisfies Record<SiteLocale, { title: string; description: string }>;
 
 const shareImageAlt = {
   'zh-CN': {
-    home: '晨曦中的山路旁印着 OpenMusic 标志和「写一段谱，做一首歌。」',
+    home: `OpenMusic「${homeCopy['zh-CN'].title.join('')}」右侧是一台带有银色唱臂的黑胶唱机。`,
     works: '「作品选集」旁交叠着两张封面，一张是雨夜的车窗，另一张是暮色中的水塔。',
     [workPage(yue2Song.slug)]: `雨滴挂在映着霓虹的车窗上，左侧印有曲名「${yue2Song.notes['zh-CN'].title}」。`,
     [workPage(waterTowerScore.slug)]: `黄昏的水塔立在列车灯光后方，左侧印有曲名「${waterTowerScore.notes['zh-CN'].title}」。`,
   },
   en: {
-    home: 'A winding road at sunrise with the OpenMusic logo and the words “Write a score. Make a song.”',
+    home: `OpenMusic, “${homeCopy.en.title.join(' ')}” and a turntable with a silver tonearm and a green Daybreak label.`,
     works: 'The words “Music collection” beside covers showing a rain-streaked train window and a water tower at dusk.',
     [workPage(yue2Song.slug)]: `Neon lights through a rain-streaked train window beside the title “${yue2Song.notes.en.title}”.`,
     [workPage(waterTowerScore.slug)]: `A water tower above the lights of a passing train at dusk beside the title “${waterTowerScore.notes.en.title}”.`,
