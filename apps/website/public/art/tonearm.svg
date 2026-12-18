@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="920" viewBox="0 0 224 920">
+  <defs>
+    <linearGradient id="steel">
+      <stop stop-color="#686966"/><stop offset=".04" stop-color="#c3c5bf"/>
+      <stop offset=".12" stop-color="#fcfcf8"/><stop offset=".26" stop-color="#f0f1ed"/>
+      <stop offset=".36" stop-color="#bcbfb9"/><stop offset=".5" stop-color="#deded9"/>
+      <stop offset=".64" stop-color="#969a98"/><stop offset=".73" stop-color="#515653"/>
+      <stop offset=".82" stop-color="#363d3c"/><stop offset=".94" stop-color="#8e938d"/>
+      <stop offset="1" stop-color="#464844"/>
+    </linearGradient>
+    <linearGradient id="carbon">
+      <stop stop-color="#090b0a"/><stop offset=".09" stop-color="#353736"/>
+      <stop offset=".21" stop-color="#555856"/><stop offset=".38" stop-color="#333634"/>
+      <stop offset=".6" stop-color="#1d201f"/><stop offset=".87" stop-color="#090b0b"/>
+      <stop offset="1" stop-color="#292b29"/>
+    </linearGradient>
+    <linearGradient id="brushed" x2="1" y2=".65">
+      <stop stop-color="#676e69"/><stop offset=".12" stop-color="#c9cbc4"/>
+      <stop offset=".38" stop-color="#f9f9f5"/><stop offset=".62" stop-color="#b2b7b2"/>
+      <stop offset=".81" stop-color="#90918f"/><stop offset="1" stop-color="#dfe1d8"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".38" y2="1">
+      <stop stop-color="#f3f5f2"/><stop offset=".45" stop-color="#bec4c0"/>
+      <stop offset=".53" stop-color="#60655f"/><stop offset="1" stop-color="#0e1311"/>
+    </linearGradient>
+    <pattern id="ridges" width="4" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0v6" stroke="#000" stroke-width="1"/><path d="M2 0v6" stroke="#fff" stroke-opacity=".35"/>
+    </pattern>
+    <pattern id="scale" width="12" height="12" patternUnits="userSpaceOnUse">
+      <path d="M3 0v11M9 0v6" stroke="#f8f7ec" stroke-width="1.7"/>
+    </pattern>
+    <g id="screw">
+      <circle r="8" fill="#121513" stroke="url(#rim)" stroke-width="2"/>
+      <circle r="6" fill="url(#brushed)"/>
+      <path d="M-5 3 5-3" stroke="#2f322e" stroke-width="2.5"/>
+    </g>
+  </defs>
+  <!-- Counterweight and calibrated tracking force dial -->
+  <rect x="90" y="7" width="44" height="158" rx="5" fill="url(#steel)"/>
+  <rect x="57" y="24" width="110" height="70" rx="6" fill="url(#carbon)" stroke="#191b19" stroke-width="2"/>
+  <rect x="57" y="26" width="110" height="9" fill="url(#ridges)"/>
+  <path d="M60 25h102" stroke="#e8ebe6"/>
+  <rect x="54" y="65" width="116" height="13" fill="url(#steel)"/>
+  <rect x="54" y="65" width="116" height="13" fill="url(#ridges)"/>
+  <rect x="60" y="81" width="104" height="23" rx="3" fill="url(#carbon)" stroke="#101312" stroke-width="2"/>
+  <rect x="64" y="89" width="96" height="13" fill="url(#scale)"/>
+  <path d="M112 108v13" stroke="#101616" stroke-width="3"/>
+  <!-- Gimbal centred at 112,192 -->
+  <rect x="95" y="190" width="34" height="117" rx="4" fill="url(#carbon)"/>
+  <rect x="43" y="157" width="138" height="70" rx="10" fill="url(#brushed)" stroke="url(#rim)" stroke-width="3"/>
+  <path d="M49 164h126v57H49z" fill="#030605"/>
+  <rect x="36" y="167" width="152" height="50" rx="8" fill="url(#steel)" transform="rotate(90 112 192)"/>
+  <rect x="86" y="125" width="52" height="134" rx="5" fill="url(#carbon)"/>
+  <circle cx="112" cy="192" r="55" fill="#191b19" stroke="url(#rim)" stroke-width="5"/>
+  <circle cx="112" cy="192" r="44" fill="url(#brushed)" stroke="#000" stroke-width="3"/>
+  <circle cx="112" cy="192" r="37" fill="none" stroke="#696d69"/>
+  <circle cx="112" cy="192" r="31" fill="url(#brushed)" stroke="#fbfbf9"/>
+  <use href="#screw" x="55" y="192"/><use href="#screw" x="169" y="192"/>
+  <use href="#screw" x="112" y="192"/>
+  <!-- Tube, locking collar and offset cartridge -->
+  <rect x="100" y="276" width="24" height="510" fill="url(#steel)" stroke="#3a3c3966"/>
+  <path d="M102 288v476" stroke="#fff" stroke-width="2"/>
+  <rect x="94" y="267" width="36" height="33" rx="3" fill="url(#carbon)"/>
+  <rect x="95" y="292" width="34" height="5" fill="url(#steel)"/>
+  <rect x="95" y="733" width="34" height="55" rx="4" fill="url(#carbon)" stroke="#0d100f" stroke-width="2"/>
+  <rect x="95" y="742" width="34" height="19" fill="url(#ridges)"/>
+  <rect x="94" y="764" width="36" height="6" fill="url(#steel)"/>
+  <g transform="rotate(20 112 782)">
+    <rect x="93" y="801" width="40" height="76" rx="4" fill="#103e33"/>
+    <path d="M94 863h36v11H94z" fill="#9fefe0"/>
+    <path d="M98 774h27l14 26v61H85v-60Z" fill="#141917" stroke="#121414" stroke-width="2"/>
+    <path d="M98 774h27l12 26v56H85v-56Z" fill="url(#carbon)" stroke="url(#rim)" stroke-width="2"/>
+    <path d="M105 787v24m14-24v24" stroke="#111" stroke-width="6" stroke-linecap="round"/>
+    <path d="M135 818h8l47-12q12-1 10 9l-59 15h-6z" fill="#181a19" stroke="#121313"/>
+    <path d="m137 819 52-13q8-1 10 4" stroke="#afb4af" fill="none" stroke-width="2"/>
+    <path d="M97 822v20m28-20v20" stroke="#090e0c" stroke-width="10" stroke-linecap="round"/>
+    <use href="#screw" x="97" y="832"/><use href="#screw" x="125" y="832"/>
+  </g>
+</svg>

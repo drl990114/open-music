@@ -8,7 +8,7 @@ const interactive = 'a[href], button, summary, input, select, textarea, [tabinde
 function observeNavigation(root: HTMLElement) {
   const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.main-nav a[href^="#"]'));
   const initialLocations = links.map(link => link.getAttribute('aria-current'));
-  const sections = Array.from(root.querySelectorAll<HTMLElement>('main > section[id]')).reverse();
+  const sections = Array.from(root.querySelectorAll<HTMLElement>('main > section[id], .site-hero > #listen')).reverse();
   if (!sections.length) return;
   const header = root.querySelector<HTMLElement>('.site-header');
   const footer = root.querySelector<HTMLElement>('.site-footer');

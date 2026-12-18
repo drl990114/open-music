@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { PracticeRecording } from './practice-recording';
+import { ScenarioHeading } from './scenario-heading';
 import styles from './practice-examples.module.css';
 import { CopyText } from './copy-text';
 import { sitePath, type SiteLocale } from '../lib/locale';
@@ -16,9 +17,10 @@ const instruments = {
 const copy = {
   'zh-CN': {
     title: '从八小节练起',
-    intro: '下载曲谱，导入桌面版后就能放慢练习。',
-    credits: '音源与署名', variation: '用 AI 改编',
-    how: '在「创作助手 → 技能 → 多轨写谱」选好乐器，粘贴提示词。',
+    intro: '吉他换弦总慢半拍？弹钢琴时双手合不上？把乐器、水平和难点告诉 AI，让它为你量身写一段练习曲。',
+    tryIt: '先听一段，再把提示词里的速度和难度换成适合自己的。',
+    credits: '音源与署名', variation: '查看并复制 AI 练习曲提示词',
+    how: '在桌面版「创作助手 → 技能 → 多轨写谱」选好乐器，粘贴提示词，按需调整后生成。',
     promptLabel: '写谱提示词',
     labels: { copy: '复制提示词', copied: '已复制', failed: '请使用系统复制命令复制上方提示词。' },
     exercises: {
@@ -44,9 +46,10 @@ const copy = {
   },
   en: {
     title: 'Eight-bar studies',
-    intro: 'Download a score and import it in the app to slow it down.',
-    credits: 'Recording credits', variation: 'Write a variation with AI',
-    how: 'Open Music assistant → Skills → Compose a multitrack score. Choose an instrument and paste the prompt.',
+    intro: 'Losing time when you switch strings? Tell AI your instrument, level and the technique you want to work on. Get a study built around that one skill.',
+    tryIt: 'Listen to an example, then adapt the tempo and difficulty in its prompt.',
+    credits: 'Recording credits', variation: 'View and copy the AI exercise prompt',
+    how: 'In the desktop app, open Music assistant → Skills → Compose a multitrack score. Choose an instrument and personalize the prompt before generating.',
     promptLabel: 'Score prompt',
     labels: { copy: 'Copy prompt', copied: 'Copied', failed: 'Use your system’s Copy command to copy the prompt above.' },
     exercises: {
@@ -93,12 +96,14 @@ function InstrumentStudy({ instrument }: { instrument: Instrument }) {
 }
 
 export function PracticeExamples({ locale }: { locale: SiteLocale }) {
-  const { title, intro, exercises, labels, promptLabel, credits, variation, how } = copy[locale];
+  const { title, intro, tryIt, exercises, labels, promptLabel, credits, variation, how } = copy[locale];
 
-  return <section id="practice" className="site-container site-section practice-section" aria-labelledby="practice-title">
+  return <section id="practice" className="site-container site-section split-section practice-section" aria-labelledby="practice-title">
     <div className="section-lead" data-reveal="0">
-      <h2 id="practice-title">{title}</h2>
+      <ScenarioHeading section="practice" locale={locale} title={title} />
       <p>{intro}</p>
+      <p>{tryIt}</p>
+      <Link id="practice-recording-credits" className={styles.credits} href={sitePath(locale, 'credits') + '#practice-credits'}>{credits}</Link>
     </div>
     <div className={styles.catalog}>
       {(['guitar', 'bass', 'piano'] as const).map((instrument, index) => {
@@ -106,7 +111,7 @@ export function PracticeExamples({ locale }: { locale: SiteLocale }) {
         const promptId = `practice-prompt-${instrument}`;
         const exercise = exercises[instrument];
         const titles = exampleTitles.practice[instrument];
-        return <details className={styles.exercise} key={instrument} id={`practice-${instrument}`} data-reading-section="" name="openmusic-practice-study" open={index === 0}>
+        return <details className={styles.exercise} data-reveal={index * 45} key={instrument} id={`practice-${instrument}`} data-reading-section="" name="openmusic-practice-study" open={index === 0}>
           <summary>
             <h3 className={styles.summary}>
               <InstrumentStudy instrument={instrument} />
@@ -138,6 +143,5 @@ export function PracticeExamples({ locale }: { locale: SiteLocale }) {
         </details>;
       })}
     </div>
-    <Link id="practice-recording-credits" className={styles.credits} href={sitePath(locale, 'credits') + '#practice-credits'}>{credits}</Link>
   </section>;
 }

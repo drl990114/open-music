@@ -1,28 +1,36 @@
 'use client';
 
-import Image from 'next/image';
-import { createContext, memo, useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { AudioLines, ChevronDown, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, AudioLines, ChevronDown, Guitar, ListMusic, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
 import { Button } from '@openmusic/ui';
-import { cueRange, demo, demoCues, formatDemoTime } from '../lib/demo';
+import { cueRange, demo, demoCues, formatDemoTime, secondsPerBar } from '../lib/demo';
+import score from '../lib/demo-score.json';
 import { preloadVisibleRecording } from '../lib/media-preload';
-import type { SiteLocale } from '../lib/locale';
+import { sitePath, type SiteLocale } from '../lib/locale';
+import { homeCopy } from '../lib/home-copy';
+import { isRecordingActivation } from './use-recording-link';
+import { HeroRecording } from './hero-recording';
 import './sample-player-motion.css';
 
 const copy = {
   'zh-CN': {
     title: demo.titles['zh-CN'],
     genre: '摇滚器乐',
-    arrangement: '编曲',
+    bass: '拨片贝斯',
+    tip: '点击小节试听',
+    playBar: (bar: number) => `从第 ${bar} 小节播放`,
+    arrangement: '作曲与编曲',
+    parts: '拨片贝斯、主音吉他、失真吉他、鼓组与清音吉他',
     tracks: '音轨',
     bars: '小节',
-    description: '第 5 小节，吉他连弹三个上行音。最后一遍副歌里，这句旋律高了一个八度。',
+    description: '贝斯和底鼓一起落在第一拍。听两下低 F♯ 之后，贝斯怎样抢在第三拍前切到 E。第三小节，失真吉他加入。',
     guide: '段落导听',
-    cueAction: '从这里试听',
+    cueAction: { bridge: '听桥段', bass: '听贝斯', guitar: '听吉他' },
     cues: {
-      bridge: ['舒缓桥段', '风琴从 B 降到 A、G。第 26 小节第三拍，吉他反向弹回去。'],
-      bass: ['贝斯展示', '贝斯从低 E 跳高八度。第 30 小节第三拍，贝斯和底鼓一起落下。'],
-      guitar: ['吉他独奏', '第 36 小节，吉他把 A 推到 B，一串通鼓带回副歌。'],
+      bridge: ['舒缓桥段', '副歌的长音还在响。听清音吉他的最高音从 F♯ 降到 F、E，鼓手改在第二、四拍轻敲鼓边。'],
+      bass: ['贝斯展示', '开头的乐句回来了。第 35 小节，贝斯从 D 爬到高音 C♯，再折回 A。'],
+      guitar: ['吉他独奏', '吉他先把开头乐句里的 F♯ 拉长。第 43 小节，听它把 E 推到 F♯，接着一串通鼓带回副歌。'],
     },
     play: '播放示范曲',
     playKey: '播放',
@@ -53,16 +61,20 @@ const copy = {
   en: {
     title: demo.titles.en,
     genre: 'Instrumental rock',
-    arrangement: 'Arranged with',
+    bass: 'Picked bass',
+    tip: 'Select a bar to play',
+    playBar: (bar: number) => `Play from bar ${bar}`,
+    arrangement: 'Composed and arranged with',
+    parts: 'Picked bass, lead guitar, distorted rhythm guitar, drums and clean guitar',
     tracks: 'Tracks',
     bars: 'Bars',
-    description: 'The three rising guitar notes in bar 5 return an octave higher in the final chorus.',
+    description: 'Bass and kick land together. Listen for two low F♯s and a shift to E just ahead of beat three. Distorted guitars come in on bar three.',
     guide: 'Listening guide',
-    cueAction: 'Play from here',
+    cueAction: { bridge: 'Play bridge from', bass: 'Play bass from', guitar: 'Play guitar from' },
     cues: {
-      bridge: ['Quiet bridge', 'The organ descends B–A–G. The guitar reverses it on beat three of bar 26.'],
-      bass: ['Bass break', 'The bass jumps an octave from low E and meets the kick on beat three of bar 30.'],
-      guitar: ['Guitar solo', 'A bend from A to B in bar 36 and a tom fill lead back to the chorus.'],
+      bridge: ['Quiet bridge', 'The lead rings out from the chorus. The clean guitar’s top note falls from F♯ to F to E over rim clicks on two and four.'],
+      bass: ['Bass break', 'The opening riff returns. In bar 35, the bass climbs from D to a high C♯, then turns back down to A.'],
+      guitar: ['Guitar solo', 'The lead holds the F♯ from the opening hook. Listen for the bend from E to F♯ in bar 43 and the tom fill that leads back into the chorus.'],
     },
     play: 'Play demo',
     playKey: 'Play',
@@ -93,7 +105,9 @@ const copy = {
 } as const;
 
 const Waveform = memo(function Waveform() {
-  const bars = demo.envelope.map((height, index) => <i key={index} style={{ height: `${height}%` }} />);
+  const bars = demo.envelope.map((height, index) => <i key={index} style={{
+    height: `${height}%`, '--wave-delay': `${Math.round(index * 450 / demo.envelope.length)}ms`,
+  } as CSSProperties} />);
   return <div className="sample-waveform" aria-hidden="true">
     <div className="sample-waveform-bars">{bars}</div>
     <div className="sample-waveform-bars sample-waveform-played">{bars}</div>
@@ -102,6 +116,11 @@ const Waveform = memo(function Waveform() {
 
 function progressPercent(time: number, duration: number) {
   return `${Math.min(100, Math.max(0, time / duration * 100))}%`;
+}
+
+function scoreBarAt(time: number) {
+  // Match millisecond MP3 fragments and keep the last bar through the reverb tail.
+  return Math.min(score.bars.length - 1, Math.floor((time + .0005) / secondsPerBar));
 }
 
 const seekSeconds: Record<string, number> = {
@@ -115,7 +134,6 @@ function usePlayback(locale: SiteLocale) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const deckRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
-  const heroTimelineRef = useRef<HTMLDivElement>(null);
   const scrubPointer = useRef<number | null>(null);
   const requestRef = useRef(0);
   const pendingRef = useRef(false);
@@ -143,11 +161,9 @@ function usePlayback(locale: SiteLocale) {
 
   useEffect(() => {
     const audio = audioRef.current;
-    const hero = heroTimelineRef.current;
-    const stopMetadata = audio && hero && preloadVisibleRecording(audio, hero);
-    const stopPreload = audio && preloadVisibleRecording(audio, audio.closest('.sample-console') ?? audio, 'auto');
+    const timeline = timelineRef.current;
+    const stopPreload = audio && timeline && preloadVisibleRecording(audio, timeline);
     return () => {
-      stopMetadata?.();
       stopPreload?.();
       requestRef.current += 1;
       pendingRef.current = false;
@@ -160,18 +176,21 @@ function usePlayback(locale: SiteLocale) {
     const timeline = timelineRef.current;
     const audio = audioRef.current;
     if (!deck || !timeline || !audio) return;
-    const timelines = heroTimelineRef.current ? [timeline, heroTimelineRef.current] : [timeline];
-    const animatedElements = [deck, ...timelines];
+    const animatedElements = [deck, timeline];
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let frame: number | undefined;
 
-    // Native timeupdate drives the accessible control and timestamp. Between those
-    // events only the visible, decorative playhead needs frame-rate updates.
+    // The playhead moves every frame. Turn the score on the beat even if the
+    // browser's next timeupdate is a fraction of a second away.
+    let lastBar = scoreBarAt(audio.currentTime);
     const paintProgress = () => {
       if (scrubPointer.current === null && Number.isFinite(audio.duration) && audio.duration > 0) {
-        const progress = progressPercent(audio.currentTime, audio.duration);
-        for (const element of timelines) {
-          if (element.dataset.inView === 'true') element.style.setProperty('--sample-progress', progress);
+        const time = audio.currentTime;
+        timeline.style.setProperty('--sample-progress', progressPercent(time, audio.duration));
+        const bar = scoreBarAt(time);
+        if (bar !== lastBar) {
+          lastBar = bar;
+          setCurrentTime(time);
         }
       }
       frame = requestAnimationFrame(paintProgress);
@@ -181,7 +200,7 @@ function usePlayback(locale: SiteLocale) {
       animatedElements.forEach(element => { element.dataset.pageVisible = String(!document.hidden); });
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
-      if (playbackActive && !document.hidden && !reduced?.matches && timelines.some(element => element.dataset.inView === 'true')) {
+      if (playbackActive && !document.hidden && !reduced?.matches && timeline.dataset.inView === 'true') {
         paintProgress();
       }
     };
@@ -295,76 +314,75 @@ function usePlayback(locale: SiteLocale) {
     setCurrentTime(audioRef.current?.currentTime ?? 0);
   }
 
-  function timeline(ref: RefObject<HTMLDivElement | null>) {
-    return (
-      <div
-        ref={ref}
-        className="sample-timeline"
-        style={{ '--sample-progress': progressPercent(position, duration) } as CSSProperties}
-        onPointerMove={event => {
-          if (event.pointerType !== 'mouse' || !canSeek) return;
-          const timeline = event.currentTarget;
-          const bounds = timeline.getBoundingClientRect();
-          if (!bounds.width) return;
-          const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-          timeline.style.setProperty('--sample-hover', `${fraction * 100}%`);
-          timeline.dataset.previewTime = formatDemoTime(fraction * duration);
+  const timeline = (
+    <div
+      ref={timelineRef}
+      className="sample-timeline"
+      style={{ '--sample-progress': progressPercent(position, duration) } as CSSProperties}
+      onPointerMove={event => {
+        if (event.pointerType !== 'mouse' || !canSeek) return;
+        const timeline = event.currentTarget;
+        const bounds = timeline.getBoundingClientRect();
+        if (!bounds.width) return;
+        const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+        timeline.style.setProperty('--sample-hover', `${fraction * 100}%`);
+        timeline.dataset.previewTime = formatDemoTime(fraction * duration);
+      }}
+      onPointerLeave={event => { delete event.currentTarget.dataset.previewTime; }}
+    >
+      <Waveform />
+      <input
+        className="sample-progress"
+        aria-label={text.progress}
+        aria-valuetext={text.elapsed(formatDemoTime(position), formatDemoTime(duration))}
+        type="range"
+        min={0}
+        max={duration}
+        step="any"
+        value={Math.min(position, duration)}
+        disabled={!canSeek}
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          // Let the native range capture its thumb. Capturing the input
+          // itself prevents WebKit from tracking subsequent drag moves.
+          scrubPointer.current = event.pointerId;
+          setScrubTime(event.currentTarget.valueAsNumber);
         }}
-        onPointerLeave={event => { delete event.currentTarget.dataset.previewTime; }}
-      >
-        <Waveform />
-        <input
-          className="sample-progress"
-          aria-label={text.progress}
-          aria-valuetext={text.elapsed(formatDemoTime(position), formatDemoTime(duration))}
-          type="range"
-          min={0}
-          max={duration}
-          step="any"
-          value={Math.min(position, duration)}
-          disabled={!canSeek}
-          onPointerDown={event => {
-            if (!event.isPrimary || event.button !== 0) return;
-            // Let the native range capture its thumb. Capturing the input
-            // itself prevents WebKit from tracking subsequent drag moves.
-            scrubPointer.current = event.pointerId;
-            setScrubTime(event.currentTarget.valueAsNumber);
-          }}
-          onPointerUp={event => {
-            if (scrubPointer.current !== event.pointerId) return;
-            scrubPointer.current = null;
-            setScrubTime(null);
-            seek(event.currentTarget.valueAsNumber);
-          }}
-          onPointerCancel={event => cancelScrub(event.pointerId)}
-          onLostPointerCapture={event => cancelScrub(event.pointerId)}
-          onKeyDown={(event) => {
-            if (event.key === 'Home' || event.key === 'End') {
-              event.preventDefault();
-              seek(event.key === 'Home' ? 0 : duration);
-              return;
-            }
-            const seconds = seekSeconds[event.key];
-            if (seconds === undefined) return;
+        onPointerUp={event => {
+          if (scrubPointer.current !== event.pointerId) return;
+          scrubPointer.current = null;
+          setScrubTime(null);
+          seek(event.currentTarget.valueAsNumber);
+        }}
+        onPointerCancel={event => cancelScrub(event.pointerId)}
+        onLostPointerCapture={event => cancelScrub(event.pointerId)}
+        onKeyDown={(event) => {
+          if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
-            seek((audioRef.current?.currentTime ?? currentTime) + seconds);
-          }}
-          onChange={event => {
-            if (scrubPointer.current === null) seek(event.currentTarget.valueAsNumber);
-            else setScrubTime(event.currentTarget.valueAsNumber);
-          }}
-        />
-      </div>
-    );
-  }
+            seek(event.key === 'Home' ? 0 : duration);
+            return;
+          }
+          const seconds = seekSeconds[event.key];
+          if (seconds === undefined) return;
+          event.preventDefault();
+          seek((audioRef.current?.currentTime ?? currentTime) + seconds);
+        }}
+        onChange={event => {
+          if (scrubPointer.current === null) seek(event.currentTarget.valueAsNumber);
+          else setScrubTime(event.currentTarget.valueAsNumber);
+        }}
+      />
+    </div>
+  );
 
   const playLabel = pending ? text.cancel : playing ? text.pause : atEnd && !error ? text.replay : text.play;
   const playIcon = (
     <span className="sample-play-icon" data-loading={buffering}>
       {buffering ? <LoaderCircle size={20} aria-hidden="true" /> : playing ? <Pause size={18} fill="currentColor" aria-hidden="true" /> : atEnd && !error ? <RotateCcw size={18} aria-hidden="true" /> : <Play size={18} fill="currentColor" aria-hidden="true" />}
+      <span className="sr-only">{pending ? text.cancelKey : playing ? text.pauseKey : atEnd && !error ? text.replayKey : text.playKey}</span>
     </span>
   );
-  const time = <span className="sample-time"><strong>{formatDemoTime(position)}</strong> / {formatDemoTime(duration)}</span>;
+
   const failure = error && <div className="sample-error">
     <p>{text[error]} {text.retry}</p>
     <a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a>
@@ -382,7 +400,7 @@ function usePlayback(locale: SiteLocale) {
     <audio
       className="sample-native-audio"
       data-recording-title={text.title}
-      data-recording-artwork={demo.coverUrl}
+      data-recording-artwork={demo.sleeveUrl}
       data-recording-control="sample-play-control"
       controls
       ref={registerAudio}
@@ -429,33 +447,85 @@ function usePlayback(locale: SiteLocale) {
     />
   );
 
+  function prepareRecording() {
+    const audio = audioRef.current;
+    if (audio?.paused && audio.preload !== 'auto') audio.preload = 'auto';
+  }
+
+  // Keep the MP3 and each timestamp usable before hydration and in a new tab.
+  function recordingLink(start?: number) {
+    return {
+      href: start === undefined ? demo.audioUrl : `${demo.audioUrl}#t=${start.toFixed(3)}`,
+      onFocus: prepareRecording,
+      onPointerEnter: prepareRecording,
+      onClick(event: MouseEvent<HTMLAnchorElement>) {
+        if (!isRecordingActivation(event) || !audioRef.current?.hasAttribute('data-sample-ready')) return;
+        event.preventDefault();
+        void playFrom(start);
+      },
+    };
+  }
+
   return {
-    locale, text, playLabel, playIcon, time, failure, playFrom, statusId, buffering,
-    audio, audioRef, deckRef, timeline: timeline(timelineRef), heroTimeline: timeline(heroTimelineRef),
-    playing, playbackActive, pending, atEnd, error, currentTime, playbackStatus, loop, setLoop, speed, changeSpeed,
+    text, playLabel, playIcon, failure, playFrom, statusId, buffering, prepareRecording, recordingLink,
+    audio, audioRef, deckRef, timeline, position, duration, playing, playbackActive, pending, error,
+    currentTime, playbackStatus, loop, setLoop, speed, changeSpeed, scrubbing: scrubTime !== null,
   };
 }
 
-const Recording = createContext<ReturnType<typeof usePlayback> | null>(null);
-
-export function useSampleRecording() {
-  const recording = useContext(Recording);
-  if (!recording) throw new Error('A recording control must be inside SamplePlayer');
-  return recording;
+function SampleScore({ locale, position, recordingLink }: {
+  locale: SiteLocale;
+  position: number;
+  recordingLink: ReturnType<typeof usePlayback>['recordingLink'];
+}) {
+  const text = copy[locale];
+  const active = scoreBarAt(position);
+  const page = Math.floor(active / score.barsPerRow);
+  const first = page * score.barsPerRow;
+  const range = `${first + 1}–${first + score.barsPerRow}`;
+  return (
+    <figure className="sample-score">
+      <figcaption>
+        <span><Guitar size={16} aria-hidden="true" />{text.bass}</span>
+        <span>{position === 0 ? text.tip : locale === 'en' ? `Bars ${range}` : `第 ${range} 小节`}</span>
+      </figcaption>
+      <div className="sample-paper" style={{
+        aspectRatio: `${score.width} / ${score.rowHeight}`,
+        backgroundPositionY: `${page / (score.bars.length / score.barsPerRow - 1) * 100}%`,
+      }}>
+        {score.bars.slice(first, first + score.barsPerRow).map(({ left, right }, index) => {
+          const bar = first + index;
+          const label = text.playBar(bar + 1);
+          return <a key={index} {...recordingLink(bar * secondsPerBar)} title={label}
+            aria-label={label} aria-current={active === bar ? 'time' : undefined}
+            style={{ left: `${left / score.width * 100}%`, width: `${(right - left) / score.width * 100}%` }} />;
+        })}
+      </div>
+    </figure>
+  );
 }
 
-// Both sections share one audio element, one pending request and the same seek gestures.
 export function SamplePlayer({ locale = 'zh-CN', children }: { locale?: SiteLocale; children?: ReactNode }) {
-  const recording = usePlayback(locale);
-  return <Recording.Provider value={recording}>{children ?? <SampleConsole />}</Recording.Provider>;
-}
-
-export function SampleConsole() {
   const {
-    locale, text, playLabel, playIcon, time, failure, playFrom, statusId, buffering,
-    audio, audioRef, deckRef, timeline, playing, playbackActive, pending, atEnd, error,
-    currentTime, playbackStatus, loop, setLoop, speed, changeSpeed,
-  } = useSampleRecording();
+    text, playLabel, playIcon, failure, playFrom, statusId, buffering, prepareRecording, recordingLink,
+    audio, audioRef, deckRef, timeline, position, duration, playing, playbackActive, pending, error,
+    currentTime, playbackStatus, loop, setLoop, speed, changeSpeed, scrubbing,
+  } = usePlayback(locale);
+  const home = homeCopy[locale];
+  const [expanded, setExpanded] = useState(false);
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = controls.current;
+    if (!expanded || !row) return;
+    // Leave the score in view and only move if the newly opened cues would
+    // be below the fold. Keep keyboard focus on the disclosure button.
+    const available = window.innerHeight - row.getBoundingClientRect().bottom;
+    if (available >= Math.min(320, window.innerHeight * .48)) return;
+    row.scrollIntoView({
+      block: 'start',
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [expanded]);
   const activeCue = !error && demoCues.find(cue => {
     const { start, end } = cueRange(cue);
     // A media seek can round a fraction of a millisecond before a marker.
@@ -464,110 +534,119 @@ export function SampleConsole() {
   });
 
   return (
-    <div id="sample-player" className="sample-player" data-playback={playbackActive ? 'playing' : buffering ? 'loading' : 'paused'}>
-      <div className="sample-exhibit" aria-hidden="true">
-        <div className="sample-deck" ref={deckRef}>
-          <div className="sample-platter">
-            <Image src="/art/vinyl-label.webp" alt="" fill sizes="(max-width: 760px) 60vw, 34vw" className="sample-record" />
+    <div className="site-hero">
+      {children}
+      <section id="listen" className="listen-section" aria-labelledby="listen-title">
+        <h2 id="listen-title" className="sr-only">{home.demo}</h2>
+        <div id="sample-player" className="sample-player">
+          <div className="sample-studio">
+            <div ref={deckRef} className="hero-art" data-hero-enter="3" data-playing={playbackActive}
+              data-cued={playbackActive || (position > 0 && position < duration)}
+              data-scrubbing={scrubbing} style={{ '--groove': Math.min(1, position / duration) } as CSSProperties}>
+              <div className="record-stage">
+                <HeroRecording speed={speed} />
+                <a {...recordingLink()} className="site-cta-listen" data-recording-for="sample-play-control"
+                  aria-label={`${playLabel} · ${text.title}`} aria-describedby={statusId} aria-busy={buffering}>
+                  <span className="record-toggle">{playIcon}</span>
+                </a>
+              </div>
+            </div>
+            <div className="sample-sheet">
+              <div className="sample-header">
+                <div className="sample-heading">
+                  <h3 className="sample-title">{text.title}</h3>
+                  <span>
+                    <span className="sample-genre">{text.genre} · </span><span className="sample-tempo">{demo.tempo} BPM</span>
+                    <span className="sample-separator"> · </span>
+                    <span className="sr-only">{text.arrangement} </span><bdi>{demo.arrangementModel}</bdi>
+                  </span>
+                </div>
+                <a className="listen-score" href={demo.scoreUrl} download={`${text.title}.gp`} aria-label={`${home.score} · Guitar Pro`}>
+                  <ArrowDownToLine size={17} aria-hidden="true" /><span>{home.score}</span>
+                </a>
+              </div>
+              <SampleScore locale={locale} position={position} recordingLink={recordingLink} />
+              <div className="sample-controls" ref={controls}>
+                <form id="sample-play-form" action={demo.audioUrl} method="get" onSubmit={event => {
+                  if (!audioRef.current) return;
+                  event.preventDefault();
+                  void playFrom();
+                }}>
+                  <input type="hidden" name="v" value={demo.audioSha256Prefix} />
+                  <Button type="submit" className="sample-play-button" variant="default" id="sample-play-control"
+                    data-sample-toggle="" data-sample-playing={playing || pending} onFocus={prepareRecording}
+                    onPointerEnter={prepareRecording} aria-label={playLabel} aria-describedby={statusId} aria-busy={buffering}>
+                    {playIcon}
+                  </Button>
+                </form>
+                <div className="sample-monitor">
+                  <span className="sample-time"><strong>{formatDemoTime(position)}</strong></span>
+                  {timeline}
+                  <span className="sample-time">{formatDemoTime(duration)}</span>
+                </div>
+                <Button variant="ghost" className="sample-expand" aria-expanded={expanded} aria-controls="sample-guide"
+                  onClick={() => setExpanded(!expanded)}>
+                  <ListMusic size={18} aria-hidden="true" /><span className="sample-cues-title">{text.guide}</span>
+                  <span className="sample-cues-short" aria-hidden="true">{locale === 'en' ? 'Guide' : '导听'}</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
           </div>
-          <div className="sample-sleeve">
-            <Image src="/art/daybreak-panorama.webp" alt="" fill unoptimized />
-            <span>OpenMusic</span>
-            <strong>{demo.titles['zh-CN']}</strong><i>{demo.titles.en}</i>
+          <p className="sr-only" id={statusId} role="status" aria-live="polite" aria-atomic="true">
+            {playbackStatus}
+          </p>
+          {failure && <div role="alert">{failure}</div>}
+          {audio}
+          <noscript><a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a></noscript>
+          <div className="sample-disclosure" id="sample-guide" data-expanded={expanded}>
+            <div className="sample-guide">
+              <div className="sample-notes">
+                <p className="sample-meta">{text.arrangement} <bdi>{demo.arrangementModel}</bdi> · {demo.tracks} {text.tracks} · {demo.measures} {text.bars}</p>
+                <p>{text.parts}</p>
+                <div className="sample-options">
+                  <Button className="sample-loop" variant="ghost" aria-pressed={loop} aria-label={text.loopTrack} onClick={() => setLoop(!loop)}>
+                    <Repeat2 size={17} aria-hidden="true" />{text.loop}
+                  </Button>
+                  <label className="sample-rate">
+                    {text.speed}
+                    <select aria-label={text.playbackSpeed} value={speed} onChange={event => changeSpeed(Number(event.currentTarget.value))}>
+                      {playbackSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+                    </select>
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </label>
+                </div>
+              </div>
+              <div className="sample-cues">
+                <ol>
+                  {demoCues.map(cue => {
+                    const { start } = cueRange(cue);
+                    const current = cue === activeCue;
+                    const [title, note] = text.cues[cue.id];
+                    const bars = locale === 'en' ? `Bars ${cue.firstBar}–${cue.lastBar}` : `第 ${cue.firstBar}–${cue.lastBar} 小节`;
+                    const Icon = current && playbackActive ? AudioLines : Play;
+                    return <li key={cue.id}>
+                      <a {...recordingLink(start)} data-sample-cue={cue.id}
+                        aria-current={current ? 'true' : undefined}
+                        aria-describedby={`sample-cue-note-${cue.id}`}>
+                        <Icon size={15} aria-hidden="true" />
+                        <span className="sr-only">{text.title} · {text.cueAction[cue.id]} </span>
+                        <span className="sample-cue-time">{formatDemoTime(start)}</span>
+                        <strong>{title}</strong>
+                        <small id={`sample-cue-note-${cue.id}`} aria-hidden="true">{bars}<span className="sr-only"> · {note}</span></small>
+                      </a>
+                    </li>;
+                  })}
+                </ol>
+                <p className="sample-description">{activeCue ? text.cues[activeCue.id][1] : text.description}</p>
+              </div>
+              <div className="listen-foot">
+                <a href="#workflow-compare" className="listen-next" data-motion-link>{home.nextComparison} <ArrowRight size={16} aria-hidden="true" /></a>
+                <Link href={sitePath(locale, 'credits') + '#sample-resources'}>{home.sampleCredits} <ArrowUpRight size={14} aria-hidden="true" /></Link>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="sample-content">
-        <p className="sample-meta">{text.genre} · {text.arrangement} <bdi>{demo.arrangementModel}</bdi></p>
-        <div className="sample-heading">
-          <h3 className="sample-title">{text.title}</h3>
-          <span lang={locale === 'en' ? 'zh-CN' : 'en'}>{locale === 'en' ? demo.titles['zh-CN'] : demo.titles.en}</span>
-        </div>
-        <dl className="sample-specs">
-          <div><dt>BPM</dt><dd>{demo.tempo}</dd></div>
-          <div><dt>{text.tracks}</dt><dd>{demo.tracks}</dd></div>
-          <div><dt>{text.bars}</dt><dd>{demo.measures}</dd></div>
-        </dl>
-        <div className="sample-notes">
-          <p className="sample-description" aria-hidden={!!activeCue}>{text.description}</p>
-          {demoCues.map(cue => <p className="sample-description" key={cue.id} aria-hidden={activeCue !== cue}>{text.cues[cue.id][1]}</p>)}
-        </div>
-      </div>
-      <div className="sample-console">
-        <form className="sample-controls" action={demo.audioUrl} method="get" onSubmit={event => {
-          if (!audioRef.current) return;
-          event.preventDefault();
-          void playFrom();
-        }}>
-          <input type="hidden" name="v" value={demo.audioSha256Prefix} />
-          <Button
-            type="submit"
-            className="sample-play-button"
-            variant="default"
-            id="sample-play-control"
-            data-sample-toggle=""
-            data-sample-playing={playing || pending}
-            aria-label={playLabel}
-            aria-describedby={statusId}
-            aria-busy={buffering}
-          >
-            {playIcon}
-            <span className="sr-only">{pending ? text.cancelKey : playing ? text.pauseKey : atEnd && !error ? text.replayKey : text.playKey}</span>
-          </Button>
-          <div className="sample-monitor">
-            {timeline}
-            {time}
-          </div>
-          <div className="sample-options">
-            <Button className="sample-loop" variant="ghost" aria-pressed={loop} aria-label={text.loopTrack} onClick={() => setLoop(!loop)}>
-              <Repeat2 size={17} aria-hidden="true" />{text.loop}
-            </Button>
-            <label className="sample-rate">
-              <span>{text.speed}</span>
-              <select
-                aria-label={text.playbackSpeed}
-                value={speed}
-                onChange={event => changeSpeed(Number(event.currentTarget.value))}
-              >
-                {playbackSpeeds.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
-              </select>
-              <ChevronDown size={12} aria-hidden="true" />
-            </label>
-            <p className="sample-playback-status" id={statusId} role="status" aria-live="polite" aria-atomic="true">
-              <span className="sample-signal" data-playing={playbackActive} aria-hidden="true" />{playbackStatus}
-            </p>
-          </div>
-        </form>
-        {failure && <div role="alert">{failure}</div>}
-        <noscript><style>{'.sample-console .sample-options, .sample-console .sample-monitor, .sample-player .sample-cues { display: none; } .sample-player .sample-native-audio { display: block; }'}</style></noscript>
-        {audio}
-        <noscript><a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a></noscript>
-      </div>
-      <section className="sample-cues" aria-labelledby="sample-cues-title">
-        <h4 id="sample-cues-title" className="sample-cues-title">{text.guide}</h4>
-        <ol>
-          {demoCues.map(cue => {
-            const { start } = cueRange(cue);
-            const current = cue === activeCue;
-            const [title, note] = text.cues[cue.id];
-            const bars = locale === 'en' ? `Bars ${cue.firstBar}–${cue.lastBar}` : `第 ${cue.firstBar}–${cue.lastBar} 小节`;
-            const Icon = current && playbackActive ? AudioLines : Play;
-            return <li key={cue.id}>
-              <Button variant="ghost" data-sample-cue={cue.id}
-                aria-current={current ? 'true' : undefined}
-                aria-describedby={`sample-cue-note-${cue.id}`}
-                onClick={() => void playFrom(start)}>
-                <span className="sr-only">{text.cueAction} </span>
-                <span className="sample-cue-time">{formatDemoTime(start)}</span>
-                <span className="sample-cue-copy">
-                  <strong>{title}</strong>
-                  <small id={`sample-cue-note-${cue.id}`} aria-hidden="true"><span className="sample-cue-bars">{bars}</span><span className="sr-only"> · {note}</span></small>
-                </span>
-                <Icon className="sample-cue-icon" size={16} aria-hidden="true" />
-              </Button>
-            </li>;
-          })}
-        </ol>
       </section>
     </div>
   );

@@ -1,24 +1,25 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, Menu } from 'lucide-react';
+import { ArrowDownRight, ArrowDownToLine, ArrowUp, ArrowUpRight, AudioLines, ChevronDown, CirclePlay } from 'lucide-react';
 import { Button } from '@openmusic/ui';
-import { FloatingDetails } from './floating-details';
-import { HeroRecording } from './hero-recording';
+import { HomeNavigation } from './home-navigation';
 import { DownloadSection } from './download-section';
 import type { InstallerRelease } from '../lib/installers';
 import { CollectionShelf } from './collection-shelf';
 import { HomeMotion } from './home-motion';
 import { ModelRoutes } from './model-routes';
 import { PracticeExamples } from './practice-examples';
-import { SampleConsole, SamplePlayer } from './sample-player';
+import { SamplePlayer } from './sample-player';
+import { ScenarioHeading } from './scenario-heading';
+import { WorkPartAudition } from './work-part-audition';
 import { WorkflowShowcase } from './workflow-showcase';
 import { WorkspaceFiles } from './workspace-files';
 import { DesktopWalkthrough } from './desktop-walkthrough';
 import { demo } from '../lib/demo';
-import { LanguageSwitch } from './language-switch';
 import { homeCopy } from '../lib/home-copy';
 import { sitePath, type SiteLocale } from '../lib/locale';
-import { faqs, githubRepositoryUrl, siteLinks } from '../lib/site';
+import { faqs, siteLinks } from '../lib/site';
+import { waterTowerScore } from '../lib/works';
 import '../app/home.css';
 import '../app/home-motion.css';
 
@@ -31,84 +32,86 @@ function Brand({ label }: { label: string }) {
   );
 }
 
+function LocalWorkspace({ locale }: { locale: SiteLocale }) {
+  const copy = homeCopy[locale];
+  const { notes, slug } = waterTowerScore;
+  const { title, genre } = notes[locale];
+  return (
+    <section id="workspace" className="site-container site-section" aria-labelledby="workspace-title">
+      <div className="split-section">
+        <div className="section-lead" data-reveal="0">
+          <ScenarioHeading section="workspace" locale={locale} title={copy.workspaceTitle} />
+          <p>{copy.workspacePractice}</p>
+          <p>{copy.workspaceIntro}</p>
+        </div>
+        <div className="workspace-example" data-reveal="50">
+          <div className="workspace-record">
+            <Image src={`/works/${slug}.webp`} alt="" width={76} height={76} />
+            <div><h3>{title}</h3><p>{genre} · Guitar Pro</p></div>
+            <a className="site-text-link" href={`/works/${slug}.gp`} download={title + '.gp'} data-motion-link>
+              <ArrowDownToLine size={16} aria-hidden="true" />{copy.workspaceDownload}<span className="sr-only"> · {title}</span>
+            </a>
+          </div>
+          <WorkPartAudition locale={locale} slug={slug} />
+        </div>
+      </div>
+      <DesktopWalkthrough locale={locale} />
+    </section>
+  );
+}
+
 export function HomePage({ locale, release }: { locale: SiteLocale; release?: Promise<InstallerRelease | null> }) {
   const copy = homeCopy[locale];
-  const navigation = <>
-    <a href="#listen">{copy.listen}</a>
-    <a href="#workflow-compare">{copy.compare}</a>
-    <a href="#practice">{copy.practice}</a>
-    <a href="#models">{copy.models}</a>
-  </>;
-  const source = <a href={githubRepositoryUrl} target="_blank" rel="noreferrer" aria-label={`GitHub · ${copy.source}`}>GitHub <ArrowUpRight size={14} aria-hidden="true" /></a>;
   return (
     <HomeMotion>
       <a className="skip-link" href="#main">{copy.skip}</a>
       <header className="site-header">
         <div className="site-container site-header-inner">
           <Brand label={copy.home} />
-          <nav className="main-nav" aria-label={copy.nav}>
-            <div className="header-links">{navigation}</div>
-            <div className="header-tools">
-              <LanguageSwitch locale={locale} page="home" />
-              <div className="site-header-actions">{source}</div>
-              <Button asChild className="site-cta-nav">
-                <a href="#download"><ArrowDownToLine size={16} aria-hidden="true" />{copy.getApp}</a>
-              </Button>
-              <FloatingDetails className="mobile-nav">
-                <summary aria-label={copy.nav}><Menu size={19} aria-hidden="true" /></summary>
-                <div>{navigation}{source}<LanguageSwitch locale={locale} page="home" /></div>
-              </FloatingDetails>
-            </div>
-          </nav>
+          <HomeNavigation locale={locale} />
         </div>
       </header>
 
       <main id="main" tabIndex={-1}>
         <SamplePlayer key={demo.audioUrl} locale={locale}>
-          <section className="site-hero" aria-labelledby="hero-title">
-            <div className="hero-inner">
-              <picture className="hero-backdrop">
-                <source media="(max-width: 539px), (max-width: 680px) and (min-height: 461px)" srcSet="/art/daybreak-valley.webp" />
-                <Image src="/art/daybreak-panorama.webp" alt="" width={1920} height={670} unoptimized loading="eager" fetchPriority="high" />
-              </picture>
-              <div className="hero-copy">
-                <h1 id="hero-title" data-hero-enter="1"><span>{copy.title[0]}</span>{locale === 'en' ? ' ' : null}<span>{copy.title[1]}</span></h1>
-                <p className="hero-intro" data-hero-enter="2">{copy.introduction}</p>
-              </div>
-              <HeroRecording />
+          <div className="hero-copy">
+            <p className="hero-kicker"><AudioLines size={21} strokeWidth={2.2} aria-hidden="true" />{copy.kicker}</p>
+            <h1 id="hero-title" data-hero-enter="1">
+              <span>{copy.title[0]}</span>{locale === 'en' ? ' ' : null}
+              <span>{copy.title[1]}</span>
+            </h1>
+            <p className="hero-intro" data-hero-enter="2">{copy.introduction}</p>
+            <div className="hero-actions" data-hero-enter="2">
+              <Button asChild variant="default" className="hero-download">
+                <a href="#download"><ArrowDownToLine size={18} aria-hidden="true" /><span>{copy.download}<span className="hero-app-name"> OpenMusic</span></span></a>
+              </Button>
+              <Button asChild variant="ghost" className="hero-watch">
+                <a href="#desktop-walkthrough"><CirclePlay size={18} aria-hidden="true" />{copy.watch}</a>
+              </Button>
             </div>
-          </section>
-
-          <section id="listen" className="site-container site-section listen-section" aria-labelledby="listen-title">
-            <div className="section-lead" data-reveal="0">
-              <h2 id="listen-title">{copy.demo}</h2>
-              <a className="site-text-link listen-score" href={demo.scoreUrl} download={`${demo.titles[locale]}.gp`} data-motion-link>
-                {copy.score} <ArrowDownToLine size={16} aria-hidden="true" />
-              </a>
-            </div>
-            <div data-reveal="55"><SampleConsole /></div>
-            <div className="listen-foot">
-              <a href="#workflow-compare" className="listen-next" data-motion-link>{copy.nextComparison} <ArrowRight size={16} aria-hidden="true" /></a>
-              <Link href={`${sitePath(locale, 'credits')}#sample-resources`}>{copy.sampleCredits} <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            </div>
-            <CollectionShelf locale={locale} />
-          </section>
+          </div>
         </SamplePlayer>
 
-        <section id="workflow" className="site-container site-section workflow-section" aria-labelledby="workflow-title">
-          <div className="section-lead" data-reveal="0">
-            <h2 id="workflow-title">{copy.workflowTitle}</h2>
-            <p>{copy.workflowDescription}</p>
-          </div>
-          <div data-reveal="50"><WorkflowShowcase locale={locale} /></div>
-          <DesktopWalkthrough locale={locale} />
-        </section>
+        <CollectionShelf locale={locale} />
 
         <PracticeExamples locale={locale} />
 
+        <section id="workflow" className="site-container site-section workflow-section" aria-labelledby="workflow-title">
+          <div className="section-lead" data-reveal="0">
+            <ScenarioHeading section="workflow" locale={locale} title={copy.workflowTitle} />
+            <p>
+              {copy.workflowDescription}
+              <a className="site-text-link" href="#model-route-song" data-motion-link>
+                {copy.lyricsLink}<ArrowDownRight size={16} aria-hidden="true" />
+              </a>
+            </p>
+          </div>
+          <div data-reveal="50"><WorkflowShowcase locale={locale} /></div>
+        </section>
+
         <ModelRoutes locale={locale} />
 
-        <WorkspaceFiles locale={locale} />
+        <LocalWorkspace locale={locale} />
 
         <DownloadSection locale={locale} release={release} links={siteLinks} />
 
@@ -118,6 +121,7 @@ export function HomePage({ locale, release }: { locale: SiteLocale; release?: Pr
             {siteLinks.feedback ? <a className="site-text-link" href={siteLinks.feedback} target="_blank" rel="noreferrer" data-motion-link>{copy.feedback} <ArrowUpRight size={16} aria-hidden="true" /></a> : null}
           </div>
           <div className="faq-list" data-reveal="55">
+            <WorkspaceFiles locale={locale} />
             {faqs[locale].map(({ question, answer }) => (
               <details key={question}>
                 <summary>{question}<ChevronDown size={18} aria-hidden="true" /></summary>

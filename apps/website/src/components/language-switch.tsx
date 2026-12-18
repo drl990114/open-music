@@ -9,7 +9,7 @@ const locales = ['zh-CN', 'en'] as const;
 
 function readingFragment(page: SitePage) {
   const fragment = window.location.hash;
-  const reading = page === 'home' ? document.querySelector<HTMLElement>('main > section[data-home-current-chapter]') : null;
+  const reading = page === 'home' ? document.querySelector<HTMLElement>('main section[data-home-current-chapter]') : null;
   const target = fragment ? document.getElementById(fragment.slice(1)) : null;
   return reading?.id && !reading.contains(target) ? `#${reading.id}` : fragment;
 }

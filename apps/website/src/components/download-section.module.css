@@ -7,22 +7,40 @@
   align-items: start;
   gap: 22px clamp(28px, 5vw, 84px);
   padding: clamp(24px, 3.5vw, 52px);
-  background: var(--studio);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--om-panel-radius);
+  background: radial-gradient(ellipse at 32% 116%, #26765e, transparent 54%), var(--stage);
   color: var(--background);
+}
+.stage::before {
+  content: '';
+  position: absolute;
+  width: 52%;
+  aspect-ratio: 1;
+  bottom: 0;
+  left: -4%;
+  transform: translateY(65%);
+  border-radius: 50%;
+  background: #151515 url(/art/vinyl-label.webp) center/108%;
+  filter: grayscale(1);
+  opacity: .88;
+  z-index: -1;
 }
 .intro { grid-area: intro; min-width: 0; }
 .intro h2 {
-  font: 540 var(--section-title-size)/1.1 var(--font-editorial);
-  letter-spacing: -.06em;
+  font: 620 var(--section-title-size)/1.2 var(--font-sans);
+  letter-spacing: -.038em;
   word-break: keep-all;
   text-wrap: balance;
 }
-.intro h2:lang(en) { font-weight: 450; line-height: 1; }
-.intro p { max-width: 32ch; margin-block-start: 12px; color: #d1d0c4; line-height: 1.7; text-wrap: pretty; }
+
+.intro p { max-width: 32ch; margin-block-start: 12px; color: #c1cccc; line-height: 1.7; text-wrap: pretty; }
 .guide { grid-area: guide; display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 44px; color: var(--background); font-weight: 560; }
 .guide svg { color: var(--signal); }
 .guide:focus-visible { outline-color: var(--signal); }
-.sheet { --accent: var(--om-selection); grid-area: sheet; border-radius: var(--om-panel-radius); min-width: 0; padding: clamp(16px, 2vw, 30px); background: var(--surface); color: var(--foreground); }
+.sheet { grid-area: sheet; border-radius: var(--om-panel-radius); min-width: 0; padding: clamp(16px, 2vw, 30px); background: var(--surface); color: var(--foreground); }
 
 .chooser { display: flex; flex-wrap: wrap; position: relative; margin: 0; min-width: 0; padding: 0; border: 0; }
 .chooser legend { display: flex; width: 100%; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; margin-bottom: 12px; padding: 0; font-weight: 650; }
@@ -52,12 +70,20 @@
 .sheet .mirror { display: inline-flex; min-height: 44px; padding-inline: 15px; margin-bottom: 16px; border-radius: var(--om-control-radius); }
 .more { display: flex; flex-wrap: wrap; gap: 2px 16px; border-top: 1px solid var(--line); }
 .more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); font-size: .84rem; text-underline-offset: .22em; }
+@media (prefers-reduced-motion: no-preference) {
+  .chooser:not(:has(:focus-visible)) .files { animation: files-in 220ms var(--site-ease); }
+  .formats a, .tab { transition: color 150ms, border-color 150ms, background-color 150ms; }
+  .formats a svg { transition: translate 220ms var(--site-ease); }
+  .formats a:hover svg { translate: 0 2px; }
+}
+@keyframes files-in { from { opacity: .55; } }
 @media (hover: hover) and (pointer: fine) {
   .formats a:hover { border-color: var(--accent); background: var(--surface-soft); }
   .radio:not(:checked) + .tab:hover { color: var(--foreground); background: var(--surface-soft); }
   .more a:hover, .guide:hover { text-decoration: underline; }
 }
 @media (max-width: 800px) {
+  .stage::before { display: none; }
   .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'intro' 'sheet' 'guide'; gap: 20px; }
   .intro p { max-width: 46ch; }
   .guide { align-self: start; }

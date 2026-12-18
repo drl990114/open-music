@@ -27,15 +27,15 @@ describe('localized website metadata', () => {
 
 describe('website public destinations', () => {
   const officialRelease = `${githubRepositoryUrl}/releases/latest`;
-  it.each(['zh-CN', 'en'] as const)('names the %s album link with its visible action and cue time', locale => {
+  it.each(['zh-CN', 'en'] as const)('names the %s bass cue link with its visible action and cue time', locale => {
     const html = renderToStaticMarkup(createElement(HomePage, { locale }));
     const document = new JSDOM(html).window.document;
-    const cover = document.querySelector('.record-audition')!;
+    const cover = document.querySelector('[data-sample-cue="bass"]')!;
     const name = cover.getAttribute('aria-label') ?? cover.textContent;
     expect(name).toContain(locale === 'en' ? 'Play bass from' : '听贝斯');
-    expect(name).toContain('0:49');
+    expect(name).toContain('0:53');
     expect(name).toContain(locale === 'en' ? 'Daybreak' : '破晓');
-    expect(cover.getAttribute('href')).toMatch(/^\/audio\/daybreak-drive\.mp3\?v=[0-9a-f]{16}#t=49\.412$/);
+    expect(cover.getAttribute('href')).toMatch(/^\/audio\/daybreak-drive\.mp3\?v=[0-9a-f]{16}#t=53\.333$/);
   });
 
   it.each(['zh-CN', 'en'] as const)('links to GitHub, desktop downloads and the listening comparison on the %s homepage', (locale) => {
@@ -44,14 +44,41 @@ describe('website public destinations', () => {
     expect(document.querySelector('.site-header-actions a')?.getAttribute('href')).toBe(githubRepositoryUrl);
     expect(document.querySelector('.main-nav a[href="#download"]')).not.toBeNull();
     expect(document.querySelector('#download')).not.toBeNull();
-    for (const target of ['listen', 'workflow-compare', 'practice', 'models']) {
+    expect(document.querySelector('.site-hero a[href="#download"]')).not.toBeNull();
+    expect(document.querySelector('.site-hero a[href="#desktop-walkthrough"]')).not.toBeNull();
+    expect(document.querySelectorAll('.sample-progress')).toHaveLength(1);
+    expect(document.querySelector('.site-hero img[fetchpriority="high"]')?.getAttribute('src')).toBe('/art/daybreak-live.webp');
+    expect(document.querySelectorAll('.header-links .nav-trigger')).toHaveLength(3);
+    // The native disclosure also serves as the no-script navigation on desktop.
+    for (const target of ['listen', 'practice', 'workflow', 'workspace', 'workflow-compare', 'models', 'faq']) {
       expect(document.getElementById(target)).not.toBeNull();
-      for (const entry of ['.header-links', '.mobile-nav']) {
-        expect(document.querySelector(`${entry} a[href="#${target}"]`)).not.toBeNull();
-      }
+      expect(document.querySelector(`.mobile-nav a[href="#${target}"]`)).not.toBeNull();
     }
     expect(document.querySelector('.listen-foot a[href="#workflow-compare"]')).not.toBeNull();
     expect(document.querySelector('#download a[href="#desktop-walkthrough"]')).not.toBeNull();
+  });
+
+  it.each(['zh-CN', 'en'] as const)('pairs each %s use case with a working example in reading order', locale => {
+    const document = new JSDOM(renderToStaticMarkup(createElement(HomePage, { locale }))).window.document;
+    const sections = document.querySelectorAll('main > section:is(#practice, #workflow, #workspace)');
+    expect([...sections].map(section => section.id)).toEqual(['practice', 'workflow', 'workspace']);
+    for (const section of sections) {
+      expect(section.querySelector('h2')?.id).toBe(section.getAttribute('aria-labelledby'));
+      expect(section.querySelector('.scenario-label')?.textContent).toContain(
+        document.querySelector(`.mobile-nav a[href="#${section.id}"]`)!.textContent,
+      );
+    }
+    expect(document.querySelectorAll('#practice [id^="practice-prompt-"]')).toHaveLength(3);
+    expect(document.querySelector('#workflow #workflow-compare')).not.toBeNull();
+    expect(document.querySelector('#workflow a[href="#model-route-song"]')).not.toBeNull();
+    expect(document.querySelector('#model-route-song > a')?.getAttribute('href')).toBe(
+      `/${locale === 'en' ? 'en' : 'zh'}/works/light-up-the-night`,
+    );
+    const parts = document.querySelector('#workspace [data-work-audition]')!;
+    expect(parts.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+    expect(document.querySelector('#workspace a[download]')?.getAttribute('href'))
+      .toBe(`/works/${parts.getAttribute('data-work-audition')}.gp`);
+    expect(document.querySelector('#workspace #desktop-walkthrough')).not.toBeNull();
   });
 
   it('links to the official release when the download mirror is unconfigured', () => {

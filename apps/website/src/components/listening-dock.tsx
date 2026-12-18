@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { ArrowUpRight, Pause, Play, X } from 'lucide-react';
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
-import { formatDemoTime } from '../lib/demo';
+import { demo, formatDemoTime } from '../lib/demo';
 import { playback } from '../lib/media-coordinator';
 import type { SiteLocale } from '../lib/locale';
 import styles from './listening-dock.module.css';
@@ -79,7 +79,9 @@ function DockControls({ track, locale, onToggle, onClose, focusRef }: {
           close(true);
         }
       }}>
-      <Image src={track.artwork} width={42} height={42} alt="" sizes="42px" />
+      <span className={track.artwork === demo.sleeveUrl ? 'daybreak-print' : undefined}>
+        <Image src={track.artwork} width={42} height={42} alt="" sizes="42px" />
+      </span>
       <div className={styles.track}>
         <button type="button" aria-label={`${track.title} · ${text.back}`} onClick={returnToPlayer}>
           <strong>{track.title} <ArrowUpRight size={13} aria-hidden="true" /></strong>

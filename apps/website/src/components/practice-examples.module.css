@@ -1,16 +1,21 @@
 .catalog {
   --practice-rule: var(--line);
   --practice-ink: var(--foreground);
-  --practice-accent: var(--om-playback);
-  --thumbnail: clamp(52px, 5vw, 72px);
-  --column-gap: clamp(12px, 2.2vw, 32px);
+  --practice-accent: var(--accent);
+  --thumbnail: clamp(46px, 4vw, 58px);
+  --column-gap: clamp(12px, 1.6vw, 20px);
   container-type: inline-size;
   color: var(--practice-ink);
-  border-block-start: 1px solid var(--practice-rule);
+  display: grid;
+  gap: 6px;
 }
 
-.exercise { border-block-end: 1px solid var(--practice-rule); }
-.exercise[open] { background: var(--surface-soft); }
+.exercise { border-radius: var(--om-panel-radius); }
+.exercise[open] { background: var(--surface-soft); box-shadow: inset 0 0 0 1px var(--line); }
+.exercise > summary { border-radius: inherit; }
+@media (hover: hover) and (pointer: fine) {
+  .exercise:not([open]) > summary:hover { background: var(--surface-soft); }
+}
 .exercise summary { list-style: none; cursor: pointer; }
 .exercise summary::-webkit-details-marker { display: none; }
 .exercise summary:focus-visible { outline: 2px solid var(--practice-accent); outline-offset: -3px; }
@@ -19,62 +24,62 @@
   grid-template-columns: var(--thumbnail) minmax(0, 1fr) auto 22px;
   column-gap: var(--column-gap);
   align-items: center;
-  padding: clamp(10px, 1.1vw, 16px) clamp(10px, 1.8vw, 26px);
+  padding: clamp(10px, 1.1vw, 16px) clamp(10px, 1vw, 18px);
 }
 .name {
-  font: 560 clamp(1.25rem, 1.9vw, 1.75rem)/1.2 var(--font-editorial);
+  font: 550 clamp(1.1rem, 1.5vw, 1.38rem)/1.24 var(--font-sans);
   letter-spacing: -.04em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.parameters { display: flex; flex-wrap: wrap; justify-content: end; gap: .25em 1.3em; align-items: center; color: #5e554a; font: 500 .78rem/1.6 var(--font-sans); }
+.parameters { display: flex; flex-wrap: wrap; justify-content: end; gap: .25em 1.3em; align-items: center; color: var(--muted); font: 500 .78rem/1.6 var(--font-sans); }
 .parameters span { white-space: nowrap; }
-.parameters span:last-child { color: #453b30; font: 500 .78rem/1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
-.chevron { justify-self: end; color: #645a4d; }
+.parameters span:last-child { color: var(--foreground); font: 500 .78rem/1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
+.chevron { justify-self: end; color: var(--muted); }
 .exercise[open] .chevron { transform: rotate(180deg); color: var(--practice-accent); }
 .sheet {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, .72fr);
-  gap: 20px clamp(20px, 4vw, 68px);
+  gap: 20px clamp(18px, 2vw, 32px);
   padding: 6px clamp(14px, 2.2vw, 32px) clamp(16px, 2vw, 30px);
-  padding-inline-start: calc(var(--thumbnail) + var(--column-gap) + clamp(10px, 1.8vw, 26px));
+  padding-inline-start: calc(var(--thumbnail) + var(--column-gap) + clamp(10px, 1vw, 18px));
 }
-.listeningNotes h4 { margin: 0 0 8px; font: 540 clamp(1.15rem, 1.65vw, 1.65rem)/1.2 var(--font-editorial); letter-spacing: -.025em; }
-.listeningNotes p, .prompt, .how { margin: 0; color: #4f473c; font: 400 .94rem/1.65 var(--font-sans); text-wrap: pretty; }
-.listeningNotes .libraryTitle { margin: -.15rem 0 .5rem; color: #60584c; font-size: .8rem; }
+.listeningNotes h4 { margin: 0 0 8px; font: 590 1.1rem/1.2 var(--font-sans); letter-spacing: -.025em; }
+.listeningNotes p, .prompt, .how { margin: 0; color: #455460; font: 400 .94rem/1.65 var(--font-sans); text-wrap: pretty; }
+.listeningNotes .libraryTitle { margin: -.15rem 0 .5rem; color: var(--muted); font-size: .8rem; }
 .libraryTitle span { margin-inline-start: .2em; font-weight: 550; }
 .recording { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; gap: 5px; min-width: 0; }
 .recording audio { display: block; width: min(100%, 320px); height: 44px; color-scheme: light; }
 .recordActions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; max-width: 100%; }
-.recording .loop { min-height: 44px; gap: 6px; padding-inline: 7px; color: #50483e; font-size: .82rem; }
-.recording .loop[aria-pressed="true"] { background: #e0d9c6; color: #66321d; }
+.recording .loop { min-height: 44px; gap: 6px; padding-inline: 7px; color: var(--muted); font-size: .82rem; }
+.recording .loop[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .audioLink { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: .88rem; font-weight: 600; text-underline-offset: 3px; }
 .audioLink span { font: 500 .74rem var(--font-mono); }
 .recording .download {
   justify-content: start; flex-wrap: wrap; max-width: 100%; min-height: 44px; gap: 4px 8px; padding-inline: 7px; white-space: normal;
   color: var(--practice-accent); font-size: .85rem; font-weight: 600; text-decoration: none;
 }
-.download span { border-inline-start: 1px solid var(--practice-rule); padding-inline-start: 8px; color: #60584c; font: 500 .74rem var(--font-mono); }
+.download span { border-inline-start: 1px solid var(--practice-rule); padding-inline-start: 8px; color: var(--muted); font: 500 .74rem var(--font-mono); }
 .variation { grid-column: 1 / -1; border-block-start: 1px solid var(--practice-rule); }
-.variation > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; color: #53483a; font-size: .85rem; font-weight: 550; }
+.variation > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; color: var(--practice-accent); font-size: .875rem; font-weight: 560; }
 .variation[open] > summary svg { transform: rotate(90deg); }
 .promptGroup { max-width: 69ch; padding: 2px 0 6px; }
 .how { font-size: .84rem; }
 .promptLabel { display: block; margin-block: 14px 3px; color: var(--practice-accent); font: 600 .76rem/1.5 var(--font-sans); }
 .prompt { margin-bottom: 14px; }
-.credits { display: inline-flex; align-items: center; min-height: 44px; color: #5e554a; font-size: .77rem; text-underline-offset: 3px; }
+.credits { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: .84rem; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .exercise :global(.practice-copy) { flex: none; margin: 0; }
 .exercise :global(.practice-copy .om-button) {
   min-height: 44px;
   padding-inline: 14px;
   border: 1px solid var(--practice-ink);
   border-radius: 3px;
-  color: #fff9ec;
+  color: white;
   background: var(--practice-ink);
   font-size: .8125rem;
   white-space: nowrap;
 }
-.exercise :global(.practice-copy .om-button:hover) { background: #423a30; }
+.exercise :global(.practice-copy .om-button:hover) { background: var(--accent); }
 .exercise :global(.practice-copy .om-button:focus-visible) { outline: 2px solid var(--practice-accent); outline-offset: 3px; }
 .exercise [data-copy-label] { display: inline-grid; }
 .exercise [data-copy-label] > span, .exercise [data-copy-label]::before { grid-area: 1 / 1; }
@@ -89,10 +94,11 @@
   align-items: center;
   aspect-ratio: 1.5;
   overflow: hidden;
-  background: #af4831;
+  background: var(--accent);
+  border-radius: 5px;
 }
-.study[data-instrument='bass'] { --dot: #f8d5a5; background: #725b45; }
-.study[data-instrument='piano'] { background: #d8cdb6; }
+.study[data-instrument='bass'] { --dot: #f8d5a5; background: #323f4b; }
+.study[data-instrument='piano'] { background: #d7e3e1; }
 
 .fingerboard {
   position: absolute;
@@ -146,16 +152,16 @@
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .fingerboard, .keyboard { transition: transform .48s cubic-bezier(.22, 1, .36, 1); }
-  .exercise summary:is(:hover, :focus-visible) :is(.fingerboard, .keyboard) { transform: translateY(-3%) rotate(-11deg); }
-  .exercise summary:is(:hover, :focus-visible) .fingerboard i,
-  .exercise summary:is(:hover, :focus-visible) .keyboard :is([data-note='D'], [data-note='G']) { animation: accent-note .5s ease-out var(--accent-delay, 0s); }
+  .exercise summary:hover :is(.fingerboard, .keyboard) { transform: translateY(-3%) rotate(-11deg); }
+  .exercise summary:hover .fingerboard i,
+  .exercise summary:hover .keyboard :is([data-note='D'], [data-note='G']) { animation: accent-note .5s ease-out var(--accent-delay, 0s); }
   .fingerboard i:nth-child(2), .keyboard [data-note='G'] { --accent-delay: .08s; }
   .fingerboard i:nth-child(3) { --accent-delay: .16s; }
   .fingerboard i:nth-child(4) { --accent-delay: .24s; }
 }
 @keyframes accent-note { 35% { opacity: .45; } }
 
-@media (max-width: 680px) {
+@container (max-width: 650px) {
   .summary {
     grid-template-columns: var(--thumbnail) minmax(0, 1fr) 20px;
     grid-template-areas: 'study title chevron' 'study parameters chevron';
