@@ -677,10 +677,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           {!detail.messages.length ? <div className="om-chat-welcome">
             <h3>{t('接下来，想听到什么？', 'What would you like to hear?')}</h3>
             <Button tone="ghost" onClick={() => insertExample({ kind: 'compose', context: [], execution: withoutLegacyScope(draftRef.current.execution), prompt: t('用所选乐器写一段 30 秒的温暖小品，用简洁主题、轻柔律动和自然过渡，适合夜晚。', 'Write a warm 30-second piece for the selected instruments, with a simple theme, gentle groove and natural transitions for a quiet evening.') })}>
-              <span>{t('写一段温暖的小品', 'Write a warm piece')}</span><ChevronRight size={14} aria-hidden="true" />
+              <Piano size={16} aria-hidden="true" /><span>{t('写一段温暖的小品', 'Write a warm piece')}</span><ChevronRight size={14} aria-hidden="true" />
             </Button>
             {hasPlayerScore ? <Button tone="ghost" onClick={() => insertExample({ kind: 'edit', prompt: t('保留主旋律，让伴奏更轻一些。', 'Keep the melody and make the accompaniment lighter.') })}>
-              <span>{t('让这份曲谱的伴奏更轻一些', 'Make the accompaniment lighter')}</span><ChevronRight size={14} aria-hidden="true" />
+              <AudioLines size={16} aria-hidden="true" /><span>{t('让这份曲谱的伴奏更轻一些', 'Make the accompaniment lighter')}</span><ChevronRight size={14} aria-hidden="true" />
             </Button> : null}
           </div> : detail.messages.map(message => {
             const requestId = message.role === 'user' ? message.runId : undefined;

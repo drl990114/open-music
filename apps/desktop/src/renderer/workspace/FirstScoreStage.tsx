@@ -44,7 +44,7 @@ function Stage({ title, description, active, children }: {
   return <div className={`om-score-state om-first-score${active ? ' is-composing' : ''}`}>
     <Phrase />
     <div>
-      <h2 role="status" aria-atomic="true"><span key={title}>{title}</span></h2>
+      <h2 aria-live="polite" aria-atomic="true"><span key={title}>{title}</span></h2>
       {description ? <p>{description}</p> : null}
     </div>
     {children}

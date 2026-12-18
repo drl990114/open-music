@@ -22,6 +22,16 @@ afterEach(() => {
   dom.window.close(); vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+it.each(["main", "div"])("keeps a single main landmark inside a %s host", (tag) => {
+  const host = document.createElement(tag);
+  const root = document.createElement("div");
+  host.append(root);
+  document.body.append(host);
+  const shell = createShell(root);
+  cleanup.push(() => shell.destroy());
+  expect(document.querySelectorAll("main")).toHaveLength(1);
+  expect(shell.element("viewport").localName).toBe(tag === "main" ? "section" : "main");
+});
 function fixture(fullScore = true, trackCount = 2) {
   const root = document.createElement("div"); document.body.append(root);
   const i18n = createI18n("en");

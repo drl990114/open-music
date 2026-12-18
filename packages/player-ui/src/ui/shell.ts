@@ -30,6 +30,7 @@ export function createShell(
 ) {
   const i18n = options.i18n ?? createI18n();
   const { t } = i18n;
+  const viewportTag = root.closest('main, [role="main"]') ? 'section' : 'main';
   root.innerHTML = [
     '<div class="app">',
     '<header class="topbar flex items-center justify-between">',
@@ -86,7 +87,7 @@ export function createShell(
     }),
     "</nav></header>",
     '<div class="workspace">',
-    '<main class="score-pane" id="viewport" tabindex="-1" aria-label="乐谱">',
+    `<${viewportTag} class="score-pane" id="viewport" tabindex="-1" aria-label="乐谱">`,
     '<div class="score-heading">',
     '<h1 id="title">正在准备曲谱…</h1>',
     '<div class="song-detail"><span id="artist"></span><span aria-hidden="true" class="detail-dot">·</span><span id="detail"></span></div>',
@@ -124,7 +125,7 @@ export function createShell(
       '</div><div id="score" class="score" tabindex="0" aria-label="' +
       (options.contextSelection === false ? "曲谱预览" : "曲谱，可拖选片段") +
       '"></div></div>',
-    "</main>",
+    `</${viewportTag}>`,
     options.host?.mountRecordingView
       ? '<div id="recording-pane" class="recording-pane" hidden><div id="recording-error" class="ui-notice ui-notice--error" role="alert" hidden></div><div id="recording-viewport" tabindex="-1"></div></div>'
       : "",
@@ -132,7 +133,7 @@ export function createShell(
     '<footer class="transport" aria-label="播放控制">',
     '<button type="button" id="open-tracks" class="track-trigger" data-open-panel="tracks-dialog" aria-haspopup="dialog" aria-controls="tracks-dialog" aria-expanded="false" disabled aria-label="选择音轨与混音"><span id="track-trigger-icon">' +
       instrumentIcon(24) +
-      '</span><span class="track-trigger-copy"><span id="track-trigger-name">选择音轨</span><span id="track-trigger-detail">音轨与混音</span></span>' +
+      '</span><span class="track-trigger-copy"><span id="track-trigger-name">选择音轨</span> <span id="track-trigger-detail">音轨与混音</span></span>' +
       icon("chevron") +
       "</button>",
     '<div class="transport-buttons">',

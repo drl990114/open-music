@@ -18,14 +18,16 @@
   background: var(--surface);
 }
 
-.om-score-bar:has(.om-candidate-actions) {
+.om-score-bar:has(.om-candidate-actions),
+.om-score-bar:has(.om-context-toolbar):is(.om-score-tabs, :has(> .ui-button)) {
   flex-wrap: wrap;
   height: auto;
   min-height: var(--om-workspace-bar-height);
   gap: 4px 8px;
   padding-block: 6px;
 }
-.om-score-bar:has(.om-candidate-actions) .om-score-versions { flex-basis: 168px; }
+.om-score-bar:has(.om-candidate-actions) .om-score-versions,
+.om-score-tabs:has(.om-context-toolbar) .om-score-versions { flex-basis: 168px; }
 .om-score-bar .om-candidate-actions { margin-inline-start: auto; }
 .om-score-versions {
   display: flex;
@@ -51,6 +53,9 @@
   white-space: nowrap;
 }
 .om-score-version-label { color: var(--foreground); font-weight: 600; }
+.om-score-bar:not(.om-score-tabs) .om-score-versions { min-width: max-content; overflow: visible; }
+.om-score-bar:not(.om-score-tabs) .om-score-version-label { padding-inline-start: 0; gap: 8px; font-size: 14px; }
+.om-score-version-label > svg { color: var(--accent); }
 .om-score-versions > :is([aria-current="true"], [aria-pressed="true"]) {
   color: var(--foreground);
   background: var(--surface-inset);
@@ -64,6 +69,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  margin-inline-start: auto;
   padding: 2px 4px 2px 10px;
   border-radius: var(--radius-control);
   background: var(--accent-soft);
@@ -161,6 +167,8 @@
   flex-wrap: wrap;
   max-width: 100%;
   padding: 2px;
+  background: var(--om-panel);
+  border-color: var(--divider);
   border-radius: var(--radius-control);
 }
 .om-player #notation-dock :is(.ui-select, .ui-toggle) { min-height: 30px; }
@@ -198,8 +206,9 @@
   width: 100%;
   max-width: none;
   min-height: 42px;
-  border: 1px solid transparent;
-  padding: 4px 8px;
+  border: 1px solid var(--divider);
+  padding: 5px 9px;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 .om-player .transport .track-trigger:hover:not(:disabled) { background: var(--om-hover); }
@@ -236,13 +245,11 @@
   position: static;
   flex: none;
   order: 1;
-  padding: 5px 8px;
-  border-radius: var(--radius-small);
-  background: var(--om-well);
-  color: var(--foreground);
-  font: 500 12px/1.5 ui-monospace, monospace;
+  padding: 5px 4px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--om-type-caption)/1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
 }
 .om-player .transport .seek-block .ui-range::-webkit-slider-runnable-track {
   background: linear-gradient(to right, var(--accent) 0% var(--range-progress), var(--om-line-strong) var(--range-progress) 100%);
@@ -442,6 +449,9 @@
   .om-player .transport:has(.recording-source-field:not([hidden])) .seek-block .ui-range { height: 26px; }
 }
 @container music-score (max-width: 539.99px) {
+  .om-score-bar:not(.om-score-tabs):has(.om-context-toolbar) .om-score-versions { display: none; }
+  .om-score-bar:not(.om-score-tabs) .om-context-toolbar { flex-grow: 1; }
+  .om-context-range { margin-inline-end: auto; }
   .om-player .transport {
     grid-template-areas: "seek seek seek" "tracks buttons settings";
     grid-template-columns: minmax(0, 1fr) auto auto;
