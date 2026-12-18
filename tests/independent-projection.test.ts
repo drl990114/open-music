@@ -54,6 +54,41 @@ export function projectionFixture(): SongDocument {
   };
 }
 describe("independent alphaTab projection", () => {
+  it("omits the band's key signature on a drum staff only in the rendered score", () => {
+    const song = projectionFixture();
+    const part = song.parts[0];
+    part.instrumentId = 1024;
+    part.measures[0].keySignature = { accidentalCount: 3, mode: "minor" };
+    const display = projectSong(song, { forDisplay: true }).score.tracks[0].staves[0];
+    expect(display.bars[0].keySignature).toBe(0);
+    expect(display.bars[0].clef).toBe(model.Clef.Neutral);
+    expect(display.displayTranspositionPitch).toBe(0);
+    expect(projectSong(song).score.tracks[0].staves[0].bars[0].keySignature).toBe(3);
+  });
+
+  it("uses written pitch for fretted guitar and bass without changing playback or exports", () => {
+    const song = projectionFixture();
+    const part = song.parts[0];
+    const staff = (forDisplay: boolean) =>
+      projectSong(song, { forDisplay }).score.tracks[0].staves[0];
+    expect(staff(true).bars[0].clef).toBe(model.Clef.G2);
+    expect(staff(true).displayTranspositionPitch).toBe(-12);
+    Object.assign(part, { instrumentId: 34, strings: 4, tuning: [43, 38, 33, 28] });
+    const before = structuredClone(song);
+    const bar = staff(true).bars[0];
+    expect(bar.clef).toBe(model.Clef.F4);
+    const note = bar.voices[0].beats[0].notes[0];
+    expect([note.displayValue, note.realValue, note.string, note.fret]).toEqual([58, 46, 4, 3]);
+    const original = projectSong(song).score.tracks[0].staves[0];
+    expect(original.displayTranspositionPitch).toBe(0);
+    expect(original.bars[0].voices[0].beats[0].notes[0].realValue).toBe(note.realValue);
+    expect(song).toEqual(before);
+    part.clef = "G2";
+    part.transpose = { octave: 1, chromatic: 0 };
+    expect(staff(true).bars[0].clef).toBe(model.Clef.G2);
+    expect(staff(true).displayTranspositionPitch).toBe(0);
+  });
+
   it.each(["snapshot", "legacy-external"])(
     "preserves centered legacy playback for %s balance values",
     (source) => {

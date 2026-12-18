@@ -242,6 +242,18 @@ describe("independent notation adapter", () => {
     expect(view.shadow.querySelector<HTMLElement>(".score-selection")!.style.display).toBe("none");
     view.destroy(); renderer.destroy(); dom.window.close();
   });
+  it("hits high ledger lines without extending the empty click area beyond the staff", () => {
+    const song = fixture(1);
+    const renderer = new IndependentNotationRenderer();
+    song.parts[0].measures[0].voices[0].beats[0].notes[0] = { string: 0, fret: 21 };
+    const layout = renderer.render({ song, partId: 7, width: 900, scale: 1, notation: "std", revision: 0 });
+    const beat = layout.beats[0], note = beat.notes[0];
+    const y = note.bounds.y + note.bounds.height / 2;
+    expect(y).toBeLessThan(beat.staff.y - 16);
+    expect(hitTestNotation(layout, note.bounds.x + 1, y)?.selection).toEqual(note.selection);
+    expect(hitTestNotation(layout, 1, y)).toBeUndefined();
+    renderer.destroy();
+  });
   it("selects the clicked note's voice even while another voice owns the keyboard cursor", () => {
     const song = fixture(1),
       renderer = new IndependentNotationRenderer();

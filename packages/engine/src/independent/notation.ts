@@ -731,9 +731,15 @@ export function hitTestNotation(
   y: number,
   selection?: ScoreSelection,
 ) {
+  const onNote = (note: NotationBeatGeometry["notes"][number]) =>
+    x >= note.bounds.x - 5 && x <= note.bounds.x + note.bounds.width + 5 &&
+    y >= note.bounds.y - 4 && y <= note.bounds.y + note.bounds.height + 4;
+  // Ledger-line noteheads can fall well outside the staff. Include those
+  // hits without making the empty space between staves selectable.
   const candidates = layout.beats.filter(
     (beat) =>
-      y >= beat.staff.y - 16 && y <= beat.staff.y + beat.staff.height + 16,
+      (y >= beat.staff.y - 16 && y <= beat.staff.y + beat.staff.height + 16) ||
+      beat.notes.some(onNote),
   );
   if (!candidates.length) return undefined;
   candidates.sort(
@@ -749,13 +755,7 @@ export function hitTestNotation(
   // Preserve the current voice only when clicking an empty beat/string area.
   const hits = candidates.flatMap((geometry) =>
     geometry.notes
-      .filter(
-        (note) =>
-          x >= note.bounds.x - 5 &&
-          x <= note.bounds.x + note.bounds.width + 5 &&
-          y >= note.bounds.y - 4 &&
-          y <= note.bounds.y + note.bounds.height + 4,
-      )
+      .filter(onNote)
       .map((note) => ({ geometry, note })),
   );
   hits.sort(

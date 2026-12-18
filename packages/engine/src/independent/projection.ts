@@ -51,7 +51,7 @@ const enumValue = <T extends number>(
  * source remains untouched; model.finish() is confined to this disposable projection. */
 export function projectSong(
   song: SongDocument,
-  options: { partIds?: readonly number[]; separateVoiceStaves?: boolean } = {},
+  options: { partIds?: readonly number[]; separateVoiceStaves?: boolean; forDisplay?: boolean } = {},
 ): ScoreProjection {
   const result: ScoreProjection = {
     score: new model.Score(),
@@ -203,6 +203,12 @@ export function projectSong(
         (part.transpose?.octave ?? 0) * 12
       );
       staff.showTablature = !staff.isPercussion && staff.tuning.length > 1;
+      // alphaTab's written octave for fretted guitars and basses. Only apply
+      // this to the view, leaving playback and file projections untouched.
+      const guitarOrBass = options.forDisplay && staff.showTablature &&
+        part.instrumentId >= 24 && part.instrumentId <= 39;
+      if (guitarOrBass && !staff.transpositionPitch)
+        staff.displayTranspositionPitch = -12;
       staff.showStandardNotation = true;
       track.addStaff(staff);
       if (part.capoPartial && (staffVoice === undefined || staffVoice === 0))
@@ -210,7 +216,8 @@ export function projectSong(
           "partial-capo",
           `${part.name}: 分弦变调夹已应用到定弦，谱头以定弦变化表示`,
         );
-      let clef = part.clef ?? (staff.isPercussion ? "Neutral" : "G2");
+      const bass = guitarOrBass && part.instrumentId >= 32;
+      let clef = part.clef ?? (staff.isPercussion ? "Neutral" : bass ? "F4" : "G2");
       let keySignature = 0,
         minor = false;
       for (let measure = 0; measure < measureCount; measure++) {
@@ -236,7 +243,8 @@ export function projectSong(
         minor = rawMeasure?.keySignature
           ? rawMeasure.keySignature.mode === "minor"
           : minor;
-        bar.keySignature = keySignature;
+        // Imported drum tracks often inherit the band's key signature.
+        bar.keySignature = options.forDisplay && staff.isPercussion ? 0 : keySignature;
         bar.keySignatureType = minor
           ? model.KeySignatureType.Minor
           : model.KeySignatureType.Major;

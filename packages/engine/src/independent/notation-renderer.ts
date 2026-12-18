@@ -136,6 +136,7 @@ export class IndependentNotationRenderer {
     const project = (song: SongDocument) =>
       projectSong(song, {
         partIds,
+        forDisplay: true,
         separateVoiceStaves: fullScore
           ? this.separatedFullScore
           : input.notation === "std" && this.separatedParts.has(input.partId),
@@ -282,7 +283,7 @@ export class IndependentNotationRenderer {
                   ? bar.realBounds
                   : master.lineAlignedBounds,
               ),
-              ...(fullScore ? { system: rect(system.realBounds) } : {}),
+              ...(fullScore ? { system: rect(master.lineAlignedBounds) } : {}),
               x: beat.onNotesX,
               notes: (beat.notes ?? []).flatMap((note) => {
                 const source = projection.sourceByNote.get(note.note.id);
