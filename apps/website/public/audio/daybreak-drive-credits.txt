@@ -18,6 +18,9 @@ https://freepats.zenvoid.org/ElectricGuitar/clean-electric-bass.html
 FSBS Electric Guitar Distorted: recorded from a Fender electric guitar and
 processed through an amplifier and effects, distributed by FreePats, CC0 1.0.
 https://freepats.zenvoid.org/ElectricGuitar/distorted-electric-guitar.html
+
+FSBS Clean Guitar: clean electric guitar, distributed by FreePats, CC0 1.0.
+https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html
 https://creativecommons.org/publicdomain/zero/1.0/
 
 MuseScore General HQ copyright and license notice follows.

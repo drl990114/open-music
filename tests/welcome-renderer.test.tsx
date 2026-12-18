@@ -152,7 +152,7 @@ it('does not attempt to create an example in an unavailable project directory', 
   expect(invoke.mock.calls.some(([method]) => method === 'projects.welcome')).toBe(false);
   expect(container.querySelector('.om-project-heading')).toBeNull();
   expect(container.querySelector('.om-welcome-project')?.textContent).toContain('Daybreak');
-  expect(container.querySelector('.om-welcome-project')?.textContent).toContain('bass-driven five-piece band · 136 BPM · about 85 seconds');
+  expect(container.querySelector('.om-welcome-project')?.textContent).toContain('bass-driven five-piece band · 144 BPM · about 100 seconds');
   expect(container.textContent).toContain('Project directory is unavailable');
 });
 

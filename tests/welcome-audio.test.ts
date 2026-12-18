@@ -31,16 +31,30 @@ function phrase(start: number) {
   return song;
 }
 
-it.each([0, 28])('sounds both bass and kit on the downbeat and sustains the low E at listening entry bar index %i', async start => {
+const framesPerBeat = sampleRate * 60 / WELCOME_SCORE_ARRANGEMENT.tempo;
+function meanSquare(pcm: ReturnType<typeof samples>, fromBeat: number, toBeat: number) {
+  const first = Math.round(framesPerBeat * fromBeat), end = Math.round(framesPerBeat * toBeat);
+  let energy = 0;
+  for (let frame = first; frame < end; frame++) energy += pcm.at(frame, 0) ** 2 + pcm.at(frame, 1) ** 2;
+  return energy / (2 * (end - first));
+}
+
+it('keeps the last backbeat of bar 28 audible as the guitars hand off to the bridge', async () => {
+  const soundfont = await readFile(join(resolve(import.meta.dirname, '../public'), defaultSoundfont.sf2Url));
+  const rendered = await renderScoreWav(phrase(27), { soundfont, sampleRate, gain: defaultSoundfont.gain });
+  const pcm = samples(rendered.bytes);
+  const precedingBeat = meanSquare(pcm, 2, 3);
+  expect(precedingBeat).toBeGreaterThan(0.0001);
+  // Probe each eighth through the handoff. A cymbal tail alone used to
+  // drop more than 30 dB below beat three just before the new downbeat.
+  for (const start of [3, 3.5, 4, 4.5]) {
+    expect(meanSquare(pcm, start, start + 0.5)).toBeGreaterThan(precedingBeat / 16);
+  }
+});
+
+it.each([0, 32])('sounds both bass and kit on the downbeat and sustains the low F♯ at listening entry bar index %i', async start => {
   const soundfont = await readFile(join(resolve(import.meta.dirname, '../public'), defaultSoundfont.sf2Url));
   const song = phrase(start);
-  const framesPerBeat = sampleRate * 60 / WELCOME_SCORE_ARRANGEMENT.tempo;
-  function meanSquare(pcm: ReturnType<typeof samples>, fromBeat: number, toBeat: number) {
-    const first = Math.round(framesPerBeat * fromBeat), end = Math.round(framesPerBeat * toBeat);
-    let energy = 0;
-    for (let frame = first; frame < end; frame++) energy += pcm.at(frame, 0) ** 2 + pcm.at(frame, 1) ** 2;
-    return energy / (2 * (end - first));
-  }
   for (const instrument of [34, 1024]) {
     const mix = song.parts.map(part => ({ partId: part.partId, volume: part.volume ?? 100, solo: part.instrumentId === instrument, muted: false }));
     const result = await renderScoreWav(song, { soundfont, sampleRate, mix, gain: defaultSoundfont.gain, tailSeconds: 0 });
@@ -71,7 +85,7 @@ it('renders a contrasting bridge, stronger chorus and untruncated cadence, with 
   const options = { soundfont, sampleRate, gain: defaultSoundfont.gain };
   const energies: Record<string, number> = {};
   let chorusBytes!: Uint8Array;
-  for (const [name, start] of [['bridge', 24], ['chorus', 36], ['bassBreak', 28], ['cadence', 46]] as const) {
+  for (const [name, start] of [['bridge', 28], ['chorus', 44], ['bassBreak', 32], ['cadence', 58]] as const) {
     const rendered = await renderScoreWav(phrase(start), options);
     const level = levels(rendered.bytes);
     energies[name] = level.rms;
@@ -86,7 +100,7 @@ it('renders a contrasting bridge, stronger chorus and untruncated cadence, with 
   }
   expect(energies.chorus).toBeGreaterThan(energies.bridge * 1.5);
 
-  const song = phrase(36);
+  const song = phrase(44);
   const bassId = song.parts.find(part => part.instrumentId === 34)!.partId;
   const mix = song.parts.map(part => ({ partId: part.partId, volume: part.volume ?? 100, muted: false, solo: false }));
   const bass = await renderScoreWav(song, { ...options, mix: mix.map(track => ({ ...track, solo: track.partId === bassId })) });

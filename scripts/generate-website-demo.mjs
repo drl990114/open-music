@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { bundledSoundfont, prepareSoundfont } from './prepare-soundfonts.mjs';
+import { engraveDemo } from './generate-website-score-excerpts.mjs';
 import { WELCOME_SCORE_TITLE } from '@local-score/engine/welcome-score-info';
 
 const root = join(import.meta.dirname, '..');
@@ -104,9 +105,12 @@ try {
   const mp3Bytes = await readFile(mp3Path);
   const audioSha256Prefix = hashBytes(mp3Bytes).slice(0, 16);
   const metadata = { measures, tracks: parts.length, tempo, arrangementModel, audioSha256Prefix, ...audio };
+  const bass = engraveDemo(gpBytes);
   const outputs = [
     [join(website, 'public/audio', `${basename}.mp3`), mp3Bytes],
     [join(website, 'public/scores', `${basename}.gp`), gpBytes],
+    [join(website, 'public/scores', `${basename}-bass.svg`), bass.svg],
+    [join(website, 'src/lib/demo-score.json'), bass.map],
     [join(website, 'src/lib/demo-audio.json'), `${JSON.stringify(metadata, null, 2)}\n`],
   ];
   for (const [path, bytes] of outputs) {

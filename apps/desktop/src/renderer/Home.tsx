@@ -1,5 +1,5 @@
 import { localizeDiagnostic } from '../shared/localization';
-import { WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
+import { WELCOME_SCORE_TIMING, WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
@@ -15,6 +15,8 @@ export const templates = [
   { id: 'guitar' as const, name: ['吉他', 'Guitar'], icon: Guitar },
   { id: 'band' as const, name: ['乐队', 'Band'], icon: AudioLines },
 ];
+const demoTempo = WELCOME_SCORE_TIMING.tempo;
+const demoSeconds = Math.round(WELCOME_SCORE_TIMING.durationSeconds);
 const ideas = [
   { template: 'piano' as const, title: ['深夜的一段旋律', 'A late-night melody'], subtitle: ['温暖 · 乐队 · 30 秒', 'Warm · Band · 30 sec'], prompt: ['写一段 30 秒的温暖乐队小品，旋律简洁，伴奏轻柔，适合安静的夜晚。', 'Write a warm 30-second band piece with a simple melody and gentle accompaniment for a quiet evening.'], icon: Piano },
   { template: 'guitar' as const, title: ['让和弦慢慢展开', 'Let the chords unfold'], subtitle: ['轻盈 · 民谣 · 入门', 'Gentle · Folk · Beginner'], prompt: ['写一段轻盈的民谣乐队编配，用简单的和弦与流动的分解和弦，鼓和贝斯轻柔衬托，适合初学者。', 'Write a gentle folk band arrangement with simple chords, flowing arpeggios and soft bass and drums for a beginner.'], icon: Guitar },
@@ -119,7 +121,7 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
         <div className="om-resume-details">
           <span>{t('先从一首完整乐曲开始', 'Start with a complete piece')}</span>
           <strong>{t(WELCOME_SCORE_TITLES['zh-CN'], WELCOME_SCORE_TITLES.en)}</strong>
-          <small>{t('贝斯驱动的 5 轨乐队 · 136 BPM · 约 85 秒。无需配置模型，直接试听、选取片段与导出。', 'A bass-driven five-piece band · 136 BPM · about 85 seconds. Listen, select passages and export without a model.')}</small>
+          <small>{t(`贝斯驱动的 5 轨乐队 · ${demoTempo} BPM · 约 ${demoSeconds} 秒。无需配置模型，直接试听、选取片段与导出。`, `A bass-driven five-piece band · ${demoTempo} BPM · about ${demoSeconds} seconds. Listen, select passages and export without a model.`)}</small>
           <Button tone="primary" disabled={disabled} onClick={onWelcome}><AudioLines size={15} />{t('打开示范曲', 'Open the example')}<ArrowRight size={14} /></Button>
         </div>
         <ScoreMotif template="band" />
