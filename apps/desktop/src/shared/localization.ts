@@ -78,6 +78,8 @@ const english: Readonly<Record<string, string>> = {
   '模型未返回文本。': 'The model returned no text.',
   '作曲模型返回了有效的单小节修改。': 'The composer returned a valid edit to the sample measure.',
   '模型测试超时，请检查服务后重试。': 'The model test timed out. Check the service and try again.',
+  '模型组件加载失败，请重新安装 OpenMusic。': 'The AI model component failed to load. Reinstall OpenMusic.',
+  '作曲组件加载失败，请重新安装 OpenMusic。': 'The composition component failed to load. Reinstall OpenMusic.',
   '作曲模型没有按当前输出模式返回有效的修改。请检查该模型的输出模式。': 'The composer did not return a valid edit in the selected output mode. Check that model’s output mode.',
   '请输入成歌服务的 HTTP(S) 地址': 'Enter the HTTP(S) address of the song service.',
   '成歌服务需要 HTTPS，本机回环地址可使用 HTTP': 'Use HTTPS for the song service. Loopback addresses may use HTTP.',

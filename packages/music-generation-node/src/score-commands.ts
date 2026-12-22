@@ -21,7 +21,7 @@ import { publishComposition } from "./artifacts.ts";
 import {
   compositionContext,
   reviewContext,
-} from "@local-score/music-generation/workflow";
+} from "@local-score/music-generation/context";
 
 async function json(path: string) {
   return JSON.parse(await readFile(path, "utf8")) as unknown;

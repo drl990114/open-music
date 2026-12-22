@@ -23,7 +23,7 @@ import {
   CompositionRequestSchema,
   type GenerationStage,
 } from "@local-score/music-generation/types";
-import { createCompositionWorkflow } from "@local-score/music-generation/workflow";
+import { createNodeCompositionWorkflow } from "./workflow.ts";
 import {
   createLanguageModel,
   createSdkCompositionModel,
@@ -31,7 +31,7 @@ import {
   type CompositionModel,
   type ModelUsage,
 } from "@local-score/music-generation/model";
-import { atomicJson, publishComposition } from "./artifacts.ts";
+import { atomicJson } from "./artifacts.ts";
 
 interface ModelRuntime {
   fingerprint: string;
@@ -257,15 +257,10 @@ export class MusicGenerationService implements MusicRuns {
         onAttempt: (stage) => log({ kind: "attempt", stage }),
         onUsage: (usage) => log({ kind: "usage", ...usage }),
       });
-      const graph = createCompositionWorkflow({
+      const graph = createNodeCompositionWorkflow({
         model,
         checkpointer: this.saver,
-        publish: (composition, quality) =>
-          publishComposition(
-            composition,
-            join(directory, "artifacts"),
-            quality,
-          ),
+        outputDirectory: join(directory, "artifacts"),
         signal: controller.signal,
         onProgress: async (progress) => {
           record.progress = progress;

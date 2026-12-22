@@ -8,16 +8,19 @@
     ".": "./src/index.ts",
     "./exporter": "./src/exporter.ts",
     "./service": "./src/service.ts",
-    "./cli": "./src/openmusic-cli.ts"
+    "./cli": "./src/openmusic-cli.ts",
+    "./workflow": "./src/workflow.ts"
   },
   "engines": {
     "node": ">=24 <25"
   },
   "dependencies": {
+    "@langchain/core": "1.3.0",
+    "@langchain/langgraph-checkpoint": "1.2.1",
     "@langchain/langgraph-checkpoint-sqlite": "1.0.4",
-    "proper-lockfile": "4.1.2",
     "@local-score/music-generation": "0.1.0",
     "@local-score/score-tools": "0.1.0",
+    "proper-lockfile": "4.1.2",
     "zod": "4.6.5"
   }
 }

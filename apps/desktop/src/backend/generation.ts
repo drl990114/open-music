@@ -1,21 +1,25 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { SqliteSaver } from '@langchain/langgraph-checkpoint-sqlite';
-import { createCompositionWorkflow } from '@local-score/music-generation/workflow';
-import { createLanguageModel, createSdkCompositionModel, type CompositionModel, type ModelRole, type ModelSettings } from '@local-score/music-generation/model';
+import type { CompositionModel, ModelRole, ModelSettings } from '@local-score/music-generation/model';
+import type { ModelFactory } from './model-runtime.ts';
 import { CompositionRequestSchema, type CompositionRequest } from '@local-score/music-generation/types';
 import { instrumentsForTemplate } from '@local-score/music-generation/presets';
-import { publishComposition } from '@local-score/music-generation-node';
 import { AiEditOperationsSchema, createEditContext, applyAiEdit, documentHash, createScoreSnapshot } from '@local-score/score-tools/edits';
-import { generateText, NoObjectGeneratedError, NoOutputGeneratedError } from 'ai';
 import { z } from 'zod';
 import { conversationContext, resolveScoreContext, scoreContextScope } from './score-context.ts';
 import type { ProjectStore, Catalog } from './store.ts';
 import { now, hashBytes, defaultConversation } from './store.ts';
 import type { ComposerDraft, Message, ProviderTestResult, ProviderTestTarget, ResolvedProvider, Run, RunInput, ScorePassage, ScoreRevision, ScoreSnapshot } from '../shared/contracts.ts';
 import { requiredModelRoles } from '../shared/model-readiness.ts';
-import { defaultProviderEndpoint } from '../shared/provider-presets.ts';
+
+// Recovery and editing must be available even when an optional AI module fails to load.
+function loadModels() {
+  return import('./model-runtime.ts').catch(cause => { throw new Error('模型组件加载失败，请重新安装 OpenMusic。', { cause }); });
+}
+function loadWorkflow() {
+  return import('@local-score/music-generation-node/workflow').catch(cause => { throw new Error('作曲组件加载失败，请重新安装 OpenMusic。', { cause }); });
+}
 
 interface InternalRun {
   input: RunInput;
@@ -33,7 +37,7 @@ export interface GenerationOptions {
   resolveProvider: (id: string, roles: readonly ModelRole[]) => Promise<ResolvedProvider>;
   saveCandidate: (store: ProjectStore, value: ScoreSnapshot, info: { id: string; run: Run; summary: string } & Pick<ScoreRevision, 'changedMeasures' | 'changedPassages'>) => Promise<ScoreRevision>;
   /** Explicit dependency seam for deterministic unit tests; production always uses AI SDK. */
-  createModel?: (provider: ResolvedProvider, options: Parameters<typeof createSdkCompositionModel>[0]) => CompositionModel;
+  createModel?: ModelFactory;
 }
 function modelSnapshot(provider: ResolvedProvider): NonNullable<Run['modelSnapshot']> {
   const pick = ({ provider, model, baseURL, mode }: ResolvedProvider['models']['planner']) => ({ provider, model, baseURL, mode });
@@ -43,12 +47,6 @@ function modelSnapshot(provider: ResolvedProvider): NonNullable<Run['modelSnapsh
 }
 function fingerprint(provider: ResolvedProvider) {
   return hashBytes(JSON.stringify(modelSnapshot(provider)));
-}
-function createDesktopLanguageModel(settings: ModelSettings) {
-  // A profile with a blank address opts into the official endpoint. Bind its
-  // key to that endpoint even with environment overrides or HTTP redirects.
-  return createLanguageModel({ ...settings, baseURL: settings.baseURL ?? defaultProviderEndpoint(settings.provider) },
-    (input, init) => fetch(input, { ...init, redirect: 'error' }));
 }
 function describeChangedMeasures(snapshot: ScoreSnapshot, ids: readonly string[]) {
   const changedIds = new Set(ids);
@@ -120,6 +118,9 @@ export class GenerationManager {
   async create(input: RunInput) {
     if (this.closing) throw new Error('应用正在关闭');
     const store = this.options.catalog.get(input.projectId);
+    // Resolve feature code before looking up keys, writing a run or consuming a draft.
+    await Promise.all([loadModels(), input.kind === 'compose' && loadWorkflow()]);
+    if (this.closing) throw new Error('应用正在关闭');
     const provider = await this.options.resolveProvider(input.profileId, requiredModelRoles(input.kind));
     const project = store.project();
     if (input.baseRevisionId !== undefined && project.currentRevisionId !== input.baseRevisionId) throw new Error('当前作品版本已变化，请重新提交');
@@ -171,12 +172,13 @@ export class GenerationManager {
     // that may have existed only in the previous desktop session.
     let localRecovery = !!internal.answer || !!internal.editResult || !!store.get('revision', internal.candidateId);
     if (!localRecovery && run.kind === 'compose') {
-      const graph = this.workflow(store, run, { async generate() { throw new Error('恢复检查不能调用模型'); } });
+      const graph = await this.workflow(store, run, { async generate() { throw new Error('恢复检查不能调用模型'); } });
       const checkpoint = await graph.getState({ configurable: { thread_id: run.id } });
       localRecovery = !!checkpoint.values.result || checkpoint.next.length > 0 && checkpoint.next.every(node => node === 'publish');
     }
     let provider: ResolvedProvider | undefined;
     if (!localRecovery) {
+      await loadModels();
       provider = await this.options.resolveProvider(run.profileId, requiredModelRoles(run.kind));
       const sameModels = run.kind !== 'compose' && run.modelSnapshot
         ? JSON.stringify(modelSnapshot(provider).composer) === JSON.stringify(run.modelSnapshot.composer)
@@ -206,10 +208,11 @@ export class GenerationManager {
     this.active.set(run.id, { projectId: run.projectId, controller, task });
     void task.catch(() => { /* Errors are persisted by execute; no detached rejection. */ });
   }
-  private workflow(store: ProjectStore, run: Run, model: CompositionModel, signal?: AbortSignal) {
-    return createCompositionWorkflow({
-      model, checkpointer: new SqliteSaver(store.db), signal,
-      publish: (composition, quality) => publishComposition(composition, join(store.directory, 'runs', run.id, 'score'), quality),
+  private async workflow(store: ProjectStore, run: Run, model: CompositionModel, signal?: AbortSignal) {
+    const { createNodeCompositionWorkflow } = await loadWorkflow();
+    return createNodeCompositionWorkflow({
+      model, database: store.db, signal,
+      outputDirectory: join(store.directory, 'runs', run.id, 'score'),
       onProgress: async progress => {
         run.stage = `${progress.phase}${progress.completed !== undefined ? ` ${progress.completed}/${progress.total}` : ''}`;
         run.updatedAt = now(); this.save(store, run);
@@ -222,15 +225,13 @@ export class GenerationManager {
       if (existing) { run.candidateRevisionId = existing.id; run.status = 'completed'; run.stage = 'completed'; this.save(store, run); return; }
       let adapter: CompositionModel = { async generate() { throw new Error('本地恢复不能调用模型，请创建新任务'); } };
       if (provider) {
-        const composer = createDesktopLanguageModel(provider.models.composer);
-        const modelOptions: Parameters<typeof createSdkCompositionModel>[0] = {
-          models: { planner: run.kind === 'compose' ? createDesktopLanguageModel(provider.models.planner) : composer, composer, reviewer: run.kind === 'compose' ? createDesktopLanguageModel(provider.models.reviewer) : composer },
-          modes: { planner: provider.models.planner.mode, composer: provider.models.composer.mode, reviewer: provider.models.reviewer.mode },
+        const { createRunModel } = await loadModels();
+        controller.signal.throwIfAborted();
+        adapter = createRunModel(provider, run.kind, {
           usedCalls: run.usage.calls, maxCalls: run.maxCalls,
           onAttempt: async stage => { controller.signal.throwIfAborted(); run.usage.calls++; run.stage = stage; run.updatedAt = now(); this.save(store, run); },
           onUsage: async usage => { run.usage.inputTokens += usage.inputTokens; run.usage.outputTokens += usage.outputTokens; run.updatedAt = now(); this.save(store, run); },
-        };
-        adapter = this.options.createModel?.(provider, modelOptions) ?? createSdkCompositionModel(modelOptions);
+        }, this.options.createModel);
       }
       // LangGraph persists failed task writes as well as successful outputs.
       // Sanitize at the model boundary, before errors reach its checkpointer.
@@ -258,7 +259,7 @@ export class GenerationManager {
       if (run.kind === 'compose') {
         const directory = join(store.directory, 'runs', run.id);
         await mkdir(directory, { recursive: true });
-        const graph = this.workflow(store, run, model, controller.signal);
+        const graph = await this.workflow(store, run, model, controller.signal);
         const config = { configurable: { thread_id: run.id }, signal: controller.signal, recursionLimit: 4096 };
         const previous = await graph.getState(config);
         const request = internal.request ?? CompositionRequestSchema.parse({ brief: run.prompt, constraints: internal.constraints ?? store.project().constraints, durationSeconds: internal.input.durationSeconds, instruments: internal.input.instruments, styleId: internal.input.styleId, difficulty: internal.input.difficulty === 'beginner' ? 'easy' : internal.input.difficulty });
@@ -300,39 +301,11 @@ export class GenerationManager {
   async wait(runId: string) { await this.active.get(runId)?.task; }
 }
 
-export async function testProvider({ kind, model: settings }: ProviderTestTarget): Promise<ProviderTestResult> {
-  const signal = AbortSignal.timeout(20_000);
+export async function testProvider(target: ProviderTestTarget): Promise<ProviderTestResult> {
   try {
-    const model = createDesktopLanguageModel(settings);
-    if (kind === 'connection') {
-      const result = await generateText({ model, prompt: 'Reply with OK.', maxOutputTokens: 64, maxRetries: 0, abortSignal: signal });
-      if (!result.text.trim()) return { ok: false, message: '模型未返回文本。' };
-      return { ok: true, message: '模型已返回文本。' };
-    }
-    const snapshot = createScoreSnapshot({ title: 'Model check', artist: '', songId: 0, revisionId: 0, defaultTrack: 0, source: 'file', parts: [{
-      partId: 0, name: 'Piano', instrumentId: 0, tuning: [0], strings: 1, frets: 127,
-      measures: [{ signature: [4, 4], voices: [{ beats: [{ type: 1, duration: [1, 1], notes: [{ string: 0, fret: 60, velocity: 80 }] }] }] }],
-    }] });
-    const part = snapshot.identity.entities[0];
-    const measure = part.measures[0];
-    const scope = { partIds: [part.id], measureIds: [measure.id] };
-    const baseHash = documentHash(snapshot.song);
-    const adapter = createSdkCompositionModel({ models: { planner: model, composer: model, reviewer: model }, modes: { composer: settings.mode }, maxAttempts: 1, maxCalls: 1, maxOutputTokens: 512 });
-    await adapter.generate({ stage: 'repair', schema: AiEditOperationsSchema, signal, instructions: editInstructions,
-      context: { request: 'Set the only note’s velocity to 64 using one setVelocity operation.', score: createEditContext(snapshot, scope) },
-      validate(value) {
-        const [operation] = value.operations;
-        if (value.operations.length !== 1 || operation?.type !== 'setVelocity' || operation.noteId !== measure.voices[0].beats[0].notes[0] || operation.velocity !== 64) throw new Error('未返回预期的单音符修改。');
-        const edit = applyAiEdit(snapshot, scope, value, { baseRevision: snapshot.editorRevision, baseHash });
-        if (edit.snapshot.song.parts[0].measures[0].voices[0].beats[0].notes[0].velocity !== 64) throw new Error('未返回预期的单音符修改。');
-      },
-    });
-    return { ok: true, message: '作曲模型返回了有效的单小节修改。' };
+    const { testModel } = await loadModels();
+    return await testModel(target, editInstructions);
   } catch (error) {
-    if (signal.aborted) return { ok: false, message: '模型测试超时，请检查服务后重试。' };
-    if (kind === 'score' && (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error) || error instanceof Error && error.message.startsWith('结构或曲谱校验失败:'))) {
-      return { ok: false, message: '作曲模型没有按当前输出模式返回有效的修改。请检查该模型的输出模式。' };
-    }
-    return { ok: false, message: redactModelError(error, [settings]) };
+    return { ok: false, message: redactModelError(error, [target.model]) };
   }
 }

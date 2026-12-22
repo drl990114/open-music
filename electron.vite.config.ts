@@ -2,11 +2,12 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-const workspacePackages = ['@local-score/engine', '@local-score/importers', '@local-score/music-generation', '@local-score/music-generation-node', '@local-score/player-ui', '@local-score/score-tools'];
 export default defineConfig({
   main: {
     build: {
-      externalizeDeps: { exclude: workspacePackages }, outDir: 'out/main',
+      // The root manifest lists only packages loaded from disk at runtime.
+      // Source dependencies live in apps/desktop and are bundled by default.
+      externalizeDeps: true, outDir: 'out/main',
       rollupOptions: { input: { index: resolve('apps/desktop/src/main/index.ts'), cli: resolve('apps/desktop/src/main/cli.ts') } },
     },
   },

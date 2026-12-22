@@ -13,7 +13,6 @@ import {
   TrackDraftSchema,
   ReviewSchema,
   orderedTracks,
-  phraseStart,
   validateBlueprint,
   validateSelection,
   validateIssues,
@@ -23,13 +22,13 @@ import {
   type ThemeCandidate,
   type TrackDraft,
   type ReviewIssue,
-  type Review,
   type GenerationResult,
   type GenerationStage,
 } from "./schema.ts";
 import type { CompositionModel } from "./model.ts";
+import { compositionContext, reviewContext, type ReviewEntry } from "./context.ts";
+export { compositionContext, reviewContext } from "./context.ts";
 import {
-  analyzeEnsemble,
   applyScopedRepair,
   assembleComposition,
   draftKey,
@@ -42,10 +41,6 @@ interface RepairTarget {
   trackId: string;
   phraseId: string;
   issues: ReviewIssue[];
-}
-interface ReviewEntry extends Review {
-  round: number;
-  phraseId: string;
 }
 const replace = <T>(initial: () => T) => ({
   reducer: (_left: T, right: T) => right,
@@ -66,7 +61,6 @@ export const CompositionState = Annotation.Root({
   repairIndex: Annotation<number>(replace(() => 0)),
   result: Annotation<GenerationResult | undefined>(),
 });
-type State = typeof CompositionState.State;
 
 export interface GenerationProgress {
   phase: GenerationStage | "validate" | "export";
@@ -87,82 +81,6 @@ function tasks(plan: CompositionPlan) {
       })),
     )
     .filter((t) => draftKey(t) !== draftKey(plan.theme.fragment));
-}
-
-export function compositionContext(
-  state: Pick<State, "request" | "plan" | "drafts">,
-  target: { trackId: string; phraseId: string },
-) {
-  const plan = state.plan!;
-  const index = plan.phrases.findIndex((p) => p.id === target.phraseId);
-  const neighbours = plan.phrases.slice(Math.max(0, index - 1), index + 2);
-  return {
-    request: state.request,
-    styleProfile: getMusicStyle(state.request.styleId),
-    plan,
-    target: {
-      track: plan.tracks.find((t) => t.id === target.trackId),
-      phrase: plan.phrases[index],
-      startBar: phraseStart(plan, target.phraseId),
-    },
-    neighbouringPhrases: neighbours,
-    existingParts: state.drafts.filter((d) =>
-      neighbours.some((p) => p.id === d.phraseId),
-    ),
-  };
-}
-
-export function reviewContext(
-  state: Pick<
-    State,
-    "request" | "plan" | "drafts" | "reviewIndex" | "round" | "reviews"
-  >,
-) {
-  const plan = state.plan!;
-  const phrase = plan.phrases[state.reviewIndex];
-  if (!phrase) throw new Error("复审乐句不存在");
-  const { song } = assembleComposition(plan, state.drafts, state.request);
-  const analysis = analyzeEnsemble(plan, song);
-  const neighbours = plan.phrases.slice(
-    Math.max(0, state.reviewIndex - 1),
-    state.reviewIndex + 2,
-  );
-  const first = phraseStart(plan, neighbours[0].id) - 1;
-  const lastPhrase = neighbours[neighbours.length - 1];
-  const end = phraseStart(plan, lastPhrase.id) - 1 + lastPhrase.bars.length;
-  return {
-    request: state.request,
-    styleProfile: getMusicStyle(state.request.styleId),
-    plan,
-    target: { ...phrase, startBar: phraseStart(plan, phrase.id) },
-    previousReview: state.reviews.filter(
-      (r) => r.round < state.round && r.phraseId === phrase.id,
-    ),
-    actualParts: song.parts.map((part, index) => ({
-      trackId: plan.tracks[index].id,
-      tuning: part.tuning,
-      startBar: first + 1,
-      measures: part.measures.slice(first, end),
-      observations: analysis[index].bars.slice(first, end),
-    })),
-    formOverview: plan.phrases.map((p) => {
-      const start = phraseStart(plan, p.id) - 1;
-      return {
-        phraseId: p.id,
-        section: p.section,
-        energy: p.energy,
-        parts: analysis.map((t) => ({
-          trackId: t.trackId,
-          attacks: t.bars
-            .slice(start, start + p.bars.length)
-            .map((b) => b.attacks),
-          restBeats: t.bars
-            .slice(start, start + p.bars.length)
-            .map((b) => b.restBeats),
-        })),
-      };
-    }),
-  };
 }
 
 export function createCompositionWorkflow(options: {
