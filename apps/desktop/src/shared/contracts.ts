@@ -13,6 +13,8 @@ export interface ResolvedProvider { profile: ProviderProfile; models: Record<Mod
 export type ProviderTestKind = 'connection' | 'score';
 export interface ProviderTestResult { ok: boolean; message: string }
 export interface ProviderTestTarget { kind: ProviderTestKind; model: ModelSettings }
+export interface ModelListInput { id: string; provider: ProviderProfile['provider']; baseURL: string; apiKey?: string }
+export type ModelListResult = { models: string[] } | { error: 'auth' | 'timeout' | 'rateLimit' | 'unsupported' | 'unavailable' | 'tooLarge' };
 export interface MusicServiceProfile {
   baseURL: string;
   hasKey: boolean;
@@ -168,6 +170,7 @@ export interface ApiMap {
   'providers.save': { input: ProviderInput; output: ProviderProfile };
   'providers.remove': { input: { id: string }; output: void };
   'providers.test': { input: { draft: ProviderInput; kind: ProviderTestKind }; output: ProviderTestResult };
+  'providers.listModels': { input: ModelListInput; output: ModelListResult };
   'musicService.get': { input: void; output: MusicServiceProfile | null };
   'musicService.save': { input: MusicServiceInput; output: MusicServiceProfile };
   'musicService.test': { input: void; output: { ok: boolean; message: string } };
@@ -229,6 +232,7 @@ const routes = {
   'providers.save': 'main',
   'providers.remove': 'main',
   'providers.test': 'main',
+  'providers.listModels': 'main',
   'musicService.get': 'main',
   'musicService.save': 'main',
   'musicService.test': 'main',

@@ -123,6 +123,56 @@ describe('main-process credential vault', () => {
     expect((await vault.resolveTest({ kind: 'score', draft })).model).toMatchObject({ model: 'composer-model', mode: 'schema', apiKey: 'composer-key', baseURL: 'https://composer.example.com/v1' });
     expect(vault.list()).toHaveLength(1);
   });
+  it.each([true, false])('only reuses a matching local key for model discovery without saving the draft (encrypted=%s)', async available => {
+    const { vault, filename } = await fixture(available);
+    const target = { id: input.id, provider: input.provider, baseURL: 'http://localhost:1234/api/v1' };
+    await vault.save({ ...input, ...target });
+    const before = await readFile(filename, 'utf8');
+    expect(await vault.resolveModelList({ ...target, baseURL: 'http://LOCALHOST:1234/api/v1/' })).toEqual({ provider: input.provider, baseURL: target.baseURL, apiKey: input.apiKey });
+    expect((await vault.resolveModelList({ ...target, apiKey: ' draft-only ' })).apiKey).toBe('draft-only');
+    for (const change of [{ id: 'other' }, { baseURL: 'http://localhost:1234/API/v1' }, { baseURL: 'http://localhost:11434/v1' }]) {
+      expect((await vault.resolveModelList({ ...target, ...change })).apiKey).toBeUndefined();
+    }
+    expect((await vault.resolveModelList({ ...target, baseURL: 'https://example.com/v1' })).apiKey).toBeUndefined();
+    await expect(vault.resolveModelList({ ...target, apiKey: 'Bearer my-key' })).rejects.toThrow();
+    await expect(vault.resolveModelList({ ...target, path: '/chat/completions' })).rejects.toThrow();
+    expect(await readFile(filename, 'utf8')).toBe(before);
+    await vault.save({ ...input, ...target, provider: 'openai' });
+    expect((await vault.resolveModelList(target)).apiKey).toBeUndefined();
+  });
+  it.each([true, false])('binds cloud model discovery to the draft or the matching saved key (encrypted=%s)', async available => {
+    const { vault, filename } = await fixture(available);
+    await vault.save(input);
+    const before = await readFile(filename, 'utf8');
+    const target = { id: input.id, provider: input.provider, baseURL: 'https://EXAMPLE.com:443/v1/' };
+    expect(await vault.resolveModelList(target)).toEqual({ provider: input.provider, baseURL: input.baseURL, apiKey: input.apiKey });
+    expect((await vault.resolveModelList({ ...target, apiKey: ' temporary ' })).apiKey).toBe('temporary');
+    for (const change of [{ id: 'new' }, { baseURL: 'https://example.com/v2' }, { baseURL: 'https://example.com.other.test/v1' },
+      { baseURL: 'https://example.com:4000/v1' }, { baseURL: 'http://127.0.0.1:8000/v1' }]) {
+      expect((await vault.resolveModelList({ ...target, ...change })).apiKey).toBeUndefined();
+    }
+    await expect(vault.resolveModelList({ ...target, baseURL: 'http://example.com/v1', apiKey: 'test' })).rejects.toThrow();
+    expect(await readFile(filename, 'utf8')).toBe(before);
+    expect((await vault.resolveModelList(target)).apiKey).toBe(input.apiKey);
+  });
+  it.each([
+    ['openai', 'https://api.openai.com/v1'],
+    ['anthropic', 'https://api.anthropic.com/v1'],
+    ['google', 'https://generativelanguage.googleapis.com/v1beta'],
+  ] as const)('uses the native %s key only for the matching protocol, profile and API prefix', async (provider, baseURL) => {
+    const { vault, filename } = await fixture();
+    await vault.save({ ...input, provider, baseURL: undefined });
+    const before = await readFile(filename, 'utf8');
+    const target = { id: input.id, provider, baseURL };
+    expect(await vault.resolveModelList(target)).toEqual({ provider, baseURL, apiKey: input.apiKey });
+    expect((await vault.resolveModelList({ ...target, apiKey: 'draft-only' })).apiKey).toBe('draft-only');
+    for (const change of [{ provider: 'openai-compatible' }, { provider: provider === 'google' ? 'openai' : 'google' },
+      { id: 'other' }, { baseURL: baseURL + '/other' }, { baseURL: 'https://proxy.example/v1' }]) {
+      expect((await vault.resolveModelList({ ...target, ...change })).apiKey).toBeUndefined();
+    }
+    await expect(vault.resolveModelList({ ...target, provider: 'other' })).rejects.toThrow();
+    expect(await readFile(filename, 'utf8')).toBe(before);
+  });
   it('rejects credential-bearing URLs and unknown profile fields', async () => {
     const { vault } = await fixture();
     await expect(vault.save({ ...input, baseURL: 'https://user:secret@example.com' })).rejects.toThrow();

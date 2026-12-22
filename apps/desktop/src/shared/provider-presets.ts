@@ -26,6 +26,21 @@ export function normalizeEndpoint(value?: string): string {
   } catch { return `invalid:${address}`; }
 }
 
+export function isLoopbackHost(hostname: string): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
+/** Discovery uses the configured API prefix, with HTTP allowed only on loopback. */
+export function modelListBaseURL(target: ConnectionTarget): string | undefined {
+  const address = target.baseURL?.trim();
+  if (!address) return defaultProviderEndpoint(target.provider);
+  if (address.length > 2048
+      || !/^https?:\/\/[^/@]+(?:\/|$)/iu.test(address) || /[\\\s?#\p{Cc}]/u.test(address)) return;
+  const endpoint = adapterEndpoint(target);
+  if (endpoint.startsWith('invalid:')) return;
+  if (endpoint.startsWith('https://') || isLoopbackHost(new URL(endpoint).hostname)) return endpoint;
+}
+
 function adapterEndpoint(target: ConnectionTarget): string {
   const address = normalizeEndpoint(target.baseURL) || defaultProviderEndpoint(target.provider) || '';
   return target.provider === 'anthropic' && address === 'https://api.anthropic.com'

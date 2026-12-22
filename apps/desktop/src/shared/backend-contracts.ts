@@ -1,4 +1,4 @@
-import type { ApiMap, ArtifactFileInfo, BackendMethod, ProjectDetail, ProviderTestResult, ProviderTestTarget } from './contracts';
+import type { ApiMap, ArtifactFileInfo, BackendMethod, ModelListInput, ModelListResult, ProjectDetail, ProviderTestResult, ProviderTestTarget } from './contracts';
 import type { ProjectsDirectoryState } from './workspace-paths';
 
 export interface MusicFileInfo {
@@ -19,6 +19,7 @@ export interface InternalCommands {
   __restoreProjectsDirectory: { input: ProjectsDirectoryState; output: void };
   __directoryStatus: { input: void; output: string | undefined };
   __testProvider: { input: ProviderTestTarget; output: ProviderTestResult };
+  __listModels: { input: Omit<ModelListInput, 'id'>; output: ModelListResult };
   __testMusicService: { input: void; output: ApiMap['musicService.test']['output'] };
   __close: { input: void; output: void };
 }

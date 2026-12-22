@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { ModelRole, ModelSettings } from '@local-score/music-generation/model';
 import type { ProviderInput, ProviderProfile, ProviderTestTarget, ResolvedProvider } from '../shared/contracts';
 import { modelRoles } from '../shared/model-readiness';
-import { requiresApiKey, sameCredentialTarget } from '../shared/provider-presets';
+import { modelListBaseURL, requiresApiKey, sameCredentialTarget } from '../shared/provider-presets';
 
 export interface SecretCipher {
   available(): Promise<boolean>;
@@ -13,9 +13,10 @@ export interface SecretCipher {
   decrypt(value: Uint8Array): Promise<string>;
 }
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
+const provider = z.enum(['openai', 'anthropic', 'google', 'openai-compatible']);
 const profileSchema = z.object({
   id, name: z.string().trim().min(1).max(100),
-  provider: z.enum(['openai', 'anthropic', 'google', 'openai-compatible']),
+  provider,
   model: z.string().trim().min(1).max(200),
   baseURL: z.string().trim().max(2048).optional().transform(v => v || undefined).refine(value => {
     if (!value) return true;
@@ -26,6 +27,9 @@ const profileSchema = z.object({
   apiKey: z.string().max(16384).optional(), rememberKey: z.boolean().optional(),
 }).strict().refine(v => v.provider !== 'openai-compatible' || !!v.baseURL, '兼容服务需要 API 地址');
 const providerTestSchema = z.object({ draft: profileSchema, kind: z.enum(['connection', 'score']) }).strict();
+const modelListSchema = z.object({
+  id, provider, baseURL: z.string().trim().max(2048), apiKey: z.string().trim().max(16384).regex(/^\S*$/u).optional(),
+}).strict();
 interface StoredProfile { profile: Omit<ProviderProfile, 'hasKey' | 'keyStorage'>; encryptedKey?: string }
 
 function modelSettings(profile: StoredProfile['profile'], apiKey?: string): ModelSettings {
@@ -134,9 +138,21 @@ export class ProviderVault {
     }));
     return { profile: this.publicProfile(entry), models };
   }
+  private async draftKey(draft: Pick<ProviderInput, 'id' | 'provider' | 'baseURL' | 'apiKey'>) {
+    const key = draft.apiKey?.trim();
+    if (key) return key;
+    const existing = this.profiles.get(draft.id);
+    return existing && sameCredentialTarget(existing.profile, draft) ? this.savedKey(existing) : undefined;
+  }
+  async resolveModelList(input: unknown) {
+    const draft = modelListSchema.parse(input);
+    const baseURL = modelListBaseURL(draft);
+    if (!baseURL) throw new Error('获取模型列表需要有效的 HTTPS 地址，本机回环地址也可使用 HTTP');
+    await this.writes;
+    return { provider: draft.provider, baseURL, apiKey: await this.draftKey(draft) };
+  }
   async resolveTest(input: unknown): Promise<ProviderTestTarget> {
-    const { draft, kind } = providerTestSchema.parse(input);
-    const { apiKey: draftKey, rememberKey: _rememberKey, ...profile } = draft;
+    const { draft: profile, kind } = providerTestSchema.parse(input);
     await this.writes;
     const roleProfileId = kind === 'score' ? profile.roleProfiles?.composer : undefined;
     if (roleProfileId && roleProfileId !== profile.id) {
@@ -144,10 +160,7 @@ export class ProviderVault {
       if (!assigned) throw new Error('模型配置不存在，请在设置中选择模型');
       return { kind, model: modelSettings(assigned.profile, requireKey(assigned.profile, await this.savedKey(assigned))) };
     }
-    const existing = this.profiles.get(profile.id);
-    const canReuseKey = existing && sameCredentialTarget(existing.profile, profile);
-    const apiKey = draftKey?.trim() || (canReuseKey ? await this.savedKey(existing) : undefined);
-    return { kind, model: modelSettings(profile, requireKey(profile, apiKey)) };
+    return { kind, model: modelSettings(profile, requireKey(profile, await this.draftKey(profile))) };
   }
   clearSessionKeys() { this.sessions.clear(); }
 }

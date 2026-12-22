@@ -6,10 +6,11 @@ import { Check, Copy, Eye, EyeOff, FileMusic, FolderOpen, KeyRound, LoaderCircle
 import type { AppSettings, ProviderInput, ProviderProfile, ProviderTestKind } from '../shared/contracts';
 import { errorMessage } from './state';
 import { duplicateProfile, fromProfile, profileFingerprint, validateProfile, withProfileName, type ProfileErrors, type ProfileField } from './settings-form';
-import { inferProviderPreset, PROVIDER_PRESETS, requiresApiKey, sameCredentialTarget } from '../shared/provider-presets';
+import { inferProviderPreset, isLoopbackHost, modelListBaseURL, PROVIDER_PRESETS, requiresApiKey, sameCredentialTarget } from '../shared/provider-presets';
 import { Button, Checkbox, Dialog, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { MusicServiceSettings, type MusicServiceSettingsHandle } from './MusicServiceSettings';
+import { ProviderModelPicker } from './ProviderModelPicker';
 
 const customModelValue = 'custom-model';
 const displayLanguages = languageOptions.map(([value, label]) => ({ value, label, lang: value }));
@@ -100,6 +101,8 @@ export const Settings = forwardRef<SettingsHandle, {
   const preset = PROVIDER_PRESETS.find(item => item.id === presetId)!;
   const customService = preset.id === 'openai-compatible';
   const manualModel = !preset.models.length || !sameCredentialTarget(form, preset);
+  const listBaseURL = modelListBaseURL(form);
+  const missingListKey = form.provider !== 'openai-compatible' && !storedKeyUsable && !form.apiKey?.trim();
   const modelSuggestions = preset.models;
   const modelIsCustom = customModel || !!form.model && !modelSuggestions.includes(form.model);
   let endpointHost = '';
@@ -108,7 +111,7 @@ export const Settings = forwardRef<SettingsHandle, {
     const url = form.baseURL?.trim() ? new URL(form.baseURL.trim()) : undefined;
     if (url && ['https:', 'http:'].includes(url.protocol)) {
       endpointHost = url.host;
-      insecureEndpoint = url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      insecureEndpoint = url.protocol === 'http:' && !isLoopbackHost(url.hostname);
     }
   } catch { /* Inline validation handles an unfinished endpoint. */ }
   const missingRoles = Object.entries(form.roleProfiles ?? {}).filter(([, id]) => id && id !== form.id && !profiles.some(profile => profile.id === id));
@@ -286,7 +289,15 @@ export const Settings = forwardRef<SettingsHandle, {
                 setCustomModel(original ? usesCustomModel(original) : false); setShowKey(false);
               }} options={PROVIDER_PRESETS.map(item => ({ value: item.id, label: item.id === 'openai-compatible' ? t('自定义 / OpenAI 兼容', 'Custom / OpenAI compatible') : t(item.labelZh ?? item.label, item.label) }))} /></label>
               <div className="om-field om-model-field" ref={element => { fields.current.model = element; }}>
-                <label htmlFor={manualModel ? 'settings-model-id' : 'settings-model'}>{t('模型', 'Model')}</label>
+                <div className="om-model-label">
+                  <label htmlFor={manualModel ? 'settings-model-id' : 'settings-model'}>{t('模型', 'Model')}</label>
+                  {listBaseURL && section === 'models' && <ProviderModelPicker key={`${form.id}:${form.provider}:${listBaseURL}`} disabled={busy || missingListKey}
+                    target={{ id: form.id, provider: form.provider, baseURL: listBaseURL, apiKey: form.apiKey?.trim() || undefined }}
+                    model={form.model} onSelect={model => {
+                      setCustomModel(!modelSuggestions.includes(model));
+                      update({ model });
+                    }} t={t} />}
+                </div>
                 {!manualModel ? <SelectField id="settings-model" disabled={busy} aria-label={t('模型', 'Model')} value={modelIsCustom ? customModelValue : form.model} placeholder={t('选择模型…', 'Choose a model…')} options={[...modelSuggestions.map(value => ({ value, label: value })), { value: customModelValue, label: t('自定义模型…', 'Custom model…') }]} {...fieldProps('model')} onValueChange={value => {
                   setCustomModel(value === customModelValue);
                   if (value !== customModelValue) update({ model: value });
@@ -294,18 +305,24 @@ export const Settings = forwardRef<SettingsHandle, {
                 }} /> : null}
                 {manualModel || modelIsCustom ? <Input id="settings-model-id" aria-label={t('模型 ID', 'Model ID')} value={form.model} onChange={event => update({ model: event.target.value })} placeholder="model-id" required autoComplete="off" spellCheck={false} maxLength={200} {...fieldProps('model')} /> : null}
                 {errorFor('model')}
-                {manualModel || modelIsCustom ? <span className="om-help">{t('填写服务商提供的模型 ID。', 'Enter the model ID supplied by your provider.')}</span> : null}
+                {manualModel || modelIsCustom ? <span className="om-help">{listBaseURL
+                  ? t('从服务商获取列表，或手动填写模型 ID。', 'Fetch the list or enter a model ID manually.')
+                  : t('填写服务商提供的模型 ID。', 'Enter the model ID supplied by your provider.')}</span> : null}
               </div>
             </div>
             {customService ? addressField : null}
-            <div className="om-field"><label htmlFor="settings-api-key">API Key</label><div className="om-key-input"><Input variant="inline" id="settings-api-key" ref={element => { fields.current.apiKey = element; }} type={showKey ? 'text' : 'password'} value={form.apiKey ?? ''} onChange={event => update({ apiKey: event.target.value })} placeholder={storedKeyUsable ? t('已设置，留空保留', 'Configured; leave blank to keep') : 'API Key'} autoComplete="new-password" spellCheck={false} maxLength={16384} {...fieldProps('apiKey')} /><Button tone="ghost" disabled={busy || !form.apiKey} aria-label={showKey ? t('隐藏密钥', 'Hide API key') : t('显示密钥', 'Show API key')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</Button></div>{errorFor('apiKey')}{!storedKeyUsable && !form.apiKey && requiresApiKey(form) ? <span className="om-help">{t('可稍后填写。创作和测试需要密钥。', 'You can add a key later. Creating music and testing require a key.')}</span> : null}</div>
+            <div className="om-field"><label htmlFor="settings-api-key">API Key</label><div className="om-key-input"><Input variant="inline" id="settings-api-key" ref={element => { fields.current.apiKey = element; }} type={showKey ? 'text' : 'password'} value={form.apiKey ?? ''} onChange={event => update({ apiKey: event.target.value })} placeholder={storedKeyUsable ? t('已设置，留空保留', 'Configured; leave blank to keep') : 'API Key'} autoComplete="new-password" spellCheck={false} maxLength={16384} {...fieldProps('apiKey')} /><Button tone="ghost" disabled={busy || !form.apiKey} aria-label={showKey ? t('隐藏密钥', 'Hide API key') : t('显示密钥', 'Show API key')} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</Button></div>{errorFor('apiKey')}
+              {!storedKeyUsable && !form.apiKey?.trim() && requiresApiKey(form) ? <span className="om-help">{missingListKey && listBaseURL
+                ? t('可稍后填写。获取模型、创作和测试需要密钥。', 'You can add a key later. Fetching models, creating music and testing require a key.')
+                : t('可稍后填写。创作和测试需要密钥。', 'You can add a key later. Creating music and testing require a key.')}</span> : null}
+            </div>
             <div className="om-key-preference">
               <label className="om-check"><Checkbox disabled={busy} checked={form.rememberKey ?? false} onCheckedChange={checked => update({ rememberKey: checked })} aria-label={t('在本机记住密钥', 'Remember key on this device')} />{t('在本机记住密钥', 'Remember key on this device')}</label>
               <p className="om-help">{storedKeyUsable ? `${t('当前保存方式', 'Current storage')}: ${selected.keyStorage === 'encrypted' ? t('系统加密', 'Encrypted') : selected.keyStorage === 'session' ? t('仅本次会话', 'Session only') : t('未设置', 'Not configured')}` : form.rememberKey ? t('使用系统加密保存；不可用时仅保留本次会话。', 'Uses system encryption when available; otherwise kept for this session.') : t('未勾选时，退出应用即清除。', 'Otherwise, the key is cleared on quit.')}{storedKeyUsable ? ` ${t('更改保存方式时，请重新输入密钥。', 'To change key storage, enter the key again.')}` : ''}</p>
             </div>
             <div className="om-settings-destination" role="note">
               <p>{endpointHost ? t(`AI 请求将发送到 ${endpointHost}。`, `AI requests will be sent to ${endpointHost}.`) : t('请求将发送到服务商的默认接口。', 'AI requests will use the selected provider’s default endpoint.')}</p>
-              {insecureEndpoint ? <p className="om-field-error">{t('此远程地址使用 HTTP，传输未加密。请核对服务商是否提供 HTTPS。', 'This remote address uses unencrypted HTTP. Check whether your provider offers HTTPS.')}</p> : null}
+              {insecureEndpoint ? <p className="om-field-error">{t('此远程地址使用 HTTP，传输未加密。获取模型列表需要 HTTPS。', 'This remote address uses unencrypted HTTP. Fetching models requires HTTPS.')}</p> : null}
             </div>
           </div>
           <details key={form.id} className="om-details om-settings-advanced">

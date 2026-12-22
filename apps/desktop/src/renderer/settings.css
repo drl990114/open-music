@@ -64,6 +64,13 @@
 .om-settings-model-panel { display: grid; grid-template-columns: minmax(0, 1fr); }
 .om-settings-model-panel:has(.om-settings-nav) { grid-template-columns: 222px minmax(0, 1fr); }
 .om-settings-model-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+.om-model-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.om-model-label .om-provider-model-trigger { min-height: 26px; margin-block: -5px; padding: 0 5px; gap: 3px; font-size: var(--om-type-caption); }
+.om-provider-model-status { display: flex; align-items: center; gap: 7px; max-width: 19rem; padding: 8px 12px; font-size: var(--om-type-label); line-height: 1.55; color: var(--muted); }
+.om-model-filter { position: sticky; top: -4px; z-index: 1; min-width: min(17rem, var(--radix-dropdown-menu-content-available-width) - 12px); padding: 4px 3px 7px; background: var(--raised); }
+.om-model-filter input { flex: 1; }
+.om-model-filter [role="status"] { font-size: var(--om-type-caption); font-variant-numeric: tabular-nums; }
+.om-model-filter ~ [role="menuitem"] { scroll-margin-top: 46px; }
 .om-settings-nav {
   display: flex;
   flex-direction: column;

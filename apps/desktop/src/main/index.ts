@@ -152,6 +152,10 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
       try { return await backend!.invoke('__testProvider', await vault!.resolveTest(input)); }
       catch (error) { return { ok: false, message: safeError(error) }; }
     }
+    case 'providers.listModels': {
+      const target = await vault!.resolveModelList(input);
+      return backend!.invoke('__listModels', target);
+    }
     case 'musicService.get': return musicService.get();
     case 'musicService.save': return musicService.save(input);
     case 'musicService.test': {

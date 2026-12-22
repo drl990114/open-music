@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelRole } from '@local-score/music-generation/model';
 import { createBackend } from './index';
+import { listProviderModels } from './provider-models';
 import type { BackendRequest } from '../shared/backend-contracts';
 import type { ResolvedMusicService, ResolvedProvider } from '../shared/contracts';
 import { safeError } from '../shared/safe-error';
@@ -63,6 +64,7 @@ parent.on('message', async ({ data }) => {
       case '__restoreProjectsDirectory': value = backend.restoreProjectsDirectory(message.input); break;
       case '__directoryStatus': value = backend.storageError(); break;
       case '__testProvider': value = await backend.testProvider(message.input); break;
+      case '__listModels': value = await listProviderModels(message.input); break;
       case '__testMusicService': value = await backend.testMusicService(await resolveMusicService()); break;
       case '__close': value = await backend.close(); break;
       default: value = await backend.invoke(message.method, message.input);

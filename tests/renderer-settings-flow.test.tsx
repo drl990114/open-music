@@ -66,6 +66,21 @@ async function select(label: string, choice: string) {
   await act(async () => { option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await new Promise(resolve => setTimeout(resolve, 0)); });
 }
 async function submit() { await act(async () => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))); }
+async function openModelList() {
+  await act(async () => {
+    button('Fetch models').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  });
+}
+async function pickMenuItem(label: string) {
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(node => node.textContent === label);
+  expect(item).toBeDefined();
+  await act(async () => item!.click());
+}
+async function pressFocused(key: string, options?: KeyboardEventInit) {
+  await act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+  });
+}
 const nameInput = 'input[placeholder="My composing model"]';
 
 describe('settings creation and recovery flow', () => {
@@ -253,6 +268,297 @@ describe('settings creation and recovery flow', () => {
     ]);
     await click('Test connection');
     expect(invoke.mock.calls.map(call => call[0])).toEqual(['providers.test', 'providers.test']);
+  });
+
+  it.each([
+    ['Ollama (local)', 'http://localhost:11434/v1'],
+    ['LM Studio (local)', 'http://localhost:1234/v1'],
+    ['Custom / OpenAI compatible', 'http://127.0.0.1:8080/custom/v1'],
+  ])('uses the model chosen from %s for testing and saving without an automatic request', async (label, baseURL) => {
+    await mount([]);
+    await select('Provider', label);
+    if (label.startsWith('Custom')) await input('input[type="url"]', baseURL);
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValueOnce({ models: ['first', 'music/model:7b'] });
+    await openModelList();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', { provider: 'openai-compatible', id: expect.any(String), baseURL, apiKey: undefined });
+    const field = document.querySelector<HTMLInputElement>('#settings-model-id')!;
+    expect(field.value).toBe('');
+    await pickMenuItem('music/model:7b');
+    expect(field.value).toBe('music/model:7b');
+    expect(invoke).toHaveBeenCalledOnce();
+    await click('Test connection');
+    await submit();
+    const draft = expect.objectContaining({ model: 'music/model:7b', provider: 'openai-compatible', baseURL, apiKey: undefined });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'providers.test', { kind: 'connection', draft });
+    expect(invoke).toHaveBeenNthCalledWith(3, 'providers.save', draft);
+    expect(document.querySelector('.om-settings-dirty')).toBeNull();
+  });
+
+  it('keeps model input editable after empty results, timeouts and failures, and supports retry', async () => {
+    await mount([]);
+    await select('Provider', 'Ollama (local)');
+    await input('#settings-model-id', 'typed:latest');
+    invoke.mockResolvedValueOnce({ models: [] }).mockResolvedValueOnce({ error: 'timeout' })
+      .mockRejectedValueOnce(new Error('private diagnostic')).mockResolvedValueOnce({ models: ['found'] });
+    await openModelList();
+    expect(document.body.textContent).toContain('No models found');
+    await pickMenuItem('Retry');
+    expect(document.body.textContent).toContain('Request timed out');
+    await pickMenuItem('Retry');
+    expect(document.body.textContent).toContain('Cannot reach the local service');
+    expect(document.body.textContent).not.toContain('private diagnostic');
+    await pickMenuItem('Retry');
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe('found');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('typed:latest');
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await input('#settings-model-id', 'manual');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ model: 'manual' }));
+  });
+
+  it('reopens the local menu while a request is pending and selects the fresh result with the keyboard', async () => {
+    await mount([]);
+    await select('Provider', 'LM Studio (local)');
+    let finish!: (value: { models: string[] }) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ models: ['new:latest'] });
+    const trigger = button('Fetch models');
+    await act(async () => trigger.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true })));
+    expect(document.body.textContent).toContain('Fetching models…');
+    await pressFocused('Escape');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    // Radix restores focus asynchronously. Only the focused trigger receives the next key.
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    await pressFocused('ArrowDown');
+    await act(async () => finish({ models: ['old:latest'] }));
+    if (document.activeElement?.getAttribute('role') === 'menu') await pressFocused('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('new:latest');
+    await pressFocused('Enter');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('new:latest');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the keyboard in the model menu while retrying a failed request', async () => {
+    await mount([{ ...profile, provider: 'openai-compatible', baseURL: 'http://localhost:11434/v1' }]);
+    let finish!: (value: { models: string[] }) => void;
+    invoke.mockResolvedValueOnce({ error: 'timeout' }).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await openModelList();
+    if (document.activeElement?.getAttribute('role') === 'menu') await pressFocused('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Retry');
+    await pressFocused('Enter');
+    expect(document.body.textContent).toContain('Fetching models…');
+    await act(async () => finish({ models: ['after-retry'] }));
+    await pressFocused('ArrowDown');
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitem');
+    await pressFocused('Enter');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('after-retry');
+  });
+
+  it.each([
+    ['OpenAI', 'openai', 'https://api.openai.com/v1', 'ft:custom'],
+    ['Anthropic', 'anthropic', 'https://api.anthropic.com/v1', 'claude-other'],
+    ['Google Gemini', 'google', 'https://generativelanguage.googleapis.com/v1beta', 'gemini-other'],
+  ])('lists %s models on demand, uses a fetched ID for testing and keeps a manual override', async (label, provider, baseURL, model) => {
+    await mount([]);
+    if (provider !== 'openai') await select('Provider', label);
+    expect(button('Fetch models').disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('input[type="url"]')?.value).toBe('');
+    await input('#settings-api-key', ' test-secret ');
+    expect(button('Fetch models').disabled).toBe(false);
+    expect(button('Fetch models').title).toContain(new URL(baseURL).hostname);
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValueOnce({ models: [model] });
+    await openModelList();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', {
+      provider, id: expect.any(String), baseURL, apiKey: 'test-secret',
+    });
+    expect(document.querySelector('#settings-model-id')).toBeNull();
+    await pickMenuItem(model);
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe(model);
+    await click('Test connection');
+    expect(invoke).toHaveBeenLastCalledWith('providers.test', { kind: 'connection', draft: expect.objectContaining({ provider, model, baseURL: undefined }) });
+    await input('#settings-model-id', 'manual-override');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ provider, model: 'manual-override', baseURL: undefined }));
+  });
+
+  it('keeps the native manual path and current selection when listing with a saved key fails', async () => {
+    await mount([{ ...profile, provider: 'anthropic', model: MODEL_SUGGESTIONS.anthropic[0] }]);
+    expect(button('Fetch models').disabled).toBe(false);
+    invoke.mockResolvedValueOnce({ error: 'auth' });
+    await openModelList();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', {
+      id: profile.id, provider: 'anthropic', baseURL: 'https://api.anthropic.com/v1', apiKey: undefined,
+    });
+    expect(document.body.textContent).toContain('Check the API key');
+    expect(document.querySelector('.om-settings-dirty')).toBeNull();
+    await pressFocused('Escape');
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Fetch models')));
+    await select('Model', 'Custom model…');
+    await input('#settings-model-id', 'manual-claude');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ model: 'manual-claude', apiKey: undefined }));
+  });
+
+  it('uses the native proxy prefix and clears the old key when the address changes', async () => {
+    await mount([{ ...profile, provider: 'google' }]);
+    expect(button('Fetch models').disabled).toBe(false);
+    await input('input[type="url"]', 'https://gateway.example/team/v1beta/');
+    expect(button('Fetch models').disabled).toBe(true);
+    await input('#settings-api-key', 'proxy-only');
+    invoke.mockResolvedValueOnce({ models: ['proxy-model'] });
+    await openModelList();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', {
+      id: profile.id, provider: 'google', baseURL: 'https://gateway.example/team/v1beta', apiKey: 'proxy-only',
+    });
+    await pickMenuItem('proxy-model');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('proxy-model');
+    await input('input[type="url"]', 'http://gateway.example/team/v1beta/');
+    expect(document.querySelector('.om-provider-model-trigger')).toBeNull();
+    expect(document.body.textContent).toContain('Fetching models requires HTTPS.');
+  });
+
+  it('uses a native profile’s loopback override and does not send a malformed draft key', async () => {
+    await mount([{ ...profile, baseURL: 'http://localhost:1234/v1' }]);
+    expect(button('Fetch models').title).toContain('localhost:1234');
+    await select('Provider', 'Ollama (local)');
+    await input('#settings-api-key', 'Bearer example-key');
+    await openModelList();
+    expect(document.body.textContent).toContain('Omit the Bearer prefix');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('ignores stale lists when changing a custom address or profile, even if the old request finishes last', async () => {
+    const local: ProviderProfile = { ...profile, provider: 'openai-compatible', baseURL: 'http://127.0.0.1:9000/v1' };
+    await mount([local, { ...local, id: 'second', name: 'Other', model: 'second-model' }]);
+    let finish!: (value: { models: string[] }) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await openModelList();
+    expect(document.body.textContent).toContain('Fetching models…');
+    expect(document.querySelector('.om-settings-dirty')).toBeNull();
+    await act(async () => document.querySelectorAll<HTMLButtonElement>('.om-profile-item')[1].click());
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await input('#settings-api-key', ' draft-key ');
+    invoke.mockResolvedValueOnce({ models: ['new-model'] });
+    await openModelList();
+    expect(invoke).toHaveBeenLastCalledWith('providers.listModels', { provider: 'openai-compatible', id: 'second', baseURL: local.baseURL, apiKey: 'draft-key' });
+    await act(async () => finish({ models: ['stale-model'] }));
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe('new-model');
+    await input('input[type="url"]', 'http://[::1]:8000/v1');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    invoke.mockResolvedValueOnce({ models: ['changed'] });
+    await openModelList();
+    expect(invoke).toHaveBeenLastCalledWith('providers.listModels', { provider: 'openai-compatible', id: 'second', baseURL: 'http://[::1]:8000/v1', apiKey: undefined });
+    expect(document.querySelector('[role="menuitem"]')?.textContent).toBe('changed');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('second-model');
+    await input('input[type="url"]', 'https://localhost.example.org/v1');
+    expect(button('Fetch models').title).toContain('localhost.example.org');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await input('input[type="url"]', 'http://localhost.example.org/v1');
+    expect(document.querySelector('.om-provider-model-trigger')).toBeNull();
+    expect(document.body.textContent).toContain('Fetching models requires HTTPS.');
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('fetches a custom HTTPS catalog on demand and lets the user edit the selected ID before saving', async () => {
+    await mount([]);
+    await select('Provider', 'Custom / OpenAI compatible');
+    const baseURL = 'https://gateway.example/Team/v1';
+    await input('input[type="url"]', baseURL + '/');
+    await input('#settings-api-key', ' temporary-secret ');
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValueOnce({ models: ['default', 'Org/Model:free'] });
+    await openModelList();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', { provider: 'openai-compatible', id: expect.any(String), baseURL, apiKey: 'temporary-secret' });
+    const field = document.querySelector<HTMLInputElement>('#settings-model-id')!;
+    expect(field.value).toBe('');
+    await pickMenuItem('Org/Model:free');
+    expect(field.value).toBe('Org/Model:free');
+    await click('Test connection');
+    expect(invoke).toHaveBeenLastCalledWith('providers.test', { kind: 'connection', draft: expect.objectContaining({ model: 'Org/Model:free' }) });
+    await input('#settings-model-id', 'private:custom');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ model: 'private:custom', baseURL: baseURL + '/' }));
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains fetched and manual options when a custom URL is recognized as a cloud preset', async () => {
+    await mount([]);
+    await select('Provider', 'Custom / OpenAI compatible');
+    await input('input[type="url"]', 'https://api.deepseek.com');
+    await input('#settings-api-key', 'saved-key');
+    await input('#settings-model-id', 'original');
+    await submit();
+    expect(document.querySelector('[aria-label="Provider"]')?.textContent).toBe('DeepSeek');
+    invoke.mockResolvedValueOnce({ models: ['unlisted'] });
+    await openModelList();
+    expect(invoke).toHaveBeenLastCalledWith('providers.listModels', expect.objectContaining({ apiKey: undefined }));
+    await pickMenuItem('unlisted');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('unlisted');
+    invoke.mockResolvedValueOnce({ models: ['deepseek-flash'] });
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Fetch models')));
+    await pressFocused('ArrowDown');
+    await pickMenuItem('deepseek-flash');
+    expect(document.querySelector('[aria-label="Model"]')?.textContent).toBe('deepseek-flash');
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Fetch models')));
+    await select('Model', 'Custom model…');
+    await input('#settings-model-id', 'another-private-id');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ model: 'another-private-id' }));
+  });
+
+  it('searches all cloud IDs locally, including beyond the first page, without changing the draft on a miss', async () => {
+    await mount([{ ...profile, provider: 'openai-compatible', baseURL: 'https://gateway.example/v1' }]);
+    const models = Array.from({ length: 710 }, (_, index) => 'Music/' + index);
+    invoke.mockResolvedValueOnce({ models });
+    await openModelList();
+    const search = 'input[aria-label="Search model IDs"]';
+    expect(document.activeElement).toBe(document.querySelector(search));
+    expect(document.querySelectorAll('[role="menuitem"]').length).toBeLessThan(models.length);
+    await pickMenuItem('Show more models');
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain('Music/99');
+    expect(document.activeElement?.textContent).toBe('Music/50');
+    await act(async () => document.querySelector<HTMLInputElement>(search)!.focus());
+    await input(search, 'missing');
+    await pressFocused('Enter');
+    expect(document.body.textContent).toContain('No matching models.');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe(profile.model);
+    await input(search, 'music/709');
+    await pressFocused('Enter', { isComposing: true });
+    expect(document.activeElement).toBe(document.querySelector(search));
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe(profile.model);
+    await pressFocused('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Music/709');
+    await pressFocused('ArrowUp');
+    expect(document.activeElement).toBe(document.querySelector(search));
+    await pressFocused('Enter');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe('Music/709');
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it('invalidates pending cloud results on a key change and allows manual IDs without a listing API', async () => {
+    await mount([{ ...profile, provider: 'openai-compatible', baseURL: 'https://gateway.example/v1' }]);
+    let finish!: (value: { models: string[] }) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ error: 'auth' }).mockResolvedValueOnce({ error: 'unsupported' });
+    await openModelList();
+    await input('#settings-api-key', 'new-key');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Fetch models')));
+    await pressFocused('ArrowDown');
+    expect(invoke).toHaveBeenLastCalledWith('providers.listModels', expect.objectContaining({ apiKey: 'new-key' }));
+    await act(async () => finish({ models: ['private-old'] }));
+    expect(document.body.textContent).not.toContain('private-old');
+    expect(document.body.textContent).toContain('Check the API key');
+    await pickMenuItem('Retry');
+    expect(document.body.textContent).toContain('Could not read the model list.');
+    expect(document.querySelector<HTMLInputElement>('#settings-model-id')?.value).toBe(profile.model);
+    await pressFocused('Escape');
+    await input('#settings-model-id', 'manual-id');
+    await submit();
+    expect(invoke).toHaveBeenLastCalledWith('providers.save', expect.objectContaining({ apiKey: 'new-key', model: 'manual-id' }));
   });
 
   it('keeps an unknown compatible gateway as a custom connection with its existing values', async () => {

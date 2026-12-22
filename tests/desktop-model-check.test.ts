@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testProvider } from '../apps/desktop/src/backend/generation';
+import { listProviderModels } from '../apps/desktop/src/backend/provider-models';
 import type { ProviderTestTarget } from '../apps/desktop/src/shared/contracts';
+import { modelListBaseURL } from '../apps/desktop/src/shared/provider-presets';
 
 const model: ProviderTestTarget['model'] = {
   provider: 'openai-compatible', model: 'fixture', mode: 'json', baseURL: 'https://model.invalid/v1', apiKey: 'dummy-credential',
@@ -15,6 +17,36 @@ function completion(text: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('desktop model checks', () => {
+  it.each([
+    ['openai', 'gpt-fixture', 'responses', {
+      id: 'response', object: 'response', created_at: 1, model: 'gpt-fixture', status: 'completed',
+      output: [{ id: 'msg', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'OK', annotations: [] }] }],
+      usage: { input_tokens: 3, output_tokens: 1, total_tokens: 4 },
+    }],
+    ['anthropic', 'claude-fixture', 'messages', {
+      id: 'msg', type: 'message', role: 'assistant', model: 'claude-fixture', content: [{ type: 'text', text: 'OK' }],
+      stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 3, output_tokens: 1 },
+    }],
+    ['google', 'gemini-fixture', 'models/gemini-fixture:generateContent', {
+      candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] }, finishReason: 'STOP', index: 0 }],
+    }],
+  ] as const)('uses a discovered %s model through the SDK with matching endpoint and credentials', async (provider, id, path, reply) => {
+    const baseURL = modelListBaseURL({ provider })!;
+    const catalog = provider === 'google' ? { models: [{ name: 'models/' + id }] } : { data: [{ id }] };
+    const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(catalog)).mockResolvedValueOnce(Response.json(reply));
+    vi.stubGlobal('fetch', transport);
+    const result = await listProviderModels({ provider, baseURL, apiKey: model.apiKey });
+    if ('error' in result) throw new Error(result.error);
+    const settings = { ...model, provider, baseURL: undefined, model: result.models[0] };
+    expect(await testProvider({ kind: 'connection', model: settings })).toMatchObject({ ok: true });
+    expect(transport).toHaveBeenCalledTimes(2);
+    const [[, discovery], [url, connection]] = transport.mock.calls;
+    expect(url).toBe(baseURL + '/' + path);
+    if (provider !== 'google') expect(JSON.parse(String(connection?.body)).model).toBe(id);
+    const headers = new Headers(connection?.headers);
+    new Headers(discovery?.headers).forEach((value, name) => expect(headers.get(name)).toBe(value));
+  });
+
   it.each(['json', 'schema'] as const)('checks an actual scoped score operation in %s mode with one bounded request', async mode => {
     const transport = vi.fn<typeof fetch>(async (_url, init) => {
       const data = JSON.parse(String(init?.body));
