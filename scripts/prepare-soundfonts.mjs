@@ -12,7 +12,7 @@ export const bundledSoundfont = {
 
 const hashPattern = /^[a-f0-9]{64}$/;
 const validSize = (value) => Number.isSafeInteger(value) && value > 0;
-async function matches(path, bytes, sha256) {
+export async function matchesAsset(path, bytes, sha256) {
   try {
     if ((await stat(path)).size !== bytes) return false;
     const hash = createHash('sha256');
@@ -34,7 +34,7 @@ export async function prepareSoundfont({ manifestPath, outputPath }) {
       || !validSize(part.bytes) || part.bytes > 64 * 1024 * 1024 || !hashPattern.test(part.sha256))
     || manifest.chunks.reduce((sum, part) => sum + part.bytes, 0) !== manifest.bytes)
     throw new Error('Invalid bundled soundfont manifest');
-  if (await matches(outputPath, manifest.bytes, manifest.sha256)) return false;
+  if (await matchesAsset(outputPath, manifest.bytes, manifest.sha256)) return false;
   await mkdir(dirname(outputPath), { recursive: true });
   const temporary = `${outputPath}.${randomUUID()}.tmp`;
   let target;
