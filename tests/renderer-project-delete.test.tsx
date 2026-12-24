@@ -215,6 +215,19 @@ it('keeps an active project mounted when deleting another item through the colla
   expect(document.querySelector('.om-nav-project[aria-label="Piece b"]')).toBeNull();
 });
 
+it('skips deleted projects when following navigation history in either direction', async () => {
+  const invoke = setup({ projects: [project('a'), project('b'), project('c')] });
+  await mount();
+  for (const id of ['a', 'b', 'c']) await click(document.querySelector(`.om-nav-project[aria-label="Piece ${id}"]`));
+  await openDelete('b', document.querySelector('.om-sidebar')!);
+  await click(button('Move to Trash'));
+  await click(document.querySelector('.om-titlebar [aria-label="Back"]'));
+  expect(document.querySelector('main')?.dataset.navigationKey).toBe('a');
+  await click(document.querySelector('.om-titlebar [aria-label="Forward"]'));
+  expect(document.querySelector('main')?.dataset.navigationKey).toBe('c');
+  expect(invoke.mock.calls.filter(([method, value]) => method === 'projects.open' && (value as { projectId: string }).projectId === 'b')).toHaveLength(1);
+});
+
 it('keeps the project and confirmation when saving fails and does not send a deletion request', async () => {
   const invoke = setup(); await mount();
   await click(document.querySelector('.om-nav-project[aria-label="Piece a"]'));

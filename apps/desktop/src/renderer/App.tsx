@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanelLeftClose, PanelLeftOpen, Upload, X, LoaderCircle, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Upload, X, LoaderCircle, RotateCcw } from 'lucide-react';
 import { themeStorageKey } from '@local-score/player-ui/theme-bootstrap';
 import { clearTrackPreferences } from '@local-score/player-ui/track-preferences';
 import { resolveLocale } from '@local-score/player-ui/i18n';
@@ -9,6 +9,7 @@ import { Settings, type SettingsHandle } from './Settings';
 import { Home, type ProjectNameAction } from './Home';
 import { ProjectNameDialog, type ProjectNameRequest } from './ProjectNameDialog';
 import { ProjectSwitcher } from './ProjectSwitcher';
+import { historyShortcut, historyTargets, initialHistory, recordVisit, type HistoryTarget } from './project-history';
 import { PROJECT_PINS_KEY, projectNameHints, readProjectPins, suggestedCopyTitle } from './home-library';
 import { NewProjectDialog } from './NewProjectDialog';
 import { Workspace, type WorkspaceHandle } from './Workspace';
@@ -68,6 +69,11 @@ export function App() {
   const [profiles, setProfiles] = useState<ProviderProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>();
   const [active, setActive] = useState<ProjectDetail>();
+  const [history, setHistory] = useState(initialHistory);
+  const visit = useCallback((detail?: ProjectDetail, index?: number) => {
+    setActive(detail);
+    setHistory(previous => recordVisit(previous, detail?.project.id ?? null, index));
+  }, []);
   const [showSettings, setShowSettings] = useState<boolean | 'updates' | 'music' | 'preferences'>(false);
   const [template, setTemplate] = useState<TemplateId>();
   const [title, setTitle] = useState('');
@@ -107,6 +113,7 @@ export function App() {
     return title === project.title ? project : { ...project, title };
   }), [storedProjects, t]);
   const nameHints = useMemo(() => projectNameHints(projects, language), [projects, language]);
+  const destinations = useMemo(() => historyTargets(history, projects), [history, projects]);
   const theme = settings?.theme === 'system' || !settings ? (systemDark ? 'dark' : 'light') : settings.theme;
   const openUpdates = useCallback(() => setShowSettings('updates'), []);
   const openSongSettings = (reopen: () => void) => {
@@ -146,13 +153,13 @@ export function App() {
           const project = example.project;
           setProjects(previous => [...previous.filter(item => item.id !== project.id), project]);
         }
-        if (example) { setInitialPrompt(''); setActive(example); }
+        if (example) { setInitialPrompt(''); visit(example); }
         if (exampleError) setError(exampleError);
         setProfiles(configurations); setSettings(preferences); setStartup('ready');
       })
       .catch(cause => { if (!disposed) { setStartup('error'); setError(errorMessage(cause)); } });
     return () => { disposed = true; };
-  }, [startupAttempt]);
+  }, [startupAttempt, visit]);
   const activeTitle = projects.find(project => project.id === active?.project.id)?.title ?? (active && localizeProjectTitle(active.project, t));
   useEffect(() => { document.title = activeTitle ? `${activeTitle} — OpenMusic` : 'OpenMusic'; }, [activeTitle]);
   useEffect(() => { if (active) main.current?.focus(); }, [active?.project.id]);
@@ -248,8 +255,7 @@ export function App() {
       // A library request started before deletion must not put this project back.
       listSequence.current++;
       setProjects(previous => previous.filter(project => project.id !== target.id));
-      setActive(previous => previous?.project.id === target.id ? undefined : previous);
-      if (active?.project.id === target.id) setInitialPrompt('');
+      if (active?.project.id === target.id) { visit(); setInitialPrompt(''); }
       setDeleteTarget(undefined);
       setProjectNotice(t(`“${target.title}”已移到回收站。`, `“${target.title}” was moved to Trash.`));
     } catch (cause) {
@@ -265,13 +271,13 @@ export function App() {
       throw cause;
     }
   };
-  const open = (project: Project) => {
+  const open = (project: Project, historyIndex?: number) => {
     if (active?.project.id === project.id) { main.current?.focus(); return; }
     void perform(async () => {
       const opened = await window.openMusic.invoke('projects.open', { projectId: project.id, compact: true, activate: true });
       await flushBeforeSwitch();
       setInitialPrompt('');
-      setActive(opened);
+      visit(opened, historyIndex);
     }, t(`打开“${project.title}”`, `Open “${project.title}”`));
   };
   const openExample = () => {
@@ -280,7 +286,7 @@ export function App() {
       const example = await window.openMusic.invoke('projects.welcome', { explicit: true });
       if (!example) return;
       await flushBeforeSwitch();
-      refreshProjects(); setInitialPrompt(''); setActive(example);
+      refreshProjects(); setInitialPrompt(''); visit(example);
     }, t('打开示范曲', 'Open the example'));
   };
   const importScore = () => {
@@ -293,7 +299,7 @@ export function App() {
         try { imported = await window.openMusic.invoke('projects.import', {}); }
         catch (cause) { setChooseAnotherFile(true); throw cause; }
       } else if (imported) imported = await window.openMusic.invoke('projects.open', { projectId: imported.project.id, compact: true, activate: true });
-      if (imported) { refreshProjects(); await flushBeforeSwitch(); setInitialPrompt(''); setActive(imported); }
+      if (imported) { refreshProjects(); await flushBeforeSwitch(); setInitialPrompt(''); visit(imported); }
     }, t('导入曲谱', 'Import score'));
   };
   const newProject = (value?: TemplateId, brief = '') => {
@@ -305,7 +311,13 @@ export function App() {
     if (brief && brief !== constraints) { setTitle(''); setConstraints(brief); setDraftTemplate(value ?? 'band'); }
     else if (!constraints && !title && value) setDraftTemplate(value);
   };
-  const home = () => void perform(async () => { setActive(undefined); main.current?.focus(); }, t('返回工作台', 'Return home'));
+  const goHome = (index?: number) => void perform(async () => { visit(undefined, index); main.current?.focus(); }, t('返回工作台', 'Return home'));
+  const home = () => goHome();
+  const navigate = (target?: HistoryTarget) => {
+    if (!target || pending.current) return;
+    if (target.project) open(target.project, target.index);
+    else goHome(target.index);
+  };
   // Native menu accelerators use the same guarded, saving workflow as buttons.
   useEffect(() => {
     if (!window.openMusic) return;
@@ -317,12 +329,16 @@ export function App() {
   });
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.altKey || event.isComposing || event.keyCode === 229 || event.repeat || pending.current || !settings || document.querySelector('[role="dialog"]')) return;
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey || event.altKey) || event.isComposing || event.keyCode === 229 || event.repeat || pending.current || !settings || document.querySelector('[role="dialog"]')) return;
+      const direction = historyShortcut(event);
+      const switchProject = event.key.toLowerCase() === 'k' && !event.shiftKey && projects.length > 0;
+      if ((direction || switchProject) && document.querySelector('dialog[open], [role="menu"]:not([hidden]), [role="listbox"]:not([hidden])')) return;
+      if (direction) { event.preventDefault(); navigate(destinations[direction]); return; }
+      if (event.altKey || (event.ctrlKey && event.metaKey)) return;
       if (event.key.toLowerCase() === 'n' && !event.shiftKey) { event.preventDefault(); newProject(); }
       else if (event.key.toLowerCase() === 'o' && !event.shiftKey) { event.preventDefault(); importScore(); }
       else if (event.key === ',' && !event.shiftKey) { event.preventDefault(); setShowSettings(true); }
-      else if (event.key.toLowerCase() === 'k' && !event.shiftKey && projects.length
-        && !document.querySelector('dialog[open], [role="menu"]:not([hidden]), [role="listbox"]:not([hidden])')) {
+      else if (switchProject) {
         event.preventDefault();
         setSwitching(true);
       }
@@ -331,13 +347,27 @@ export function App() {
     window.addEventListener('keydown', keydown); return () => window.removeEventListener('keydown', keydown);
   });
   const toggleLabel = sidebarCollapsed ? t('展开侧栏', 'Expand sidebar') : t('收起侧栏', 'Collapse sidebar');
+  const destinationName = (target: HistoryTarget) => {
+    if (!target.project) return t('工作台', 'Home');
+    return [target.project.title, nameHints.get(target.project.id)?.full].filter(Boolean).join(' · ');
+  };
+  const { back, forward } = destinations;
+  const mac = navigator.platform?.startsWith('Mac');
   return <><div className={`om-app ${sidebarCollapsed ? 'om-sidebar-collapsed' : ''}`}>
     <a className="om-skip-link" href="#main-content" onClick={event => { event.preventDefault(); main.current?.focus(); }}>{t('跳到内容', 'Skip to content')}</a>
     <Titlebar language={language} onHome={home}>
-      <Button className="om-sidebar-toggle" tone="ghost" size="icon" aria-label={toggleLabel} title={toggleLabel}
-        aria-expanded={!sidebarCollapsed} aria-controls="project-navigation" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
-        {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-      </Button>
+      <div className="om-titlebar-navigation" role="group" aria-label={t('作品导航', 'Project navigation')}>
+        <Button className="om-sidebar-toggle" tone="ghost" size="icon" aria-label={toggleLabel} title={toggleLabel}
+          aria-expanded={!sidebarCollapsed} aria-controls="project-navigation" onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
+          {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </Button>
+        <Button tone="ghost" size="icon" aria-label={t('后退', 'Back')} aria-keyshortcuts="Meta+[ Alt+ArrowLeft"
+          title={back ? t(`后退至${destinationName(back)}`, `Back to ${destinationName(back)}`) + (mac ? ' (⌘[)' : ' (Alt+←)') : undefined}
+          disabled={!back || busy} onClick={() => navigate(back)}><ChevronLeft size={18} /></Button>
+        <Button tone="ghost" size="icon" aria-label={t('前进', 'Forward')} aria-keyshortcuts="Meta+] Alt+ArrowRight"
+          title={forward ? t(`前进至${destinationName(forward)}`, `Forward to ${destinationName(forward)}`) + (mac ? ' (⌘])' : ' (Alt+→)') : undefined}
+          disabled={!forward || busy} onClick={() => navigate(forward)}><ChevronRight size={18} /></Button>
+      </div>
     </Titlebar>
     <Sidebar projects={projects} pins={pins} onPinProject={pinProject} hints={nameHints} activeId={active?.project.id} busy={busy} settings={settings} t={t}
       collapsed={sidebarCollapsed} search={librarySearch} onHome={home} onSwitchProject={() => setSwitching(true)} onNew={() => newProject()} onImport={importScore}
@@ -358,7 +388,7 @@ export function App() {
       onCreate={() => void perform(async () => {
         if (title.trim().length > 160 || constraints.length > 16000) return;
         const created = await window.openMusic.invoke('projects.create', { title: title.trim() || t('未命名作品', 'Untitled piece'), template, constraints, compact: true });
-        setTemplate(undefined); refreshProjects(); setInitialPrompt(constraints.trim()); setActive(created); setTitle(''); setConstraints(''); setDraftTemplate('band');
+        setTemplate(undefined); refreshProjects(); setInitialPrompt(constraints.trim()); visit(created); setTitle(''); setConstraints(''); setDraftTemplate('band');
       }, t('创建作品', 'Create project'), false)} /> : null}
   </div>
     {settings ? <UpdateToast t={t} onOpenUpdates={openUpdates} /> : null}

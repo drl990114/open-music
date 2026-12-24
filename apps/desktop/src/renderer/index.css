@@ -36,8 +36,9 @@ textarea { resize: vertical; line-height: 1.65; }
 .om-titlebar-content { position: relative; }
 .om-brand { border-radius: var(--radius-small); -webkit-app-region: no-drag; }
 .om-brand + span { font-size: 14px; font-weight: 650; letter-spacing: -.025em; }
-.om-titlebar .om-sidebar-toggle { position: absolute; left: var(--om-shell-gap); }
-.om-titlebar:is([data-platform="unknown"], [data-platform="darwin"][data-fullscreen="false"]) .om-sidebar-toggle { left: 84px; }
+.om-titlebar-navigation { position: absolute; left: var(--om-shell-gap); display: flex; align-items: center; }
+.om-titlebar-navigation .om-sidebar-toggle { margin-inline-end: 6px; }
+.om-titlebar:is([data-platform="unknown"], [data-platform="darwin"][data-fullscreen="false"]) .om-titlebar-navigation { left: 84px; }
 :where(.om-app, .om-dialog, .om-update-toast) .ui-button { font-size: var(--om-type-label); border-radius: var(--radius-control); }
 :where(.om-app, .om-dialog) .ui-button:where(:not([data-size]), [data-size="default"]) { min-height: 34px; }
 .om-app .lucide { flex-shrink: 0; stroke-width: 1.75; }

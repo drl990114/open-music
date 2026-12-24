@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
 import { App } from '../apps/desktop/src/renderer/App';
 import { switcherResults } from '../apps/desktop/src/renderer/home-library';
+import { historyTargets, initialHistory, recordVisit } from '../apps/desktop/src/renderer/project-history';
 import { MODEL_SUGGESTIONS } from '../apps/desktop/src/renderer/model-presets';
 
 const state = vi.hoisted(() => ({ flush: vi.fn(async () => {}) }));
@@ -134,6 +135,72 @@ it('moves keyboard focus through visible navigation projects without opening the
   await key('ArrowUp'); expect(document.activeElement).toBe(buttons[2]);
   await key('Home'); expect(document.activeElement).toBe(buttons[0]);
   expect(invoke.mock.calls.some(call => call[0] === 'projects.open')).toBe(false);
+});
+
+it('bounds project history and skips unavailable visits and duplicate neighbours', () => {
+  const library = [project('a'), project('c')];
+  let history = initialHistory;
+  for (const id of ['a', 'b', 'a', 'c']) history = recordVisit(history, id);
+  expect(recordVisit(history, 'c')).toBe(history);
+  expect(historyTargets(history, library).back).toMatchObject({ index: 3, project: { id: 'a' } });
+  history = recordVisit(history, 'a', 3);
+  expect(historyTargets(history, library).back).toEqual({ index: 0 });
+  expect(historyTargets(history, library).forward?.project?.id).toBe('c');
+  history = recordVisit(history, 'd');
+  expect(history.entries).toEqual([null, 'a', 'b', 'a', 'd']);
+  for (let index = 0; index < 60; index++) history = recordVisit(history, String(index));
+  expect(history.entries).toHaveLength(50);
+  expect(history.entries[0]).toBe('10');
+  expect(history.index).toBe(49);
+});
+
+it('navigates Home and projects with buttons and shortcuts, truncating a forward branch only on a new visit', async () => {
+  setup();
+  await act(async () => root.render(<App />));
+  const back = '.om-titlebar [aria-label="Back"]';
+  const forward = '.om-titlebar [aria-label="Forward"]';
+  const active = () => document.querySelector('main')?.dataset.navigationKey;
+  expect(document.querySelector<HTMLButtonElement>(back)?.disabled).toBe(true);
+  await click('.om-nav-project[aria-label="Piece a"]');
+  await click('.om-nav-project[aria-label="Piece b"]');
+  expect(document.querySelector(back)?.getAttribute('title')).toContain('Piece a');
+  await key('[', { metaKey: true, isComposing: true });
+  await key('[', { metaKey: true, repeat: true });
+  expect(active()).toBe('b');
+  await key('[', { metaKey: true });
+  expect(active()).toBe('a');
+  await click(back);
+  expect(active()).toBe('home');
+  await act(async () => document.querySelector<HTMLInputElement>('.om-nav-search input')!.focus());
+  await key('ArrowRight', { altKey: true });
+  expect(active()).toBe('home');
+  await click(forward);
+  expect(active()).toBe('a');
+  await click('.om-nav-project[aria-label="Piece a"]');
+  await key('ArrowRight', { altKey: true });
+  expect(active()).toBe('b');
+  await key('ArrowLeft', { altKey: true });
+  await click('.om-nav-project[aria-label="Piece c"]');
+  expect(active()).toBe('c');
+  expect(document.querySelector<HTMLButtonElement>(forward)?.disabled).toBe(true);
+});
+
+it('keeps the navigation cursor intact after a late save failure and retries the original history visit', async () => {
+  const invoke = setup();
+  await act(async () => root.render(<App />));
+  for (const id of ['a', 'b', 'c']) await click(`.om-nav-project[aria-label="Piece ${id}"]`);
+  await click('.om-titlebar [aria-label="Back"]');
+  state.flush.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Late save failed'));
+  await click('.om-titlebar [aria-label="Back"]');
+  expect(invoke.mock.calls.filter(([method]) => method === 'projects.open').at(-1)?.[1]).toMatchObject({ projectId: 'b', activate: true });
+  expect(document.querySelector('main')?.dataset.navigationKey).toBe('b');
+  expect(document.querySelector('.om-titlebar [aria-label="Back"]')?.getAttribute('title')).toContain('Piece a');
+  expect(document.querySelector('.om-titlebar [aria-label="Forward"]')?.getAttribute('title')).toContain('Piece c');
+  await click('.om-shell-feedback-actions button');
+  expect(document.querySelector('main')?.dataset.navigationKey).toBe('a');
+  await key(']', { metaKey: true });
+  await key(']', { metaKey: true });
+  expect(document.querySelector('main')?.dataset.navigationKey).toBe('c');
 });
 
 it('ranks exact switcher titles above pinned partial and metadata matches without hiding directory hits', () => {
