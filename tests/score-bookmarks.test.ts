@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDocument } from '../packages/engine/src/core/identity';
 import { captureScoreContext } from '../apps/desktop/src/renderer/score-context';
 import {
-  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkKey, bookmarkSelection, readScoreBookmarks, writeScoreBookmarks,
+  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkKey, bookmarkSelection, filterBookmarks, readScoreBookmarks, writeScoreBookmarks,
 } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
 import { scoreFixture } from './score-fixture';
 
@@ -18,6 +18,34 @@ function fixture() {
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('score bookmarks', () => {
+  it('filters names, tracks and contained measures in the original order', () => {
+    const { item } = fixture();
+    const rows = [
+      { item: { ...item, label: 'Lead Guitar', name: '副歌 Focus', startMeasure: 9, endMeasure: 17 } },
+      { item: { ...item, label: 'Bass', name: '副歌 focus', startMeasure: 14, endMeasure: 18 } },
+      { item: { ...item, label: 'Bass', name: 'Final', startMeasure: 34, endMeasure: 40 } },
+    ];
+    expect(filterBookmarks(rows, '  ')).toBe(rows);
+    expect(filterBookmarks(rows, '副歌 ＦＯＣＵＳ')).toEqual(rows.slice(0, 2));
+    expect(filterBookmarks(rows, 'focus  BASS')).toEqual([rows[1]]);
+    expect(filterBookmarks(rows, '１６')).toEqual(rows.slice(0, 2));
+    expect(filterBookmarks(rows, '17 至 18')).toEqual([rows[1]]);
+    expect(filterBookmarks(rows, 'bass ３４–４０')).toEqual([rows[2]]);
+    for (const query of ['41', '3', '16-15', 'guitar 18', 'final 14']) expect(filterBookmarks(rows, query)).toEqual([]);
+  });
+
+  it('prefers a complete name over incidental measure matches, preserving ties and numeric queries', () => {
+    const { item } = fixture();
+    const rows = [
+      { item: { ...item, name: '复查 10', startMeasure: 20, endMeasure: 22 } },
+      { item: { ...item, name: '复查 22', startMeasure: 44, endMeasure: 46 } },
+      { item: { ...item, name: '复查 ２２', startMeasure: 15, endMeasure: 16 } },
+      { item: { ...item, name: '22', startMeasure: 11, endMeasure: 12 } },
+    ];
+    expect(filterBookmarks(rows, '复查 ２２')).toEqual(rows.slice(1, 3));
+    expect(filterBookmarks(rows, '22')).toEqual(rows);
+  });
+
   it('isolates projects and saves names and identifiers without the score or draft', () => {
     const { item } = fixture();
     expect(readScoreBookmarks('a')).toEqual([]);

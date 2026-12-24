@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import type { Project, TemplateId } from '../shared/contracts';
+import { normalizeSearch } from './lib/search';
 
 export type LibrarySort = 'recent' | 'oldest' | 'name';
 export type LibraryFilter = 'all' | TemplateId;
@@ -24,10 +25,6 @@ export function pinnedFirst(projects: Project[], pins?: ReadonlySet<string>) {
   const rest: Project[] = [];
   for (const project of projects) (pins.has(project.id) ? pinned : rest).push(project);
   return pinned.concat(rest);
-}
-
-function normalizeSearch(value: string, language: string) {
-  return value.normalize('NFKC').toLocaleLowerCase(language);
 }
 
 export function matchProjects(projects: Project[], query: string, language: string) {

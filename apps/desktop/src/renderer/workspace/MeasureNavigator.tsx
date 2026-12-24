@@ -47,7 +47,8 @@ export function MeasureNavigator({ projectId, revisionId, hash, score, track, in
     className="om-measure-navigator"
     onOpenAutoFocus={event => { event.preventDefault(); field.current?.focus(); field.current?.select(); }}
     onEscapeKeyDown={event => {
-      if (event.isComposing || event.keyCode === 229 || (event.target instanceof Element && event.target.closest('.om-bookmark-edit'))) event.preventDefault();
+      if (event.isComposing || event.keyCode === 229 ||
+        (event.target instanceof Element && event.target.closest('.om-bookmark-edit, .om-score-bookmarks[data-searching]'))) event.preventDefault();
     }}
     onCloseAutoFocus={event => { if (located.current && onFocusScore()) event.preventDefault(); }}>
     <form className="om-passage-picker" onSubmit={event => {

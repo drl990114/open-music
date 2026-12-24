@@ -394,6 +394,40 @@ describe('continued creation, review and export flow', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('handles shortcut, rename, removal and keyboard selection by bookmark identity when filtered', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    expect(document.querySelector('[aria-label="Find bookmarks"]')).toBeNull();
+    for (const position of ['1', '2']) {
+      await change(field, position);
+      await click(button('Bookmark range'));
+    }
+    const press = async (target: Element, key: string, options: KeyboardEventInit = {}) => {
+      await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...options })); });
+    };
+    await press(field, 'f', { ctrlKey: true, isComposing: true });
+    expect(document.querySelector('.om-score-bookmarks input')).toBeNull();
+    await press(field, 'f', { metaKey: true });
+    const search = input('Find bookmarks');
+    expect(document.activeElement).toBe(search);
+    await change(search, '1');
+    await click(button('Rename bookmark Bass · Measure 1'));
+    await change(input('Bookmark name'), 'First');
+    await click(button('Save bookmark name'));
+    expect(readScoreBookmarks('p1')?.map(item => item.name)).toEqual([undefined, 'First']);
+    await click(button('Remove bookmark First · Bass · Measure 1'));
+    expect(readScoreBookmarks('p1')?.map(item => item.startMeasure)).toEqual([2]);
+    expect(document.activeElement).toBe(search);
+    await press(search, 'Enter');
+    expect(playerContext.select).not.toHaveBeenCalled();
+    await change(search, '2');
+    await press(search, 'Enter', { isComposing: true });
+    expect(playerContext.select).not.toHaveBeenCalled();
+    await press(search, 'Enter');
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 1 });
+  });
+
   it('marks stale bookmarks unavailable and permits their removal without using their old numbers', async () => {
     await mount();
     await click(button('Select measures 1–2'));

@@ -1,12 +1,33 @@
 import * as z from 'zod/mini';
 import { MAX_PASSAGE_MEASURES, type ScoreContextAttachment, type ScoreSnapshot } from '../../shared/contracts';
 import { writeLocalPreference } from '../local-preferences';
+import { normalizeSearch } from '../lib/search';
 import { resolveScoreContext } from '../score-context';
 
 export type ScoreBookmark = ScoreContextAttachment & { name?: string };
 export const BOOKMARK_LIMIT = 24;
 export const BOOKMARK_NAME_LIMIT = 64;
 export const bookmarkKey = (projectId: string) => 'openmusic.score-bookmarks.v1.' + projectId;
+
+// Number queries also find a bookmark that contains the requested measure.
+export function filterBookmarks<T extends { item: ScoreBookmark }>(rows: T[], query: string) {
+  const text = normalizeSearch(query).trim();
+  if (!text) return rows;
+  const terms = text.replace(/(\d)\s*[-–—~至]\s*(?=\d)/g, '$1-').split(/\s+/).map(term => {
+    const range = /^(\d+)(?:-(\d+))?$/.exec(term);
+    return { term, range: range && { start: Number(range[1]), end: Number(range[2] ?? range[1]) } };
+  });
+  // A number in a complete name should not pick up unrelated measure ranges.
+  if (terms.length !== 1 || !terms[0]?.range) {
+    const exact = rows.filter(({ item }) => item.name && normalizeSearch(item.name) === text);
+    if (exact.length) return exact;
+  }
+  return rows.filter(({ item }) => {
+    const label = normalizeSearch(`${item.name ?? ''} ${item.label}`);
+    return terms.every(({ term, range }) => label.includes(term)
+      || (range && item.startMeasure <= range.start && range.start <= range.end && range.end <= item.endMeasure));
+  });
+}
 
 const identifier = z.string().check(z.minLength(1), z.maxLength(256));
 const measureNumber = z.int().check(z.positive());

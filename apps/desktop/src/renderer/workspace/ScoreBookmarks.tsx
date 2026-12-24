@@ -1,5 +1,5 @@
-import { BookmarkCheck, BookmarkPlus, Check, Pencil, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { BookmarkCheck, BookmarkPlus, Check, Pencil, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
 import type { ScoreSnapshot } from '../../shared/contracts';
 import { Input } from '../components/ui/input';
@@ -7,7 +7,7 @@ import { captureScoreContext } from '../score-context';
 import { Button, type Translate } from '../ui';
 import { measureRangeLabel } from '../workspace-utils';
 import {
-  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkSelection, readScoreBookmarks, writeScoreBookmarks, type ScoreBookmark,
+  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkSelection, filterBookmarks, readScoreBookmarks, writeScoreBookmarks, type ScoreBookmark,
 } from './score-bookmarks';
 
 interface Props {
@@ -23,13 +23,51 @@ interface Props {
 export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, onLocate }: Props) {
   const [items, setItems] = useState(() => readScoreBookmarks(projectId));
   const [editing, setEditing] = useState<string>();
+  const [query, setQuery] = useState<string>();
   const [error, setError] = useState('');
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const rows = useMemo(() => items?.map(item => ({ item, selection: bookmarkSelection(score, revisionId, hash, item) })),
     [items, score, revisionId, hash]);
+  useEffect(() => {
+    if (!items?.length || editing) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'f' || event.ctrlKey === event.metaKey || event.altKey || event.shiftKey
+        || event.repeat || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (!(event.target instanceof Element && event.target.closest('.om-measure-navigator'))) return;
+      event.preventDefault();
+      if (search.current) { search.current.focus(); search.current.select(); }
+      else setQuery('');
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [items?.length, editing]);
   if (!items || !rows) return <p className="om-error" role="alert">{t('无法读取本机书签，仍可按小节定位。', 'Could not read local bookmarks. You can still go to a measure.')}</p>;
 
+  const visible = query ? filterBookmarks(rows, query) : rows;
+  const searchLabel = t('查找书签', 'Find bookmarks');
+  const closeSearch = () => {
+    setQuery(undefined);
+    requestAnimationFrame(() => (searchButton.current ?? addButton.current)?.focus());
+  };
+  const navigate = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (query === undefined || event.nativeEvent.isComposing || event.keyCode === 229
+      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeSearch(); return; }
+    if (editing) return;
+    const fromSearch = event.target === search.current;
+    const submit = fromSearch && event.key === 'Enter';
+    if (!submit && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('.om-bookmark-locate:enabled') ?? []);
+    const index = buttons.findIndex(button => event.target === button);
+    if (!fromSearch && index < 0) return;
+    event.preventDefault();
+    if (submit && visible.length === 1 && !event.repeat) { buttons[0]?.click(); return; }
+    const next = event.key === 'ArrowUp' ? (fromSearch ? buttons.length - 1 : index - 1) : index + 1;
+    (buttons[next] ?? search.current)?.focus();
+  };
   const saved = range && rows.some(({ selection }) => selection?.partId === range.partId
     && selection.startMeasure === range.startMeasure && selection.endMeasure === range.endMeasure);
   const full = items.length >= BOOKMARK_LIMIT;
@@ -45,7 +83,7 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
   };
   const focusRow = (index: number) => requestAnimationFrame(() => {
     const target = list.current?.children[index]?.querySelector<HTMLButtonElement>('button:not(:disabled)');
-    (target ?? addButton.current)?.focus();
+    (target ?? search.current ?? addButton.current)?.focus();
   });
   const add = () => {
     if (!canAdd) return;
@@ -54,24 +92,40 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
     if (save([item, ...items])) focusRow(0);
   };
 
-  return <section className="om-score-bookmarks" aria-label={t('本机书签', 'Local bookmarks')}>
-    <header>
+  return <section className="om-score-bookmarks" aria-label={t('本机书签', 'Local bookmarks')}
+    data-searching={query !== undefined || undefined} onKeyDown={navigate}>
+    {query !== undefined ? <div className="om-project-search">
+      <Search size={15} aria-hidden="true" />
+      <Input ref={search} variant="inline" autoFocus autoComplete="off" maxLength={120} aria-label={searchLabel}
+        placeholder={t('书签名、音轨或小节号', 'Name, track or measure')} value={query}
+        readOnly={!!editing} onChange={event => setQuery(event.target.value)} />
+      <span role="status">{visible.length} / {items.length}</span>
+      <Button tone="ghost" size="icon" aria-label={t('关闭书签查找', 'Close bookmark search')} onClick={closeSearch}><X size={15} /></Button>
+    </div> : <header>
       <h3>{t('本机书签', 'Local bookmarks')} <span>{items.length} / {BOOKMARK_LIMIT}</span></h3>
       <Button ref={addButton} tone="ghost" size="sm" aria-disabled={!canAdd} onClick={add}>
         {saved ? <><BookmarkCheck size={15} />{t('已收藏', 'Bookmarked')}</>
           : <><BookmarkPlus size={15} />{t('收藏此范围', 'Bookmark range')}</>}
       </Button>
-    </header>
+      {!!items.length && <Button ref={searchButton} tone="ghost" size="icon" aria-label={searchLabel}
+        aria-keyshortcuts="Meta+F Control+F" title={searchLabel + ' (⌘ / Ctrl + F)'} onClick={() => setQuery('')}>
+        <Search size={15} />
+      </Button>}
+    </header>}
     {error && <p className="om-error" role="alert">{error}</p>}
-    {full && !saved && <p className="om-context-help">{t('书签已满，请先移除不需要的书签。', 'Remove a bookmark to make room for a new one.')}</p>}
-    {!!items.length && <ul ref={list}>
-      {rows.map(({ item, selection }, index) => {
+    {full && !saved && query === undefined && <p className="om-context-help">{t('书签已满，请先移除不需要的书签。', 'Remove a bookmark to make room for a new one.')}</p>}
+    {query !== undefined && !visible.length && <p className="om-context-help">{t('没有匹配的书签。', 'No matching bookmarks.')}</p>}
+    {!!visible.length && <ul ref={list}>
+      {visible.map(({ item, selection }, index) => {
         const measures = measureRangeLabel(item.startMeasure, item.endMeasure, t);
         const label = [item.name, item.label, measures].filter(Boolean).join(' · ');
         const finish = () => { setEditing(undefined); setError(''); focusRow(index); };
         return <li key={item.id}>
           {editing === item.id ? <form className="om-bookmark-edit" onKeyDown={event => {
-            if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) finish();
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.stopPropagation();
+              finish();
+            }
           }} onSubmit={event => {
             event.preventDefault();
             const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
@@ -92,7 +146,7 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
               title={t('重命名书签', 'Rename bookmark')} onClick={() => setEditing(item.id)}><Pencil size={14} /></Button>
             <Button tone="ghost" size="icon" aria-label={t(`移除书签 ${label}`, `Remove bookmark ${label}`)}
               title={t('移除书签', 'Remove bookmark')} onClick={() => {
-                if (save(items.filter(entry => entry.id !== item.id))) focusRow(Math.min(index, items.length - 2));
+                if (save(items.filter(entry => entry.id !== item.id))) focusRow(Math.min(index, visible.length - 2));
               }}><X size={15} /></Button>
           </>}
         </li>;

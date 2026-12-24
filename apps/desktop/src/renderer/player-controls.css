@@ -66,14 +66,20 @@
 .om-score-bar:has(.om-context-toolbar) .om-locate-measures { width: 30px; padding-inline: 0; }
 .om-score-bar:has(.om-context-toolbar) .om-locate-measures span { display: none; }
 .om-dialog.om-measure-navigator { --om-dialog-width: 420px; }
+/* Keep the search field stationary as the list shrinks. */
+.om-dialog.om-measure-navigator:has(.om-score-bookmarks[data-searching], .om-score-bookmarks li:nth-child(6)) {
+  top: max(var(--om-dialog-inset), 50dvh - 350px);
+  translate: -50% 0;
+  max-height: min(700px, 100dvh - var(--om-dialog-inset) * 2);
+}
 .om-score-bookmarks {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--divider);
 }
 .om-score-bookmarks :is(header, li, form) { display: flex; align-items: center; gap: 4px; }
-.om-score-bookmarks header { justify-content: space-between; }
-.om-score-bookmarks h3 { font-size: var(--om-type-label); font-weight: 600; }
+.om-score-bookmarks .om-project-search { width: 100%; font-size: var(--om-type-caption); font-variant-numeric: tabular-nums; }
+.om-score-bookmarks h3 { margin-inline-end: auto; font-size: var(--om-type-label); font-weight: 600; }
 .om-score-bookmarks h3 span { margin-inline-start: 4px; color: var(--muted); font-size: var(--om-type-caption); font-weight: 400; }
 .om-score-bookmarks header .ui-button { color: var(--accent); }
 .om-score-bookmarks header [aria-disabled="true"] { background: transparent; color: var(--muted); cursor: default; }
