@@ -17,6 +17,7 @@ import { visibleTrackIds } from "./visible-tracks.ts";
 import {
   IndependentNotationView,
   type IndependentNotationConfiguration,
+  type SelectionFocus,
 } from "./notation.ts";
 
 export interface IndependentPlayerAdapters {
@@ -44,7 +45,7 @@ export function createIndependentScorePlayer(
   const audio = adapters.audio(assets);
   let editor: ScoreDocumentSession | undefined;
   let contextSelection: ScoreContextSelection | undefined;
-  let pendingContextReveal: ScoreContextSelection | undefined;
+  let pendingContextReveal: { selection: ScoreContextSelection; reveal: true | SelectionFocus } | undefined;
   let session = 0;
   let sourceIdentity: PlayerState["sourceIdentity"];
   let trackId = -1;
@@ -122,7 +123,7 @@ export function createIndependentScorePlayer(
     fontUrl: assets.fontUrl,
     createWorker: assets.createNotationWorker,
     contextSelection: configuration.contextSelection !== false && !configuration.readOnly,
-    onContextSelection: (selection) => player.setContextSelection(selection),
+    onContextSelection: updateContextSelection,
     onSeek: (selection) => {
       const part = editor?.song.parts.find((part) => part.partId === selection.partId);
       const timingPart = scoreView === "full" && part && !part.measures[selection.measure]
@@ -212,8 +213,8 @@ export function createIndependentScorePlayer(
       layoutFailure = undefined;
       view.setContextSelection(contextSelection);
       position();
-      if (pendingContextReveal && pendingContextReveal === contextSelection) {
-        view.setContextSelection(contextSelection, true);
+      if (pendingContextReveal && pendingContextReveal.selection === contextSelection) {
+        view.setContextSelection(contextSelection, pendingContextReveal.reveal);
         pendingContextReveal = undefined;
       }
     } catch (error) {
@@ -308,43 +309,44 @@ export function createIndependentScorePlayer(
       phase = "ready";
       update();
   };
+  function updateContextSelection(selection?: ScoreContextSelection, reveal: true | SelectionFocus = true) {
+    alive();
+    if (selection) {
+      const part = editor?.song.parts.find(part => part.partId === selection.partId);
+      if (!part || !Number.isInteger(selection.startMeasure) || !Number.isInteger(selection.endMeasure) ||
+        selection.startMeasure < 0 || selection.endMeasure < selection.startMeasure || selection.endMeasure >= part.measures.length)
+        throw new Error("请选择有效的小节范围");
+    }
+    const changed = contextSelection?.partId !== selection?.partId || contextSelection?.startMeasure !== selection?.startMeasure || contextSelection?.endMeasure !== selection?.endMeasure;
+    if (changed) contextSelection = selection && { ...selection };
+    const hidden = contextSelection && (scoreView === "track"
+      ? trackId !== contextSelection.partId
+      : !fullTrackIds.includes(contextSelection.partId));
+    if (contextSelection && (hidden || rendering)) {
+      // Reveal against the completed layout, after its playback cursor update.
+      pendingContextReveal = { selection: contextSelection, reveal };
+      if (hidden) {
+        if (scoreView === "track") {
+          // Locating context changes notation only, preserving the current mix.
+          trackId = contextSelection.partId;
+          if (editor) editor.select({ ...editor.selection, partId: trackId });
+          void draw().catch(() => {});
+        }
+        else void player.configure({ visibleTrackIds: [...fullTrackIds, contextSelection.partId] }).catch(() => {});
+      }
+    } else {
+      pendingContextReveal = undefined;
+      view.setContextSelection(contextSelection, reveal);
+    }
+    if (changed) {
+      events.emit("selection", contextSelection && { ...contextSelection });
+    }
+    if (changed || hidden) update();
+  }
   const player: ScorePlayer = {
     getState,
     on: events.on.bind(events),
-    setContextSelection(selection) {
-      alive();
-      if (selection) {
-        const part = editor?.song.parts.find(part => part.partId === selection.partId);
-        if (!part || !Number.isInteger(selection.startMeasure) || !Number.isInteger(selection.endMeasure) ||
-          selection.startMeasure < 0 || selection.endMeasure < selection.startMeasure || selection.endMeasure >= part.measures.length)
-          throw new Error("请选择有效的小节范围");
-      }
-      const changed = contextSelection?.partId !== selection?.partId || contextSelection?.startMeasure !== selection?.startMeasure || contextSelection?.endMeasure !== selection?.endMeasure;
-      if (changed) contextSelection = selection && { ...selection };
-      const hidden = contextSelection && (scoreView === "track"
-        ? trackId !== contextSelection.partId
-        : !fullTrackIds.includes(contextSelection.partId));
-      if (contextSelection && (hidden || rendering)) {
-        // Reveal against the completed layout, after its playback cursor update.
-        pendingContextReveal = contextSelection;
-        if (hidden) {
-          if (scoreView === "track") {
-            // Locating context changes notation only, preserving the current mix.
-            trackId = contextSelection.partId;
-            if (editor) editor.select({ ...editor.selection, partId: trackId });
-            void draw().catch(() => {});
-          }
-          else void player.configure({ visibleTrackIds: [...fullTrackIds, contextSelection.partId] }).catch(() => {});
-        }
-      } else {
-        pendingContextReveal = undefined;
-        view.setContextSelection(contextSelection, true);
-      }
-      if (changed) {
-        events.emit("selection", contextSelection && { ...contextSelection });
-      }
-      if (changed || hidden) update();
-    },
+    setContextSelection: selection => updateContextSelection(selection),
     getContextSelectionLoop() {
       if (!contextSelection || phase === "loading") return undefined;
       return audio.measureLoop(contextSelection.startMeasure, contextSelection.endMeasure);

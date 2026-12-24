@@ -9,13 +9,15 @@ import type {
   NotationRenderRequest,
 } from "./notation-renderer.ts";
 
+export interface SelectionFocus { measure: number }
+
 export interface IndependentNotationConfiguration {
   container: HTMLElement;
   scrollContainer?: HTMLElement;
   theme?: ScoreTheme;
   fontUrl?: string;
   contextSelection?: boolean;
-  onContextSelection?(selection: ScoreContextSelection | undefined): void;
+  onContextSelection?(selection: ScoreContextSelection | undefined, focus?: SelectionFocus): void;
   onSeek(selection: ScoreSelection): void;
   onError?(error: Error): void;
   createWorker?: () => Worker;
@@ -513,7 +515,7 @@ export class IndependentNotationView {
         });
     }
   }
-  setContextSelection(selection?: ScoreContextSelection, reveal = false) {
+  setContextSelection(selection?: ScoreContextSelection, reveal: boolean | SelectionFocus = false) {
     const changed = this.selection?.partId !== selection?.partId || this.selection?.startMeasure !== selection?.startMeasure || this.selection?.endMeasure !== selection?.endMeasure;
     this.selection = selection && { ...selection };
     if (!this.drag && changed) {
@@ -522,8 +524,10 @@ export class IndependentNotationView {
     }
     this.paint();
     this.refreshMounts();
-    const beat = selection && this.layout?.beats.find(beat => beat.selection.partId === selection.partId && beat.selection.measure === selection.startMeasure);
-    if (reveal && beat && !this.drag?.active) this.reveal(beat);
+    if (!selection || !reveal || this.drag?.active) return;
+    const measure = reveal === true ? selection.startMeasure : reveal.measure;
+    const beat = this.layout?.beats.find(beat => beat.selection.partId === selection.partId && beat.selection.measure === measure);
+    if (beat) this.reveal(beat);
   }
   private reveal(geometry: NotationBeatGeometry) {
     const top = this.body.getBoundingClientRect().top + geometry.staff.y;
@@ -691,9 +695,11 @@ export class IndependentNotationView {
     const anchor = this.selectionAnchor ?? this.cursor?.measure ?? 0;
     const focus = Math.max(0, Math.min(part.measures.length - 1, (this.selectionFocus ?? anchor) + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1)));
     const selection = { partId: part.partId, startMeasure: Math.min(anchor, focus), endMeasure: Math.max(anchor, focus) };
-    this.setContextSelection(selection, true);
+    // Keep the moving end visible even when the normalized range starts at the anchor.
+    const target = { measure: focus };
+    this.setContextSelection(selection, target);
     this.selectionAnchor = anchor; this.selectionFocus = focus;
-    this.config.onContextSelection?.(selection);
+    this.config.onContextSelection?.(selection, target);
     event.preventDefault(); event.stopPropagation();
   };
   setTheme(theme: ScoreTheme) {

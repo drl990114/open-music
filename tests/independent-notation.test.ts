@@ -851,13 +851,39 @@ describe("score context drag selection", () => {
     const { dom, selected, view, body, close } = await setupSelection();
     view.setContextSelection({ partId: 7, startMeasure: 3, endMeasure: 4 });
     body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true, cancelable: true }));
-    expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 3, endMeasure: 5 });
+    expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 3, endMeasure: 5 }, { measure: 5 });
     body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(selected).toHaveBeenLastCalledWith(undefined);
     expect(view.shadow.querySelectorAll(".score-context-range")).toHaveLength(0);
     view.destroy(); selected.mockClear();
     body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
     expect(selected).not.toHaveBeenCalled();
+    close();
+  });
+
+  it("reveals the moving endpoint when extending and shrinking across rows, including past the anchor", async () => {
+    const { dom, view, layout, selected, body, close } = await setupSelection();
+    const viewport = view.shadow.host;
+    const height = 160;
+    const bounds = (top: number) => new dom.window.DOMRect(0, top, 500, height);
+    viewport.getBoundingClientRect = () => bounds(0);
+    body.getBoundingClientRect = () => bounds(-viewport.scrollTop);
+    const measureTop = (measure: number) => layout.beats.find(beat => beat.selection.partId === 7 && beat.selection.measure === measure)!.staff.y;
+    const anchor = 4;
+    expect(measureTop(10) - measureTop(anchor)).toBeGreaterThan(height);
+    view.setContextSelection({ partId: 7, startMeasure: anchor, endMeasure: anchor }, true);
+    const step = (key: string, focus: number) => {
+      body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, shiftKey: true, bubbles: true }));
+      expect(selected).toHaveBeenLastCalledWith({
+        partId: 7, startMeasure: Math.min(anchor, focus), endMeasure: Math.max(anchor, focus),
+      }, { measure: focus });
+      expect(measureTop(focus) - viewport.scrollTop).toBeGreaterThanOrEqual(0);
+      expect(measureTop(focus) - viewport.scrollTop).toBeLessThan(height);
+    };
+    for (let focus = anchor + 1; focus <= 10; focus++) step("ArrowRight", focus);
+    for (let focus = 9; focus >= 0; focus--) step("ArrowUp", focus);
+    step("ArrowLeft", 0);
+    step("ArrowDown", 1);
     close();
   });
 });

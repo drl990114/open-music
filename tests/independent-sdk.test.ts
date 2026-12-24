@@ -272,6 +272,27 @@ it("publishes context selection independently of score revision, playback and no
   expect(player.getState().contextSelection).toBeUndefined();
 });
 
+it("preserves keyboard focus through layout but explicitly locating the same passage reveals its start", async () => {
+  const { player, notationConfiguration, view } = setup();
+  await player.load(createPlayerFixtureScore());
+  const selection = { partId: player.getState().trackId, startMeasure: 0, endMeasure: 2 };
+  notationConfiguration.onContextSelection!(selection, { measure: 2 });
+  expect(view.setContextSelection).toHaveBeenLastCalledWith(selection, { measure: 2 });
+  let finish!: (result: { lineCount: number; diagnostics: [] }) => void;
+  view.render.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  const resize = player.configure({ scale: 1.2 });
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+  view.setContextSelection.mockClear();
+  const next = { ...selection, endMeasure: 1 };
+  notationConfiguration.onContextSelection!(next, { measure: 1 });
+  expect(view.setContextSelection).not.toHaveBeenCalled();
+  finish({ lineCount: 2, diagnostics: [] });
+  await resize;
+  expect(view.setContextSelection).toHaveBeenLastCalledWith(next, { measure: 1 });
+  player.setContextSelection(next);
+  expect(view.setContextSelection).toHaveBeenLastCalledWith(next, true);
+});
+
 it("rejects invalid context ranges without replacing the valid selection", async () => {
   const { player } = setup();
   await player.load(createPlayerFixtureScore());
