@@ -199,46 +199,37 @@ export async function createBackend(options: BackendOptions) {
     }
     return snapshot;
   }
-  async function refreshWelcomeArrangement(store: ProjectStore, seed: WelcomeSeed, startup = false) {
-    const project = store.project();
-    const parentId = project.currentRevisionId;
-    const current = parentId ? store.require<ScoreRevision>('revision', parentId) : undefined;
-    const pristine = current?.status === 'accepted' && (current.id === seed.revisionId || store.isWelcomeArrangement(current))
-      && documentHash(current.song) === current.hash;
-    // The default name may come from either the initial seed or a later official update.
-    const previousDefaultTitle = pristine && project.title === current.song.title ? current.song.title : seed.project.title;
-    if (startup && (!pristine || project.title !== previousDefaultTitle)) return;
+  async function refreshWelcomeArrangement(store: ProjectStore, seed: WelcomeSeed) {
     const snapshot = welcomeSnapshot();
     const hash = documentHash(snapshot.song);
-    if (current?.hash === hash) {
-      // Older builds could adopt a bundled candidate without updating its default project name.
-      if (pristine && project.title === seed.project.title && project.title !== snapshot.song.title)
-        await revisions.updateProject(store, { title: snapshot.song.title }, project.updatedAt);
-      return;
-    }
-    if (parentId !== seed.revisionId && store.require<ScoreRevision>('revision', seed.revisionId).hash === hash) return;
+    const original = store.require<ScoreRevision>('revision', seed.revisionId);
+    const parentId = store.project().currentRevisionId;
+    const current = parentId ? store.require<ScoreRevision>('revision', parentId) : undefined;
+    if (original.hash === hash || current?.hash === hash) return;
     // Stable across crashes and retries, including an update the user discarded
     // or a previous arrangement they deliberately restored from history.
-    const digest = hashBytes(`${WELCOME_SCORE_ID}:${project.id}:${hash}`);
+    const digest = hashBytes(`${WELCOME_SCORE_ID}:${store.project().id}:${hash}`);
     const id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
     const previous = store.get<ScoreRevision>('revision', id);
     if (previous) {
       if (previous.hash !== hash) throw new Error('示范曲更新版本不匹配，已保留当前曲谱。');
       return;
     }
+    const baseline = current ? store.get<{ revisionId: string }>('welcome-arrangement', current.hash) : undefined;
+    const pristine = current && documentHash(current.song) === current.hash
+      && (current.id === seed.revisionId || baseline?.revisionId === current.id);
     // Persist the intended revision before file writes. An interrupted write
     // can resume with the same ID; it never rewrites an existing user revision.
     store.put('welcome-arrangement', hash, { revisionId: id });
     const info = { id, source: 'manual' as const, parentId, summary: `内置示范曲新版编配 · Updated built-in arrangement · ${snapshot.song.title}` };
     if (pristine) {
       try {
-        await revisions.write(store, snapshot, { ...info, status: 'accepted' }, true, { previousDefaultTitle, startup });
+        await revisions.write(store, snapshot, { ...info, status: 'accepted' }, true, seed.project.title);
         return;
       } catch (error) {
         // Saving while the update file was written wins. Offer the complete
         // built-in arrangement for review rather than replacing that save.
         if (store.project().currentRevisionId === parentId || store.get('revision', id)) throw error;
-        if (startup) return;
       }
     }
     await revisions.write(store, snapshot, { ...info, status: 'candidate', summary: `${info.summary} · 待试听，当前修改保持不变 / Preview before applying; your edits are kept` });
@@ -271,7 +262,7 @@ export async function createBackend(options: BackendOptions) {
       if (!store.get<ScoreRevision>('revision', seed.revisionId)) {
         if (store.project().currentRevisionId) throw new Error('示范曲已有编辑版本，初始化已停止，未替换当前曲谱。');
         const snapshot = welcomeSnapshot();
-        await revisions.write(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true, { previousDefaultTitle: seed.project.title });
+        await revisions.write(store, snapshot, { id: seed.revisionId, source: 'manual', status: 'accepted', summary: '内置示范曲原始版本 · Original demo score' }, true, seed.project.title);
       }
       if (!store.get<ComposerDraft>('composer-draft', 'current')) store.put('composer-draft', 'current', { id: randomUUID(), prompt: '', kind: 'edit', version: 2 });
       catalog.completeWelcome(seed);
@@ -282,20 +273,6 @@ export async function createBackend(options: BackendOptions) {
     welcomeTask = task; welcomeTaskExplicit = explicit;
     void task.finally(() => { if (welcomeTask === task) welcomeTask = undefined; }).catch(() => undefined);
     return task;
-  }
-  // Existing libraries start on Home without invoking projects.welcome. Only
-  // migrate a registered example that still has its old factory name.
-  const installed = catalog.completedWelcome();
-  if (installed?.project.builtinDemo === WELCOME_SCORE_ID && installed.project.title !== WELCOME_SCORE_TITLE && !catalog.storageError()) {
-    try {
-      const store = catalog.get(installed.project.id);
-      const project = store.project();
-      if (project.builtinDemo === WELCOME_SCORE_ID && project.directory === installed.project.directory && project.title !== WELCOME_SCORE_TITLE)
-        await refreshWelcomeArrangement(store, installed, true);
-    } catch {
-      // A missing or unwritable example must not block access to the library.
-      catalog.event({ type: 'backend', payload: { status: 'welcome-update-failed', message: '示范曲未能更新，可从工作台点击「打开示范曲」重试。' } });
-    }
   }
   async function readSoundfont(input: NonNullable<MixSettings['soundfont']>) {
     let raw = input.sf2Url;

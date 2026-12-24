@@ -56,13 +56,13 @@ export class RevisionRepository {
     return project;
   }
 
-  updateProject(store: ProjectStore, update: Partial<Pick<Project, 'title' | 'constraints'>>, updatedAt = now()) {
-    const project = { ...store.project(), ...update, updatedAt };
+  updateProject(store: ProjectStore, update: Partial<Pick<Project, 'title' | 'constraints'>>) {
+    const project = { ...store.project(), ...update, updatedAt: now() };
     store.put('project', 'current', project);
     return this.publish(store, project);
   }
 
-  async write(store: ProjectStore, snapshot: ScoreSnapshot, info: RevisionInfo, compareCurrent = false, welcome?: { previousDefaultTitle: string; startup?: boolean }) {
+  async write(store: ProjectStore, snapshot: ScoreSnapshot, info: RevisionInfo, compareCurrent = false, previousDefaultTitle?: string) {
     const checked = this.normalize(snapshot);
     const revision: ScoreRevision = { ...checked, id: info.id ?? randomUUID(), projectId: store.project().id, createdAt: now(), hash: documentHash(checked.song), ...info };
     if (info.id) {
@@ -81,11 +81,9 @@ export class RevisionRepository {
       if (store.get('revision', revision.id)) throw new Error('版本已存在');
       store.put('revision', revision.id, revision);
       if (info.source === 'song' && info.musicRunId) store.put(musicScoreRevisionRecord, info.musicRunId, revision.id);
-      const next = store.project();
-      // A bundled update should not replace the user's most recent work on Home.
-      if (!welcome?.startup) next.updatedAt = now();
+      const next = { ...store.project(), updatedAt: now() };
       if (revision.status === 'accepted') {
-        if (next.title === welcome?.previousDefaultTitle) next.title = revision.song.title;
+        if (next.title === previousDefaultTitle) next.title = revision.song.title;
         next.currentRevisionId = revision.id;
       }
       store.put('project', 'current', next);
@@ -113,10 +111,6 @@ export class RevisionRepository {
       store.put('revision', revision.id, revision);
       const project = store.project();
       if (adopt) {
-        if (project.builtinDemo && store.isWelcomeArrangement(revision)) {
-          const seed = this.catalog.completedWelcome();
-          if (seed?.project.id === project.id && project.title === seed.project.title) project.title = revision.song.title;
-        }
         project.currentRevisionId = revision.id;
         project.updatedAt = now();
         store.put('project', 'current', project);

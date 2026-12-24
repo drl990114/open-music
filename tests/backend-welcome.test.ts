@@ -153,84 +153,7 @@ describe('durable, editable welcome demo initialization', () => {
     expect((await readdir(options.projectsDirectory)).filter(name => name.endsWith('.openmusic'))).toEqual([]);
   });
 
-  it('upgrades the installed legacy example before listing projects without displacing the latest user project', async () => {
-    const { backend, options, resolveProvider } = await setup();
-    const old = await legacyWelcome(backend);
-    const projectId = old.project.id;
-    // Early versions kept the original Open Horizon project name when the
-    // user accepted the official Daybreak Drive arrangement.
-    const previous = welcomeScore.createWelcomeScore();
-    previous.title = '破晓脉冲 / Daybreak Drive';
-    for (const part of previous.parts) part.measures = part.measures.slice(0, 48);
-    vi.spyOn(welcomeScore, 'createWelcomeScore').mockReturnValueOnce(previous);
-    const accepted = (await backend.invoke('projects.welcome', { explicit: true }))!.revisions[0];
-    const before = await backend.invoke('projects.update', { projectId, title: old.project.title });
-    const work = await backend.invoke('projects.create', { title: old.project.title, template: 'band' });
-    await backend.close();
-
-    const reopened = await createBackend(options); backends.push(reopened);
-    const list = await reopened.invoke('projects.list', undefined);
-    const updated = await reopened.invoke('projects.open', { projectId, compact: true });
-    expect(list).toEqual([work.project, { ...before, title: '破晓', currentRevisionId: updated.project.currentRevisionId }]);
-    expect(updated.project.currentRevisionId).not.toBe(accepted.id);
-    expect(updated.revisions[0]).toMatchObject({ status: 'accepted', parentId: accepted.id });
-    expect(updated.revisions[0].song).toEqual(welcomeScore.createWelcomeScore());
-    expect(updated.revisionSummaries).toHaveLength(3);
-    expect((await reopened.invoke('revisions.get', { projectId, revisionId: accepted.id })).song.title).toBe(previous.title);
-    expect(JSON.parse(await readFile(join(before.directory, 'project.json'), 'utf8'))).toEqual(updated.project);
-    await reopened.close();
-    const again = await createBackend(options); backends.push(again);
-    expect(await again.invoke('projects.list', undefined)).toEqual(list);
-    expect((await again.invoke('projects.welcome', { explicit: true }))!.revisionSummaries).toHaveLength(3);
-    expect(resolveProvider).not.toHaveBeenCalled();
-  });
-
-  it('corrects a stale default name for an already adopted Daybreak without writing a duplicate version', async () => {
-    const { backend, options } = await setup();
-    const old = await legacyWelcome(backend);
-    const projectId = old.project.id;
-    const latest = (await backend.invoke('projects.welcome', { explicit: true }))!;
-    const stale = await backend.invoke('projects.update', { projectId, title: old.project.title });
-    await backend.close();
-    const reopened = await createBackend(options); backends.push(reopened);
-    const fixed = await reopened.invoke('projects.open', { projectId, compact: true });
-    expect(fixed.project).toEqual({ ...stale, title: '破晓' });
-    expect(fixed.revisionSummaries).toEqual(latest.revisionSummaries);
-  });
-
-  it('keeps the library available if the startup upgrade fails and retries the same demo on request', async () => {
-    const { backend, options } = await setup();
-    const old = await legacyWelcome(backend);
-    await backend.close();
-    const emit = vi.fn();
-    const write = vi.spyOn(storeModule, 'stageFile').mockRejectedValueOnce(new Error('fixture write failure'));
-    const reopened = await createBackend({ ...options, emit }); backends.push(reopened);
-    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ status: 'welcome-update-failed' }) }));
-    expect(await reopened.invoke('projects.list', undefined)).toEqual([old.project]);
-    const updated = (await reopened.invoke('projects.welcome', { explicit: true }))!;
-    expect(updated.project).toMatchObject({ id: old.project.id, title: '破晓' });
-    expect(updated.revisionSummaries).toHaveLength(2);
-    expect(write.mock.calls[0][0]).toBe(join(old.project.directory, 'revisions', updated.project.currentRevisionId + '.json'));
-  });
-
-  it('leaves edited examples untouched on startup and updates the default name when the user adopts Daybreak', async () => {
-    const { backend, options } = await setup();
-    const old = await legacyWelcome(backend);
-    const projectId = old.project.id;
-    const edited = await adoptSnapshotFixture(backend, { projectId, baseRevisionId: old.project.currentRevisionId,
-      snapshot: { ...old.revisions[0], song: { ...old.revisions[0].song, title: 'My arrangement' } } });
-    await backend.close();
-    const reopened = await createBackend(options); backends.push(reopened);
-    const unchanged = await reopened.invoke('projects.open', { projectId, compact: true });
-    expect(unchanged.project).toMatchObject({ title: old.project.title, currentRevisionId: edited.id });
-    expect(unchanged.revisionSummaries).toHaveLength(2);
-    const offered = (await reopened.invoke('projects.welcome', { explicit: true }))!;
-    const candidate = offered.revisionSummaries!.find(item => item.status === 'candidate')!;
-    await reopened.invoke('revisions.adopt', { projectId, revisionId: candidate.id, expectedCurrentRevisionId: edited.id });
-    expect((await reopened.invoke('projects.list', undefined))[0]).toMatchObject({ title: '破晓', currentRevisionId: candidate.id });
-  });
-
-  it('updates a pristine older demo on explicit request, keeps its original and is idempotent across restarts', async () => {
+  it('updates a pristine older demo only through the explicit entry, keeps its original and is idempotent across restarts', async () => {
     const { backend, options, resolveProvider } = await setup();
     const welcome = await legacyWelcome(backend), original = welcome.revisions[0];
     expect(welcome.project.title).toBe(original.song.title);
@@ -301,13 +224,10 @@ describe('durable, editable welcome demo initialization', () => {
   });
 
   it('preserves a custom project name when the untouched built-in music is upgraded', async () => {
-    const { backend, options } = await setup();
+    const { backend } = await setup();
     const old = await legacyWelcome(backend);
     await backend.invoke('projects.update', { projectId: old.project.id, title: 'My band rehearsal' });
-    await backend.close();
-    const reopened = await createBackend(options); backends.push(reopened);
-    expect((await reopened.invoke('projects.list', undefined))[0]).toMatchObject({ title: 'My band rehearsal', currentRevisionId: old.project.currentRevisionId });
-    const updated = (await reopened.invoke('projects.welcome', { explicit: true }))!;
+    const updated = (await backend.invoke('projects.welcome', { explicit: true }))!;
     expect(updated.project.title).toBe('My band rehearsal');
     expect(updated.revisions[0].song.title).toBe('破晓');
     expect(updated.project.currentRevisionId).not.toBe(old.project.currentRevisionId);

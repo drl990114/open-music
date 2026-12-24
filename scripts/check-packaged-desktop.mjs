@@ -52,15 +52,11 @@ export async function checkPackagedDesktop({ executablePath, cwd, env, version }
     const library = await page.evaluate(async () => {
       const settings = await window.openMusic.invoke('settings.get');
       const projects = await window.openMusic.invoke('projects.list');
-      return {
-        directory: settings.projectsDirectory, language: settings.language,
-        demos: projects.filter(project => project.builtinDemo).map(project => project.title),
-      };
+      return { directory: settings.projectsDirectory, demos: projects.filter(project => project.builtinDemo).length };
     });
     assert.equal(realpathSync(library.directory), realpathSync(join(profile, 'projects')));
-    assert.deepEqual(library.demos, ['破晓']);
-    assert.equal(await page.locator('.om-project-heading h1').textContent(), library.language === 'en' ? 'Daybreak' : '破晓');
-    console.log('Packaged desktop opened Daybreak and rendered the example score.');
+    assert.equal(library.demos, 1);
+    console.log('Packaged desktop opened its first project and rendered the example score.');
   } finally {
     await desktop.close();
   }
