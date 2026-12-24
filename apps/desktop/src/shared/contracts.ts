@@ -190,6 +190,7 @@ export interface ApiMap {
   'exports.create': { input: { projectId: string; revisionId: string; format: ExportFormat; mix?: MixSettings }; output: Artifact };
   'exports.saveAs': { input: { projectId: string; artifactId: string }; output: boolean };
   'settings.get': { input: void; output: AppSettings };
+  'settings.flushLocalStorage': { input: void; output: void };
   'settings.update': { input: Partial<Pick<AppSettings, 'theme' | 'language'>>; output: AppSettings };
   'settings.chooseDirectory': { input: void; output: AppSettings };
 }
@@ -252,6 +253,7 @@ const routes = {
   'exports.create': 'backend',
   'exports.saveAs': 'main',
   'settings.get': 'main',
+  'settings.flushLocalStorage': 'main',
   'settings.update': 'main',
   'settings.chooseDirectory': 'main',
 } as const satisfies Record<ApiMethod, 'main' | 'backend'>;

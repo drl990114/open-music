@@ -140,6 +140,7 @@ async function handleCommand(method: string, input: unknown): Promise<unknown> {
   if (!method.startsWith('settings.') && method !== 'window.getState') await preferences.settled();
   switch (method) {
     case 'window.getState': return readWindowState(window!, process.platform);
+    case 'settings.flushLocalStorage': return session.defaultSession.flushStorageData();
     case 'updates.getState': return updates.getState();
     case 'updates.check': return updates.check();
     case 'updates.download': return updates.download(z.string().optional().parse(input));

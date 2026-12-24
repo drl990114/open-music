@@ -7,8 +7,12 @@ import { Input } from '../components/ui/input';
 import { Button, Dialog, SelectField, type Translate } from '../ui';
 import { measureRangeLabel } from '../workspace-utils';
 import { measureRangeInput, parseMeasureRange, scoreSections } from './measure-navigation';
+import { ScoreBookmarks } from './ScoreBookmarks';
 
 interface Props {
+  projectId: string;
+  revisionId?: string;
+  hash?: string;
   score: ScoreSnapshot;
   track?: number;
   initial?: ScoreContextSelection;
@@ -18,7 +22,7 @@ interface Props {
   onClose(): void;
 }
 
-export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
+export function MeasureNavigator({ projectId, revisionId, hash, score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const located = useRef(false);
@@ -42,7 +46,9 @@ export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusSc
   return <Dialog title={t('定位小节', 'Go to measure')} closeLabel={t('关闭', 'Close')} onClose={onClose}
     className="om-measure-navigator"
     onOpenAutoFocus={event => { event.preventDefault(); field.current?.focus(); field.current?.select(); }}
-    onEscapeKeyDown={event => { if (event.isComposing || event.keyCode === 229) event.preventDefault(); }}
+    onEscapeKeyDown={event => {
+      if (event.isComposing || event.keyCode === 229 || (event.target instanceof Element && event.target.closest('.om-bookmark-edit'))) event.preventDefault();
+    }}
     onCloseAutoFocus={event => { if (located.current && onFocusScore()) event.preventDefault(); }}>
     <form className="om-passage-picker" onSubmit={event => {
       event.preventDefault();
@@ -87,5 +93,6 @@ export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusSc
         <Button tone="primary" type="submit" disabled={!range}>{t('定位并选中', 'Go and select')}</Button>
       </div>
     </form>
+    <ScoreBookmarks projectId={projectId} revisionId={revisionId} hash={hash} score={score} range={range} t={t} onLocate={locate} />
   </Dialog>;
 }

@@ -13,6 +13,7 @@ import { historyShortcut, historyTargets, initialHistory, recordVisit, type Hist
 import { PROJECT_PINS_KEY, projectNameHints, readProjectPins, suggestedCopyTitle } from './home-library';
 import { NewProjectDialog } from './NewProjectDialog';
 import { Workspace, type WorkspaceHandle } from './Workspace';
+import { writeScoreBookmarks } from './workspace/score-bookmarks';
 import { errorMessage } from './state';
 import { Button, Dialog, type Translate } from './ui';
 import { Sidebar } from './Sidebar';
@@ -251,6 +252,7 @@ export function App() {
       await workspace.current?.flush();
       await window.openMusic.invoke('projects.delete', { projectId: target.id });
       clearTrackPreferences(target.id);
+      writeScoreBookmarks(target.id, []);
       pinProject(target.id, false);
       // A library request started before deletion must not put this project back.
       listSequence.current++;

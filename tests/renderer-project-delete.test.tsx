@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
 import { App } from '../apps/desktop/src/renderer/App';
 import { PROJECT_PINS_KEY } from '../apps/desktop/src/renderer/home-library';
+import { bookmarkKey } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
 
 const state = vi.hoisted(() => ({ flush: vi.fn(async () => {}) }));
 vi.mock('../apps/desktop/src/renderer/Workspace', () => ({ Workspace: forwardRef(function TestWorkspace({ initial }: { initial: ProjectDetail }, ref) {
@@ -246,6 +247,8 @@ it('keeps the project and confirmation when saving fails and does not send a del
 
 it('reports backend refusal in the dialog and retries only through explicit confirmation', async () => {
   let fail = true;
+  localStorage.setItem(bookmarkKey('a'), 'saved');
+  localStorage.setItem(bookmarkKey('b'), 'keep');
   const invoke = setup({ remove: async () => { if (fail) throw new Error('Generation is running. Stop it before deleting.'); } }); await mount();
   await openDelete('a'); await click(button('Move to Trash'));
   expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('Generation is running');
@@ -253,8 +256,11 @@ it('reports backend refusal in the dialog and retries only through explicit conf
   expect(button('Move to Trash')?.disabled).toBe(false);
   expect(document.querySelector('.om-shell-feedback-actions')).toBeNull();
   expect(deleteCalls(invoke)).toHaveLength(1);
+  expect(localStorage.getItem(bookmarkKey('a'))).toBe('saved');
   fail = false; await click(button('Move to Trash'));
   expect(deleteCalls(invoke)).toHaveLength(2);
+  expect(localStorage.getItem(bookmarkKey('a'))).toBeNull();
+  expect(localStorage.getItem(bookmarkKey('b'))).toBe('keep');
   expect(document.querySelectorAll('.om-project-card')).toHaveLength(1);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });

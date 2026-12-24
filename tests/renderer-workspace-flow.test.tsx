@@ -34,6 +34,7 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
 });
 import { Workspace, type WorkspaceHandle } from '../apps/desktop/src/renderer/Workspace';
 import { summaryOf } from '../apps/desktop/src/renderer/workspace/workspace-data';
+import { bookmarkKey, readScoreBookmarks } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -368,6 +369,45 @@ describe('continued creation, review and export flow', () => {
     expect(playerContext.focusScore).toHaveBeenCalledOnce();
     expect(container.querySelector('.om-context-range')?.textContent).toContain('Other · 1–2 measures');
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('saves the typed range independently of the selection and recalls its name on reopen', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    expect(button('Bookmark range').getAttribute('aria-disabled')).toBe('true');
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '1-2');
+    await click(button('Bookmark range'));
+    await click(button('Bookmarked'));
+    expect(readScoreBookmarks('p1')).toHaveLength(1);
+    await click(button('Rename bookmark Bass · 1–2 measures'));
+    await change(input('Bookmark name'), '  Check timing  ');
+    await click(button('Save bookmark name'));
+    expect(readScoreBookmarks('p1')?.[0]?.name).toBe('Check timing');
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(invoke.mock.calls).toEqual([['settings.flushLocalStorage', undefined], ['settings.flushLocalStorage', undefined]]);
+    invoke.mockClear();
+    await click(button('Go to measure'));
+    await click(button('Check timing · Bass · 1–2 measures'));
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('marks stale bookmarks unavailable and permits their removal without using their old numbers', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Go to measure'));
+    await click(button('Bookmark range'));
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    const first = readScoreBookmarks('p1')![0]!;
+    localStorage.setItem(bookmarkKey('p1'), JSON.stringify([{ ...first, revisionId: 'obsolete' }]));
+    await click(button('Go to measure'));
+    expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
+    await click(button('Remove bookmark Bass · 1–2 measures'));
+    expect(readScoreBookmarks('p1')).toEqual([]);
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
   });
 
   it('respects editing, composition and preview mode and keeps the selection on cancel', async () => {

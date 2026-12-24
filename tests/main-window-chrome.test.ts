@@ -104,6 +104,7 @@ it('keeps window-state IPC trusted and native close behind the actual renderer f
   const backendClose = vi.fn(async () => {});
   const clearSessionKeys = vi.fn();
   const atomicWrite = vi.fn(async () => {});
+  const flushStorageData = vi.fn();
   let menuTemplate: MenuItemConstructorOptions[] = [];
   const showOpenDialog = vi.fn(async () => ({ canceled: true, filePaths: [] }));
   const showSaveDialog = vi.fn(async () => ({ canceled: false, filePath: join(mockRoot, 'Chosen piece') }));
@@ -115,7 +116,7 @@ it('keeps window-state IPC trusted and native close behind the actual renderer f
     app, nativeTheme: theme, ipcMain, dialog: { showErrorBox, showOpenDialog, showSaveDialog },
     BrowserWindow: createWindow,
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() },
-    session: { defaultSession: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), webRequest: { onHeadersReceived: vi.fn() } } },
+    session: { defaultSession: { flushStorageData, setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), webRequest: { onHeadersReceived: vi.fn() } } },
     Menu: { buildFromTemplate: vi.fn(value => { menuTemplate = value; return value; }), setApplicationMenu: vi.fn() }, net: {}, safeStorage: {},
   }));
   vi.doMock('node:fs/promises', () => ({
@@ -141,6 +142,10 @@ it('keeps window-state IPC trusted and native close behind the actual renderer f
     const invoke = handlers.get('openmusic:invoke')!;
     const trusted = { sender: webContents, senderFrame: { url: 'openmusic://app/', parent: null } };
     expect(await invoke(trusted, 'window.getState', undefined)).toEqual(readWindowState(nativeWindow as unknown as BrowserWindow, process.platform));
+    await expect(invoke({ ...trusted, sender: {} }, 'settings.flushLocalStorage', undefined)).rejects.toThrow('不允许');
+    expect(flushStorageData).not.toHaveBeenCalled();
+    await invoke(trusted, 'settings.flushLocalStorage', undefined);
+    expect(flushStorageData).toHaveBeenCalledOnce();
     await expect(invoke({ ...trusted, sender: {} }, 'window.getState', undefined)).rejects.toThrow('不允许');
     await expect(invoke({ ...trusted, senderFrame: { url: 'https://example.com', parent: null } }, 'window.getState', undefined)).rejects.toThrow('不允许');
     await expect(invoke({ ...trusted, senderFrame: { url: 'openmusic://app/', parent: {} } }, 'window.getState', undefined)).rejects.toThrow('不允许');

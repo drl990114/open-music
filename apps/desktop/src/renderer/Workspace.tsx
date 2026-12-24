@@ -801,6 +801,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       </form>
     </aside></div>
     {dialog && typeof dialog === 'object' && canLocate && snapshot && <MeasureNavigator score={snapshot} track={dialog.measureTrack}
+      projectId={projectId} revisionId={currentId} hash={contextHash}
       initial={contextSelection} t={t} onClose={() => setDialog(null)} onFocusScore={() => player.current?.focusScore() ?? false}
       onLocate={selection => player.current?.selectContext(selection) ?? false} />}
     {passagePicker && snapshot ? <PassagePicker score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}
