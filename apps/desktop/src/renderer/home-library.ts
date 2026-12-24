@@ -26,14 +26,36 @@ export function pinnedFirst(projects: Project[], pins?: ReadonlySet<string>) {
   return pinned.concat(rest);
 }
 
+function normalizeSearch(value: string, language: string) {
+  return value.normalize('NFKC').toLocaleLowerCase(language);
+}
+
 export function matchProjects(projects: Project[], query: string, language: string) {
-  const normalized = (value: string) => value.normalize('NFKC').toLocaleLowerCase(language);
-  const terms = normalized(query).trim().split(/\s+/).filter(Boolean);
+  const terms = normalizeSearch(query, language).trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return projects;
   return projects.filter(project => {
-    const searchable = normalized(`${project.title} ${project.constraints} ${project.directory}`);
+    const searchable = normalizeSearch(`${project.title} ${project.constraints} ${project.directory}`, language);
     return terms.every(term => searchable.includes(term));
   });
+}
+
+// Enter opens the highlighted result. Prefer an exact title over partial
+// titles and incidental matches in a brief or directory, even for pinned items.
+export function switcherResults(projects: Project[], query: string, language: string, pins: ReadonlySet<string>) {
+  const matches = pinnedFirst(matchProjects(projects, query, language), pins);
+  const text = normalizeSearch(query, language).trim();
+  if (!text) return matches;
+  const terms = text.split(/\s+/);
+  const exact: Project[] = [];
+  const titles: Project[] = [];
+  const other: Project[] = [];
+  for (const project of matches) {
+    const title = normalizeSearch(project.title, language).trim();
+    if (title === text) exact.push(project);
+    else if (terms.every(term => title.includes(term))) titles.push(project);
+    else other.push(project);
+  }
+  return exact.concat(titles, other);
 }
 
 export function selectHomeProjects(projects: Project[], query: string, filter: LibraryFilter, sort: LibrarySort, language: string): Project[] {
@@ -94,7 +116,7 @@ export function readHomeSession(): HomeSession {
 }
 
 function normalizedTitle(value: string, language: string) {
-  return value.trim().normalize('NFKC').toLocaleLowerCase(language);
+  return normalizeSearch(value.trim(), language);
 }
 
 export function suggestedCopyTitle(project: Project, projects: Project[], language: string) {

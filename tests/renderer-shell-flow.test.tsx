@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
 import { App } from '../apps/desktop/src/renderer/App';
+import { switcherResults } from '../apps/desktop/src/renderer/home-library';
 import { MODEL_SUGGESTIONS } from '../apps/desktop/src/renderer/model-presets';
 
 const state = vi.hoisted(() => ({ flush: vi.fn(async () => {}) }));
@@ -133,6 +134,101 @@ it('moves keyboard focus through visible navigation projects without opening the
   await key('ArrowUp'); expect(document.activeElement).toBe(buttons[2]);
   await key('Home'); expect(document.activeElement).toBe(buttons[0]);
   expect(invoke.mock.calls.some(call => call[0] === 'projects.open')).toBe(false);
+});
+
+it('ranks exact switcher titles above pinned partial and metadata matches without hiding directory hits', () => {
+  const entries = [
+    { ...project('note'), constraints: 'Try north star' },
+    { ...project('part'), title: 'North Star 2' },
+    { ...project('exact'), title: 'North Star' },
+    { ...project('folder'), directory: '/isolated/star/north' },
+  ];
+  const pins = new Set(['note', 'part']);
+  const ids = (query: string) => switcherResults(entries, query, 'en', pins).map(entry => entry.id);
+  expect(ids('')).toEqual(['note', 'part', 'exact', 'folder']);
+  expect(ids('ＮＯＲＴＨ Star')).toEqual(['exact', 'part', 'note', 'folder']);
+  expect(ids('star north')).toEqual(['part', 'exact', 'note', 'folder']);
+  expect(ids('absent')).toEqual([]);
+});
+
+it('switches by ID from the collapsed library, keeping input focus and ignoring composition and no matches', async () => {
+  localStorage.setItem('openmusic.sidebar-collapsed', 'true');
+  const invoke = setup(method => method === 'projects.list' ? [project('a'), { ...project('b'), title: 'Piece a', origin: 'copy' }] : undefined);
+  await act(async () => root.render(<App />));
+  await key('k', { metaKey: true, isComposing: true });
+  expect(document.querySelector('.om-switcher')).toBeNull();
+  await key('k', { metaKey: true });
+  const input = document.querySelector<HTMLInputElement>('.om-switcher [role="combobox"]')!;
+  const select = () => document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent;
+  expect(document.activeElement).toBe(input);
+  const fill = async (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await fill('no such title');
+  expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+  await key('Enter');
+  await fill('Piece a');
+  await key('ArrowUp');
+  expect(select()).toContain('Copy');
+  await key('ArrowDown', { isComposing: true });
+  await key('Enter', { keyCode: 229 });
+  expect(select()).toContain('Copy');
+  expect(document.activeElement).toBe(input);
+  expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+  await key('Enter');
+  expect(invoke).toHaveBeenCalledWith('projects.open', { projectId: 'b', compact: true, activate: true });
+  expect(document.querySelector('.om-switcher')).toBeNull();
+  expect(document.querySelector('.om-sidebar-collapsed')).not.toBeNull();
+});
+
+it('guards quick switching against open dialogs, failed saves and repeat commands during a switch', async () => {
+  const invoke = setup();
+  await act(async () => root.render(<App />));
+  await click('.om-nav-project');
+  await command('new-project');
+  await key('k', { ctrlKey: true });
+  expect(document.querySelector('.om-switcher')).toBeNull();
+  await click('.om-create-dialog .om-dialog-heading button');
+  const list = document.createElement('div');
+  list.setAttribute('role', 'listbox');
+  container.append(list);
+  await key('k', { ctrlKey: true });
+  expect(document.querySelector('.om-switcher')).toBeNull();
+  list.hidden = true;
+  await key('k', { ctrlKey: true });
+  await key('ArrowDown');
+  state.flush.mockRejectedValueOnce(new Error('Draft save failed'));
+  await key('Enter');
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece a');
+  expect(document.querySelector('.om-main [role=alert]')?.textContent).toContain('Draft save failed');
+  expect(invoke.mock.calls.filter(([method]) => method === 'projects.open')).toHaveLength(1);
+  const gate = deferred<void>();
+  state.flush.mockImplementationOnce(() => gate.promise);
+  await click('.om-shell-feedback-actions button');
+  await key('k', { ctrlKey: true });
+  expect(document.querySelector('.om-switcher')).toBeNull();
+  await act(async () => gate.resolve());
+  expect(document.querySelector('[data-testid=workspace]')?.textContent).toBe('Piece b');
+});
+
+it('keeps the highlighted project selected when the library refreshes in a different order', async () => {
+  let entries = [project('a'), project('b')];
+  const invoke = setup(method => method === 'projects.list' ? entries : undefined);
+  await act(async () => root.render(<App />));
+  await key('k', { metaKey: true });
+  await key('ArrowDown');
+  entries = [project('c'), project('a'), project('b')];
+  vi.useFakeTimers();
+  await act(async () => {
+    listeners.forEach(listener => listener({ seq: 1, type: 'project', payload: {} }));
+    await vi.advanceTimersByTimeAsync(130);
+  });
+  vi.useRealTimers();
+  expect(document.querySelectorAll('.om-switcher [role=option]')).toHaveLength(3);
+  expect(document.querySelector('.om-switcher [aria-selected=true]')?.textContent).toContain('Piece b');
+  await key('Enter');
+  expect(invoke).toHaveBeenCalledWith('projects.open', { projectId: 'b', compact: true, activate: true });
 });
 
 it('keeps save failures visible and blocks both native import and close before opening a file', async () => {

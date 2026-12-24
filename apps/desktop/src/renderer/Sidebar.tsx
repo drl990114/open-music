@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { mountTooltips } from '@local-score/player-ui/tooltip';
-import { FolderOpen, HardDrive, House, Library, MoreHorizontal, Plus, Search, Settings, X } from 'lucide-react';
+import { ArrowRightLeft, FolderOpen, HardDrive, House, Library, MoreHorizontal, Plus, Search, Settings, X } from 'lucide-react';
 import type { AppSettings, Project } from '../shared/contracts';
 import { ProjectArt, ProjectMenu, type ProjectNameAction } from './Home';
 import { matchProjects, navigateProjectResults, pinnedFirst, type projectNameHints } from './home-library';
@@ -21,6 +21,7 @@ interface SidebarProps {
   search: RefObject<HTMLInputElement | null>;
   t: Translate;
   onHome(): void;
+  onSwitchProject(): void;
   onNew(): void;
   onImport(): void;
   onOpen(project: Project): void;
@@ -31,7 +32,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, collapsed, settings, search, t,
-  onHome, onNew, onImport, onOpen, onNameProject, onDelete, onSettings, onUpdates }: SidebarProps) {
+  onHome, onSwitchProject, onNew, onImport, onOpen, onNameProject, onDelete, onSettings, onUpdates }: SidebarProps) {
   const [query, setQuery] = useState('');
   const library = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -71,6 +72,10 @@ export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, c
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="right" align="start">
+            <DropdownMenuItem disabled={busy || !projects.length} onSelect={onSwitchProject} aria-keyshortcuts="Meta+K Control+K">
+              <ArrowRightLeft />{t('快速切换作品…', 'Switch project…')}
+              <kbd className="ml-auto pl-3 font-sans text-xs text-[var(--muted)]" aria-hidden="true">{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl+K'}</kbd>
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={busy || !settings} onSelect={onNew}><Plus />{newLabel}</DropdownMenuItem>
             <DropdownMenuItem disabled={busy || !settings} onSelect={onImport}><FolderOpen />{importLabel}</DropdownMenuItem>
             <DropdownMenuSeparator />
