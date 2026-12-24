@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { createPackage, uncache } from '@electron/asar';
 import { expect, it } from 'vitest';
 import { checkArchiveDependencies, checkRuntimeDependencies } from '../scripts/packaged-dependencies.ts';
@@ -53,12 +54,13 @@ it('checks nested dependencies in the archive without falling back to the checko
       peerDependenciesMeta: { optional: { optional: true } },
       optionalDependencies: { platform: '1' },
     });
-    await createPackage(source, archive);
+    // createPackage returns the output stream while its last write may still be pending.
+    await finished(await createPackage(source, archive));
     expect(() => checkArchiveDependencies(archive, dependencies)).toThrow('right requires peer @langchain/core');
     uncache(archive);
     await manifest('node_modules/@langchain/core', {});
     await manifest('node_modules/@langchain/core/dist', { type: 'module' });
-    await createPackage(source, archive);
+    await finished(await createPackage(source, archive));
     checkArchiveDependencies(archive, dependencies);
     expect(() => checkArchiveDependencies(archive, { ...dependencies, updater: '1' })).toThrow('Packaged dependencies differ');
   } finally {

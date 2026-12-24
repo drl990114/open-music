@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, win32 } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cliLauncher, installCliLauncher, packagedSkillPath } from '../apps/desktop/src/main/cli-launcher';
@@ -106,7 +107,7 @@ it.skipIf(process.platform !== 'darwin' || !process.env.OPENMUSIC_TEST_ELECTRON)
     console.log(JSON.stringify({ version: manifest.version, args: process.argv.slice(2) }));
   `);
   const { createPackage } = await import('@electron/asar');
-  await createPackage(source, join(resources, 'app.asar'));
+  await finished(await createPackage(source, join(resources, 'app.asar')));
   const result = await run(launcher, ['doctor', '--json', 'two words']);
   expect(JSON.parse(result.stdout)).toEqual({ version: '1.2.3', args: ['doctor', '--json', 'two words'] });
 });
