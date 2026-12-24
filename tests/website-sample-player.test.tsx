@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,15 @@ let audio: HTMLAudioElement;
 let paused: boolean;
 let ended: boolean;
 const recordingLength = formatDemoTime(demo.duration);
+
+function mockRecording() {
+  audio = container.querySelector('audio')!;
+  Object.defineProperties(audio, {
+    paused: { configurable: true, get: () => paused },
+    ended: { configurable: true, get: () => ended },
+    duration: { configurable: true, value: demo.duration },
+  });
+}
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -33,12 +42,7 @@ beforeEach(async () => {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root.render(<SamplePlayer />));
-  audio = container.querySelector('audio')!;
-  Object.defineProperties(audio, {
-    paused: { configurable: true, get: () => paused },
-    ended: { configurable: true, get: () => ended },
-    duration: { configurable: true, value: demo.duration },
-  });
+  mockRecording();
 });
 
 afterEach(async () => {
@@ -489,6 +493,8 @@ describe('website sample playback', () => {
     await preview(18.25);
     await preview(30.5);
     await mediaEvent('timeupdate');
+    const progress = () => parseFloat(input.parentElement!.style.getPropertyValue('--sample-progress'));
+    expect(progress()).toBeCloseTo(30.5 / demo.duration * 100);
     expect(container.querySelector('[role="status"]')?.textContent).toBe('松开即可跳转');
     expect(container.querySelector('.sample-time strong')?.textContent).toBe('0:30');
     expect(container.querySelector('.sample-score figcaption')?.textContent).toContain('第 19–20 小节');
@@ -506,6 +512,7 @@ describe('website sample playback', () => {
     expect(Number(deck.style.getPropertyValue('--groove'))).toBeCloseTo(74.3 / demo.duration);
     await pointer('pointercancel');
     expect(deck.dataset.scrubbing).toBe('false');
+    expect(progress()).toBeCloseTo(30.5 / demo.duration * 100);
     expect(Number(deck.style.getPropertyValue('--groove'))).toBeCloseTo(30.5 / demo.duration);
     expect(input.valueAsNumber).toBe(30.5);
     expect(audio.currentTime).toBe(30.5);
@@ -544,11 +551,62 @@ describe('website sample playback', () => {
     motion.matches = true;
     notifyVisibility!([{ target: timeline, isIntersecting: true }]);
     expect(callbacks.size).toBe(0);
+    audio.currentTime = 5.1;
+    await mediaEvent('timeupdate');
+    expect(parseFloat(timeline.style.getPropertyValue('--sample-progress'))).toBeCloseTo(5.1 / demo.duration * 100);
+    expect(container.querySelector('.sample-paper [aria-current]')?.getAttribute('aria-label')).toBe('从第 4 小节播放');
     motion.matches = false;
     motion.dispatchEvent(new Event('change'));
     expect(callbacks.size).toBe(1);
     await clickPlay();
     expect(callbacks.size).toBe(0);
+  });
+
+  it('moves the playhead without rendering the player again between seconds and score bars', async () => {
+    const render = vi.fn();
+    let tick!: FrameRequestCallback;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { tick = callback; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    await act(async () => root.render(<Profiler id="player" onRender={render}><SamplePlayer /></Profiler>));
+    mockRecording();
+    await mediaEvent('loadedmetadata');
+    await clickPlay();
+    audio.currentTime = 1.1;
+    await mediaEvent('timeupdate');
+    await mediaEvent('playing');
+    await act(async () => tick(0));
+    const timeline = container.querySelector<HTMLElement>('.sample-timeline')!;
+    const progress = () => parseFloat(timeline.style.getPropertyValue('--sample-progress'));
+    const bar = () => container.querySelector('.sample-paper [aria-current]')?.getAttribute('aria-label');
+    expect(container.querySelector('.sample-time strong')?.textContent).toBe('0:01');
+    expect(bar()).toBe('从第 1 小节播放');
+    render.mockClear();
+    for (const time of [1.2, 1.4, 1.6]) {
+      audio.currentTime = time;
+      await act(async () => tick(time * 1000));
+      await mediaEvent('timeupdate');
+      expect(progress()).toBeCloseTo(time / demo.duration * 100);
+    }
+    expect(render).not.toHaveBeenCalled();
+    audio.currentTime = 1.67;
+    await act(async () => tick(1670));
+    expect(bar()).toBe('从第 2 小节播放');
+    audio.currentTime = 1.72;
+    await mediaEvent('timeupdate');
+    expect(render).toHaveBeenCalledOnce();
+    // A later frame may arrive before React commits the new second.
+    await act(async () => {
+      audio.currentTime = 2.02;
+      tick(2020);
+      audio.currentTime = 2.06;
+      tick(2060);
+    });
+    expect(container.querySelector('.sample-time strong')?.textContent).toBe('0:02');
+    expect(progress()).toBeCloseTo(2.06 / demo.duration * 100, 5);
+    audio.currentTime = 2.38;
+    await clickPlay();
+    expect(container.querySelector<HTMLInputElement>('.sample-progress')?.valueAsNumber).toBe(2.38);
+    expect(progress()).toBeCloseTo(2.38 / demo.duration * 100);
   });
 
   it('reads metadata that became available before the player attached its handlers', async () => {

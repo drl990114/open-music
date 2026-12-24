@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { memo, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, AudioLines, ChevronDown, Guitar, ListMusic, LoaderCircle, Pause, Play, Repeat2, RotateCcw } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { cueRange, demo, demoCues, formatDemoTime, secondsPerBar } from '../lib/demo';
@@ -110,12 +110,20 @@ const Waveform = memo(function Waveform() {
   } as CSSProperties} />);
   return <div className="sample-waveform" aria-hidden="true">
     <div className="sample-waveform-bars">{bars}</div>
-    <div className="sample-waveform-bars sample-waveform-played">{bars}</div>
+    <div className="sample-waveform-clip">
+      <div className="sample-waveform-played">
+        <div className="sample-waveform-bars">{bars}</div>
+      </div>
+    </div>
   </div>;
 });
 
-function progressPercent(time: number, duration: number) {
-  return `${Math.min(100, Math.max(0, time / duration * 100))}%`;
+function paintProgress(timeline: HTMLElement | null, time: number, duration: number) {
+  if (!timeline || !Number.isFinite(duration) || duration <= 0) return;
+  const progress = `${Math.min(100, Math.max(0, time / duration * 100))}%`;
+  if (timeline.style.getPropertyValue('--sample-progress') !== progress) {
+    timeline.style.setProperty('--sample-progress', progress);
+  }
 }
 
 function scoreBarAt(time: number) {
@@ -142,6 +150,7 @@ function usePlayback(locale: SiteLocale) {
   const [playbackActive, setPlaybackActive] = useState(false);
   const [pending, setPending] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const displayedTime = useRef(0);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [duration, setDuration] = useState(demo.duration);
   const [canSeek, setCanSeek] = useState(false);
@@ -158,6 +167,27 @@ function usePlayback(locale: SiteLocale) {
         : atEnd ? text.ended
           : currentTime > 0 ? text.paused
             : text.ready;
+
+  // Render the timestamp and score only when their displayed values change.
+  // Native timeupdate also covers hidden tabs and reduced motion without a frame loop.
+  const sampleClock = useCallback((audio: HTMLAudioElement) => {
+    if (scrubPointer.current !== null) return;
+    const { currentTime: time, duration } = audio;
+    paintProgress(timelineRef.current, time, duration);
+    const previous = displayedTime.current;
+    if (previous === time) return;
+    const playing = !audio.paused && !audio.ended && !audio.seeking && time > 0 && time < duration;
+    const sameSecond = Math.floor(time) === Math.floor(previous);
+    if (playing && previous > 0 && sameSecond && scoreBarAt(time) === scoreBarAt(previous)) return;
+    displayedTime.current = time;
+    setCurrentTime(time);
+  }, []);
+
+  useLayoutEffect(() => {
+    displayedTime.current = currentTime;
+    // A delayed React commit must never move the playhead back to an older tick.
+    paintProgress(timelineRef.current, scrubTime ?? audioRef.current?.currentTime ?? currentTime, duration);
+  }, [currentTime, duration, scrubTime]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -180,20 +210,9 @@ function usePlayback(locale: SiteLocale) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let frame: number | undefined;
 
-    // The playhead moves every frame. Turn the score on the beat even if the
-    // browser's next timeupdate is a fraction of a second away.
-    let lastBar = scoreBarAt(audio.currentTime);
-    const paintProgress = () => {
-      if (scrubPointer.current === null && Number.isFinite(audio.duration) && audio.duration > 0) {
-        const time = audio.currentTime;
-        timeline.style.setProperty('--sample-progress', progressPercent(time, audio.duration));
-        const bar = scoreBarAt(time);
-        if (bar !== lastBar) {
-          lastBar = bar;
-          setCurrentTime(time);
-        }
-      }
-      frame = requestAnimationFrame(paintProgress);
+    const tick = () => {
+      sampleClock(audio);
+      frame = requestAnimationFrame(tick);
     };
 
     const updateVisibility = () => {
@@ -201,7 +220,7 @@ function usePlayback(locale: SiteLocale) {
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       if (playbackActive && !document.hidden && !reduced?.matches && timeline.dataset.inView === 'true') {
-        paintProgress();
+        tick();
       }
     };
 
@@ -225,7 +244,7 @@ function usePlayback(locale: SiteLocale) {
       reduced?.removeEventListener('change', updateVisibility);
       observer?.disconnect();
     };
-  }, [playbackActive]);
+  }, [playbackActive, sampleClock]);
 
   function settlePlayback() {
     pendingRef.current = false;
@@ -259,6 +278,7 @@ function usePlayback(locale: SiteLocale) {
       if (alreadyPlaying) return;
     } else if (audio.ended) {
       audio.currentTime = 0;
+      setCurrentTime(0);
     }
     const request = ++requestRef.current;
     setError(null);
@@ -318,7 +338,6 @@ function usePlayback(locale: SiteLocale) {
     <div
       ref={timelineRef}
       className="sample-timeline"
-      style={{ '--sample-progress': progressPercent(position, duration) } as CSSProperties}
       onPointerMove={event => {
         if (event.pointerType !== 'mouse' || !canSeek) return;
         const timeline = event.currentTarget;
@@ -346,7 +365,7 @@ function usePlayback(locale: SiteLocale) {
           // Let the native range capture its thumb. Capturing the input
           // itself prevents WebKit from tracking subsequent drag moves.
           scrubPointer.current = event.pointerId;
-          setScrubTime(event.currentTarget.valueAsNumber);
+          setScrubTime(audioRef.current?.currentTime ?? event.currentTarget.valueAsNumber);
         }}
         onPointerUp={event => {
           if (scrubPointer.current !== event.pointerId) return;
@@ -411,7 +430,8 @@ function usePlayback(locale: SiteLocale) {
       onLoadedMetadata={event => updateDuration(event.currentTarget)}
       onDurationChange={event => updateDuration(event.currentTarget)}
       onEmptied={() => setCanSeek(false)}
-      onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
+      onTimeUpdate={event => sampleClock(event.currentTarget)}
+      onSeeked={event => setCurrentTime(event.currentTarget.currentTime)}
       onPlay={() => setPlaying(true)}
       onPlaying={() => setPlaybackActive(true)}
       onWaiting={() => setPlaybackActive(false)}
@@ -421,8 +441,9 @@ function usePlayback(locale: SiteLocale) {
           setPlaybackActive(false);
         }
       }}
-      onPause={() => {
-        if (audioRef.current?.paused) pendingCue.current = null;
+      onPause={event => {
+        if (event.currentTarget.paused) pendingCue.current = null;
+        setCurrentTime(event.currentTarget.currentTime);
         setPlaying(false);
         setPlaybackActive(false);
       }}
@@ -526,12 +547,8 @@ export function SamplePlayer({ locale = 'zh-CN', children }: { locale?: SiteLoca
       behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [expanded]);
-  const activeCue = !error && demoCues.find(cue => {
-    const { start, end } = cueRange(cue);
-    // A media seek can round a fraction of a millisecond before a marker.
-    const ms = Math.round(currentTime * 1000);
-    return ms >= Math.round(start * 1000) && ms < Math.round(end * 1000);
-  });
+  const currentBar = scoreBarAt(currentTime) + 1;
+  const activeCue = !error && demoCues.find(cue => currentBar >= cue.firstBar && currentBar <= cue.lastBar);
 
   return (
     <div className="site-hero">

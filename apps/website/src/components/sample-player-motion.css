@@ -27,6 +27,8 @@
 .sample-title { font-size: clamp(24px, 2.1vw, 32px); line-height: 1.2; font-weight: 640; letter-spacing: -.035em; }
 .sample-heading > span { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
 .sample-heading bdi { font-weight: 520; white-space: nowrap; }
+/* Keep score turns and clock text updates local to the sheet, away from the blurred backdrop. */
+.sample-score, .sample-monitor { isolation: isolate; }
 .sample-score { padding-block: 14px 8px; }
 .sample-score figcaption, .sample-score figcaption > span { display: flex; gap: 6px; align-items: center; }
 .sample-score figcaption { justify-content: space-between; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -90,10 +92,11 @@
 .sample-play-icon { display: grid; place-items: center; }
 .sample-play-icon > .lucide-play { margin-inline-start: 2px; }
 .sample-timeline { position: relative; isolation: isolate; height: 52px; container-type: inline-size; flex: 1; min-width: 0; }
-.sample-waveform { position: absolute; inset: 10px 1px; pointer-events: none; }
+.sample-waveform { position: absolute; inset: 10px 1px; overflow: clip visible; pointer-events: none; }
 .sample-waveform::after {
   position: absolute;
-  inset: 0 auto 0 min(var(--sample-progress, 0%), 100% - 2px);
+  inset: 0;
+  transform: translateX(min(var(--sample-progress, 0%), 100% - 2px));
   border-inline-start: 2px solid var(--sample-accent);
   content: '';
 }
@@ -103,15 +106,21 @@
 }
 
 .sample-waveform-bars {
+  --sample-progress: initial;
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   gap: .48%;
-  color: var(--wave-color);
 }
 .sample-waveform-bars > i { flex: 1 1 0; min-width: 0; border-radius: 2px; background: currentColor; }
-.sample-waveform-played { clip-path: inset(0 calc(100% - var(--sample-progress, 0%)) 0 0); color: var(--sample-accent); }
+.sample-waveform > .sample-waveform-bars { color: var(--wave-color); }
+/* Slide the clip and its contents in opposite directions to reveal the
+   stationary bars without repainting the waveform on each frame. */
+.sample-waveform-clip, .sample-waveform-played { position: absolute; inset: 0; }
+.sample-waveform-clip { overflow: clip; transform: translateX(calc(var(--sample-progress, 0%) - 100%)); }
+.sample-waveform-played { transform: translateX(calc(100% - var(--sample-progress, 0%))); color: var(--sample-accent); }
+.sample-waveform::after, .sample-waveform-clip, .sample-waveform-played { will-change: transform; }
 
 /* The native range supplies pointer, touch and keyboard input across the waveform. */
 .sample-timeline .sample-progress {
@@ -250,7 +259,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sample-waveform-bars:first-child > i { animation: draw-wave 520ms calc(250ms + var(--wave-delay)) var(--site-ease) backwards; }
+  .sample-waveform > .sample-waveform-bars > i { animation: draw-wave 520ms calc(250ms + var(--wave-delay)) var(--site-ease) backwards; }
   .sample-disclosure { transition: grid-template-rows 280ms var(--site-ease), padding-top 280ms var(--site-ease), opacity 200ms, visibility 240ms; }
   .sample-guide { transition: padding-block 280ms var(--site-ease); }
   .sample-player:has(.sample-expand:focus-visible) :is(.sample-disclosure, .sample-guide) { transition: none; }

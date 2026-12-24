@@ -17,16 +17,12 @@
     }
   }
   .hero-kicker { animation: home-fade 500ms var(--site-ease) backwards; }
-  .hero-kicker svg path { transform-origin: center; animation: sound-check 540ms var(--site-ease) backwards; }
-  .site-hero:has(.hero-art[data-playing='true'][data-in-view='true'][data-page-visible='true']) .hero-kicker svg path {
-    animation-name: sound-check;
-    animation-timing-function: ease-in-out;
-    animation-duration: 440ms;
-    animation-direction: alternate;
-    animation-iteration-count: infinite;
+  /* Keep playback motion on the icon layer. Animating individual SVG paths
+     forces Chromium to lay out the artwork every frame. */
+  .hero-kicker svg { animation: sound-check 540ms var(--site-ease) backwards; }
+  .site-hero:has(.hero-art[data-playing='true'][data-in-view='true'][data-page-visible='true']) .hero-kicker svg {
+    animation: sound-check 440ms ease-in-out infinite alternate;
   }
-  .hero-kicker svg path:nth-child(2n) { animation-delay: 140ms; }
-  .hero-kicker svg path:nth-child(3n) { animation-delay: 260ms; }
   .homepage [data-hero-enter='1'] span { animation: headline-rise 720ms var(--site-ease) backwards; }
   .homepage [data-hero-enter='1'] span + span { animation-delay: 85ms; }
   .hero-intro { animation: intro-rise 660ms 150ms var(--site-ease) backwards; }
@@ -82,6 +78,6 @@
 @keyframes headline-rise { from { opacity: .32; transform: translateY(.34em); } }
 @keyframes intro-rise { from { opacity: .3; transform: translateY(12px); } }
 @keyframes home-fade { from { opacity: .25; } }
-@keyframes sound-check { from { transform: scaleY(.3); } }
+@keyframes sound-check { from { transform: scaleY(.58); } }
 @keyframes page-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes menu-in { from { opacity: .2; transform: translateY(-5px) scale(.975); } }
