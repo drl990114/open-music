@@ -8,6 +8,7 @@ import { createDocument } from '../packages/engine/src/core/identity';
 
 const playerContext = vi.hoisted(() => ({
   select: vi.fn(),
+  focusScore: vi.fn(),
   playContextSelectionLoop: vi.fn<(selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<void>>(),
   switchPreview: vi.fn<(snapshot: ScoreSnapshot, selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<boolean>>(),
 }));
@@ -18,7 +19,13 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
     onContextSelection?: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => void;
   }, ref) {
     React.useImperativeHandle(ref, () => ({ snapshot: () => initial, restore: vi.fn(), pause: vi.fn(), mix: () => undefined,
-      selectContext: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => { playerContext.select(selection); onContextSelection?.(selection); },
+      currentTrack: () => initial.song.parts[0]!.partId,
+      focusScore: playerContext.focusScore,
+      selectContext: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => {
+        if (playerContext.select(selection) === false) return false;
+        onContextSelection?.(selection);
+        return true;
+      },
       playContextSelectionLoop: playerContext.playContextSelectionLoop,
       switchPreview: playerContext.switchPreview,
     }), [initial, onContextSelection]);
@@ -58,6 +65,7 @@ function artifact(): Artifact {
 }
 beforeEach(() => {
   playerContext.select.mockReset();
+  playerContext.focusScore.mockReset().mockReturnValue(true);
   playerContext.playContextSelectionLoop.mockReset().mockResolvedValue(undefined);
   playerContext.switchPreview.mockReset().mockResolvedValue(true);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -133,6 +141,7 @@ describe('first composition', () => {
 
   it('keeps the silent template out of the player until it is explicitly requested', async () => {
     await mount();
+    expect(container.querySelector('.om-locate-measures')).toBeNull();
     expect(container.querySelector('.om-first-score')).not.toBeNull();
     expect(container.querySelector('.om-player-slot')?.textContent).not.toContain('Select measures');
     expect(button('Export').disabled).toBe(true);
@@ -310,6 +319,53 @@ describe('continued creation, review and export flow', () => {
     await mount(); await click(button('Candidate 1'));
     expect(container.querySelector('.om-candidate-measures')?.textContent).toBe('Changed measures · 1, 2');
     expect(container.querySelector('.om-candidate-passages')).toBeNull();
+  });
+
+  it('locates a valid measure range, retries a pending player and only changes the selection', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    expect(document.activeElement).toBe(field);
+    expect(button('Go and select').disabled).toBe(true);
+    await change(field, '2-3');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    await click(button('Go and select'));
+    expect(playerContext.select).not.toHaveBeenCalled();
+    await change(field, '１–２');
+    playerContext.select.mockReturnValueOnce(false);
+    await click(button('Go and select'));
+    expect(document.querySelector('.om-measure-navigator [role="alert"]')?.textContent).toContain('not ready');
+    await click(button('Go and select'));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(playerContext.select).toHaveBeenLastCalledWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    expect(playerContext.focusScore).toHaveBeenCalledOnce();
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('Bass · 1–2 measures');
+    expect(container.querySelector('.om-context-attachments')).toBeNull();
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('respects editing, composition and preview mode and keeps the selection on cancel', async () => {
+    await mount();
+    const shortcut = async (target: EventTarget, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'g', ctrlKey: true, ...init });
+      await act(async () => { target.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect(await shortcut(composer())).toBe(false);
+    expect(await shortcut(window, { isComposing: true })).toBe(false);
+    expect(await shortcut(window, { shiftKey: true })).toBe(false);
+    await click(button('Select measures 1–2'));
+    expect(await shortcut(window, { ctrlKey: false, metaKey: true })).toBe(true);
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    expect(field.value).toBe('1-2');
+    await change(field, '2');
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
+    await click(button('Candidate 1'));
+    expect(container.querySelector('.om-locate-measures')).toBeNull();
+    expect(await shortcut(window)).toBe(false);
   });
 
   it('keeps selection separate from document saving and explicitly attaches it to the composer', async () => {

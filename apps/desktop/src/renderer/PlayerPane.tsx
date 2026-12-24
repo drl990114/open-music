@@ -14,7 +14,9 @@ export interface PlayerHandle {
   restore(snapshot: ScoreSnapshot): Promise<void>;
   pause(): void;
   mix(): MixSettings | undefined;
-  selectContext(selection?: ScoreContextSelection): void;
+  currentTrack(): number | undefined;
+  focusScore(): boolean;
+  selectContext(selection?: ScoreContextSelection): boolean;
   playContextSelectionLoop(selection?: ScoreContextSelection): Promise<void>;
   switchPreview(snapshot: ScoreSnapshot, selection?: ScoreContextSelection): Promise<boolean>;
 }
@@ -46,7 +48,19 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
   useImperativeHandle(ref, () => ({
     snapshot: () => player.current && loaded.current ? snapshotOf(player.current.getState()) : undefined,
     pause: () => player.current?.pause(),
-    selectContext: selection => { if (loaded.current) player.current?.setContextSelection(selection); },
+    currentTrack: () => loaded.current ? player.current?.getState().trackId : undefined,
+    focusScore: () => {
+      // The notation keyboard handler lives inside the score's shadow root.
+      const notation = root.current?.querySelector('.score')?.shadowRoot;
+      const score = notation?.querySelector<HTMLElement>('[data-selectable="true"]');
+      score?.focus({ preventScroll: true });
+      return !!score && notation?.activeElement === score;
+    },
+    selectContext: selection => {
+      if (!loaded.current || !player.current) return false;
+      player.current.setContextSelection(selection);
+      return true;
+    },
     playContextSelectionLoop: async selection => {
       const instance = player.current;
       if (!instance || !loaded.current) {

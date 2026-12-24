@@ -1,0 +1,65 @@
+import { useId, useRef, useState } from 'react';
+import type { ScoreContextSelection } from '@local-score/engine';
+import type { ScoreSnapshot } from '../../shared/contracts';
+import { Input } from '../components/ui/input';
+import { Button, Dialog, SelectField, type Translate } from '../ui';
+import { measureRangeInput, parseMeasureRange } from './measure-navigation';
+
+interface Props {
+  score: ScoreSnapshot;
+  track?: number;
+  initial?: ScoreContextSelection;
+  t: Translate;
+  onLocate(selection: ScoreContextSelection): boolean;
+  onFocusScore(): boolean;
+  onClose(): void;
+}
+
+export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const located = useRef(false);
+  const tracks = score.song.parts.filter(part => part.measures.length);
+  const [partId, setPartId] = useState(initial?.partId ?? track);
+  const [value, setValue] = useState(() => measureRangeInput(initial));
+  const [unavailable, setUnavailable] = useState(false);
+  const part = tracks.find(item => item.partId === partId) ?? tracks[0];
+  const count = part?.measures.length ?? 0;
+  const range = part && parseMeasureRange(value, part.partId, count);
+  const invalid = !!value.trim() && !range;
+  const example = count >= 12 ? '8-12' : count > 1 ? '1-2' : '1';
+  const trackLabel = t('音轨', 'Track');
+  const measureLabel = t('小节号或范围', 'Measure or range');
+  return <Dialog title={t('定位小节', 'Go to measure')} closeLabel={t('关闭', 'Close')} onClose={onClose}
+    className="om-measure-navigator"
+    onOpenAutoFocus={event => { event.preventDefault(); field.current?.focus(); field.current?.select(); }}
+    onEscapeKeyDown={event => { if (event.isComposing || event.keyCode === 229) event.preventDefault(); }}
+    onCloseAutoFocus={event => { if (located.current && onFocusScore()) event.preventDefault(); }}>
+    <form className="om-passage-picker" onSubmit={event => {
+      event.preventDefault();
+      if (!range) return;
+      if (!onLocate(range)) { setUnavailable(true); return; }
+      located.current = true;
+      onClose();
+    }}>
+      <label htmlFor={id + '-track'}>{trackLabel}</label>
+      <SelectField id={id + '-track'} aria-label={trackLabel} value={part ? String(part.partId) : ''}
+        onValueChange={next => setPartId(Number(next))}
+        options={tracks.map(item => ({ value: String(item.partId), label: item.name }))} />
+      <label htmlFor={id + '-measures'}>{measureLabel}</label>
+      <Input id={id + '-measures'} ref={field} placeholder={count === 1 ? '1' : t(`例如 1 或 ${example}`, `e.g. 1 or ${example}`)} autoComplete="off" maxLength={32}
+        aria-invalid={invalid || undefined} aria-describedby={id + '-hint'} value={value}
+        onChange={event => { setValue(event.target.value); setUnavailable(false); }} />
+      <p id={id + '-hint'} className={invalid ? 'om-error' : 'om-context-help'} role="status">
+        {invalid ? t(`请输入 1–${count} 内的小节号或连续范围，例如 ${example}。`, `Enter a measure or range within 1–${count}, e.g. ${example}.`)
+          : t(`此音轨共 ${count} 小节。定位后会选中对应片段。`, `This track has ${count} measures. The passage will be selected.`)}
+        {count > 1024 && t(' 每次最多选择 1,024 小节。', ' Select up to 1,024 measures at a time.')}
+      </p>
+      {unavailable && <p className="om-error" role="alert">{t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.')}</p>}
+      <div className="om-form-actions">
+        <Button tone="ghost" onClick={onClose}>{t('取消', 'Cancel')}</Button>
+        <Button tone="primary" type="submit" disabled={!range}>{t('定位并选中', 'Go and select')}</Button>
+      </div>
+    </form>
+  </Dialog>;
+}

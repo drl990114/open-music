@@ -10,7 +10,8 @@ export function Button({ tone = 'secondary', ...props }: ComponentProps<typeof B
 }
 
 function dialogReturnTarget() {
-  const active = document.activeElement;
+  // Keyboard navigation can start within the embedded score's shadow root.
+  const active = document.activeElement?.shadowRoot?.activeElement ?? document.activeElement;
   // Menu items disappear when their action opens a dialog. Radix labels each
   // menu with its trigger, which is the durable focus target for that action.
   const triggerId = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby');

@@ -266,12 +266,13 @@ it('refuses to restore into an engine whose initial document has not loaded', as
   await act(async () => { root.render(<PlayerPane ref={ref} initial={initial} language="en" theme="light" />); await new Promise(resolve => setTimeout(resolve, 0)); });
   expect(ref.current?.snapshot()).toBeUndefined();
   const selection = { partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: 0 };
-  await act(async () => ref.current!.selectContext(selection));
+  expect(ref.current!.currentTrack()).toBeUndefined();
+  expect(ref.current!.selectContext(selection)).toBe(false);
   expect(mocks.selectContext).not.toHaveBeenCalled();
   await expect(ref.current!.restore(initial)).rejects.toThrow('The player is not ready');
   await act(async () => load.resolve());
   expect(ref.current?.snapshot()?.song).toEqual(initial.song);
-  await act(async () => ref.current!.selectContext(selection));
+  expect(ref.current!.selectContext(selection)).toBe(true);
   expect(mocks.selectContext).toHaveBeenCalledExactlyOnceWith(selection);
 });
 

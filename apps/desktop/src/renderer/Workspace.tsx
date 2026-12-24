@@ -2,7 +2,7 @@ import { localizeDiagnostic, localizeGenerationNotice, localizeProjectTitle, loc
 import { instrumentsForTemplate, isMusicStyleId } from '@local-score/music-generation/presets';
 import { GenerationPreferences, instrumentLabel, musicStyleLabel } from './GenerationPreferences';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Clock3, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Clock3, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AppSettings, ComposerDraft, Message, ProjectDetail, ProviderProfile, Run, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment } from '../shared/contracts';
 import { PlayerPane, type PlayerHandle } from './PlayerPane';
 import { CandidateChanges } from './CandidateChanges';
@@ -27,6 +27,7 @@ import { useComposerDraft, withoutLegacyScope } from './workspace/useComposerDra
 import { useRevisionPreview } from './workspace/useRevisionPreview';
 import { useWorkspaceExport } from './workspace/useWorkspaceExport';
 import { FirstScoreProgress, FirstScoreStage, type PendingComposition } from './workspace/FirstScoreStage';
+import { MeasureNavigator } from './workspace/MeasureNavigator';
 import { isBlankTemplate, isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
 
 export interface WorkspaceHandle { flush(): Promise<void> }
@@ -74,7 +75,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     if (!initial.project.builtinDemo) return false;
     try { return localStorage.getItem(`openmusic.demo-help.${initial.project.id}`) !== 'dismissed'; } catch { return true; }
   });
-  const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | null>(null);
+  const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | { measureTrack?: number } | null>(null);
   const [notice, setNotice] = useState<{ text: [string, string]; warnings?: string[] }>();
   const localizedNotice = notice && [t(...notice.text), ...(notice.warnings ?? []).map(warning => localizeDiagnostic(warning, t))].join('\n');
   const [replacedDraft, setReplacedDraft] = useState<Pick<ComposerDraft, 'prompt' | 'kind' | 'execution' | 'context'>>();
@@ -251,6 +252,24 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const firstScore = blankTemplate && (!!startingComposition ||
     (activeRun ? activeRun.kind === 'compose' : !showTemplate && kind === 'compose'));
   const hasPlayerScore = !!initialSnapshot && !firstScore;
+  const canLocate = hasPlayerScore && !selectedPreview && recordingMode === 'score' && snapshot?.song.parts.some(part => part.measures.length);
+  const openMeasureNavigator = useCallback(() => {
+    if (busyRef.current || replacingDocument.current) return;
+    setDialog({ measureTrack: player.current?.currentTrack() });
+  }, []);
+  useEffect(() => {
+    if (!canLocate || dialog || busy || loadingPreviewId) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'g' || event.ctrlKey === event.metaKey || event.shiftKey || event.altKey
+        || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="textbox"]')) return;
+      if (document.querySelector('main[aria-busy="true"], [role="dialog"], dialog[open], [role="menu"]:not([hidden]), [role="listbox"]:not([hidden])')) return;
+      event.preventDefault();
+      openMeasureNavigator();
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [canLocate, dialog, busy, loadingPreviewId, openMeasureNavigator]);
   const compositionRun = latestRun?.kind === 'compose' ? latestRun : undefined;
   const accepted = revisionSummaries.filter(revision => revision.status === 'accepted').slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const selectionPart = snapshot?.song.parts.find(part => part.partId === contextSelection?.partId);
@@ -574,6 +593,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           {candidates.map((revision, index) => <Button tone="ghost" size="sm" key={revision.id} aria-pressed={candidate?.id === revision.id} onClick={() => showRevision(revision)}><Sparkles size={13} aria-hidden="true" />{t('候选', 'Candidate')} {index + 1}</Button>)}
           {selectedPreview && !candidate ? <span className="om-score-version-label" aria-current="true"><History size={14} aria-hidden="true" />{t('历史版本', 'Historical revision')}</span> : null}
         </div> : <div className="om-score-versions"><span className="om-score-version-label"><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : recordingMode === 'recording' ? t('歌词', 'Lyrics') : t('当前曲谱', 'Current score')}</span></div>}
+        {canLocate && <Button tone="ghost" size="sm" className="om-locate-measures" disabled={busy || !!loadingPreviewId}
+          aria-haspopup="dialog" aria-keyshortcuts="Meta+G Control+G" aria-label={t('定位小节', 'Go to measure')}
+          title={t('定位小节（⌘ / Ctrl + G）', 'Go to measure (⌘ / Ctrl + G)')} onClick={openMeasureNavigator}>
+          <Crosshair size={15} /><span>{t('定位小节', 'Go to measure')}</span>
+        </Button>}
         {hasPlayerScore && contextSelection && !selectedPreview && recordingMode === 'score' ? <div className="om-context-toolbar" role="group" aria-label={t('所选曲谱片段', 'Selected score passage')}>
           <span className="om-context-range" aria-live="polite">
             <span title={selectionPart?.name}>{selectionPart?.name ?? t('当前音轨', 'Current track')}</span>
@@ -775,6 +799,9 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </footer>
       </form>
     </aside></div>
+    {dialog && typeof dialog === 'object' && canLocate && snapshot && <MeasureNavigator score={snapshot} track={dialog.measureTrack}
+      initial={contextSelection} t={t} onClose={() => setDialog(null)} onFocusScore={() => player.current?.focusScore() ?? false}
+      onLocate={selection => player.current?.selectContext(selection) ?? false} />}
     {passagePicker && snapshot ? <PassagePicker score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}
       onClose={() => setPassagePicker(undefined)} onSelect={savePassage} onSavedFocus={focusComposer} /> : null}
     {dialog === 'music' ? <MusicDialog key={sourceRunId ?? 'songs'} ref={musicDialog} draft={musicDraft} projectId={projectId} sourceRunId={sourceRunId} previews={musicPreviews} language={settings.language} t={t}
