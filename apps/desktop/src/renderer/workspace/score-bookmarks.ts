@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { MAX_PASSAGE_MEASURES, type ScoreContextAttachment, type ScoreSnapshot } from '../../shared/contracts';
+import { writeLocalPreference } from '../local-preferences';
 import { resolveScoreContext } from '../score-context';
 
 export type ScoreBookmark = ScoreContextAttachment & { name?: string };
@@ -29,12 +30,7 @@ export function readScoreBookmarks(projectId: string): ScoreBookmark[] | undefin
 
 export function writeScoreBookmarks(projectId: string, items: ScoreBookmark[]) {
   try {
-    if (items.length) localStorage.setItem(bookmarkKey(projectId), JSON.stringify(bookmarks.parse(items)));
-    else localStorage.removeItem(bookmarkKey(projectId));
-    // Chromium batches DOM storage writes. Ask Electron to persist explicit changes
-    // promptly, without sending the bookmark data over IPC. Normal flushing still
-    // applies if this request is unavailable during shutdown.
-    void window.openMusic?.invoke('settings.flushLocalStorage', undefined).catch(() => {});
+    writeLocalPreference(bookmarkKey(projectId), items.length ? JSON.stringify(bookmarks.parse(items)) : null);
     return true;
   } catch { return false; }
 }

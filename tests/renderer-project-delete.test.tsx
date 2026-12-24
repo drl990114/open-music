@@ -92,6 +92,7 @@ it('pins by ID across both lists without editing the project or displacing the l
   expect(sidebar.querySelector('.om-nav-project')?.getAttribute('aria-label')).toBe('Piece a');
   expect(home.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('a');
   expect(document.querySelector('.om-project-pin')).toBeNull();
+  expect(invoke.mock.calls.filter(([method]) => method === 'settings.flushLocalStorage')).toHaveLength(2);
 });
 
 it('ignores malformed pins, removes only deleted IDs and keeps temporarily missing projects pinned', async () => {
@@ -116,7 +117,7 @@ it('keeps focus at the same visible position when unpinning removes the menu tri
 
 it('keeps pins available for the window when preferences are corrupt or cannot be saved', async () => {
   localStorage.setItem(PROJECT_PINS_KEY, '{');
-  setup(); await mount();
+  const invoke = setup(); await mount();
   expect(document.querySelector('.om-project-pin')).toBeNull();
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
   try {
@@ -124,6 +125,10 @@ it('keeps pins available for the window when preferences are corrupt or cannot b
     expect(document.querySelector('.om-project-notice')?.textContent).toContain('only in this window');
     expect(document.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('b');
   } finally { write.mockRestore(); }
+  expect(invoke.mock.calls.some(([method]) => method === 'settings.flushLocalStorage')).toBe(false);
+  await openAction('b', document.querySelector('.om-home')!, 'Unpin project');
+  expect(document.querySelector('.om-project-notice')).toBeNull();
+  expect(invoke.mock.calls.filter(([method]) => method === 'settings.flushLocalStorage')).toEqual([['settings.flushLocalStorage', undefined]]);
 });
 
 it('renames a library item without touching its brief and rejects blank names', async () => {

@@ -11,6 +11,7 @@ import { ProjectNameDialog, type ProjectNameRequest } from './ProjectNameDialog'
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { historyShortcut, historyTargets, initialHistory, recordVisit, type HistoryTarget } from './project-history';
 import { PROJECT_PINS_KEY, projectNameHints, readProjectPins, suggestedCopyTitle } from './home-library';
+import { writeLocalPreference } from './local-preferences';
 import { NewProjectDialog } from './NewProjectDialog';
 import { Workspace, type WorkspaceHandle } from './Workspace';
 import { writeScoreBookmarks } from './workspace/score-bookmarks';
@@ -215,8 +216,11 @@ export function App() {
     if (pinned) next.add(id);
     else next.delete(id);
     setPins(next);
-    try { localStorage.setItem(PROJECT_PINS_KEY, JSON.stringify([...next])); }
-    catch { setProjectNotice(t('无法保存置顶设置，本次更改仅在当前窗口生效。', 'Could not save pinned projects. Changes apply only in this window.')); }
+    const failure = t('无法保存置顶设置，本次更改仅在当前窗口生效。', 'Could not save pinned projects. Changes apply only in this window.');
+    try {
+      writeLocalPreference(PROJECT_PINS_KEY, JSON.stringify([...next]));
+      if (projectNotice === failure) setProjectNotice('');
+    } catch { setProjectNotice(failure); }
   };
   const requestName = (project: Project, action: ProjectNameAction) => {
     if (pending.current) return;
