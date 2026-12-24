@@ -6,6 +6,26 @@ export type LibraryFilter = 'all' | TemplateId;
 export const HOME_BRIEF_LIMIT = 16_000;
 export const LIBRARY_PAGE_SIZE = 12;
 
+export const PROJECT_PINS_KEY = 'openmusic.project-pins.v1';
+
+export function readProjectPins(): Set<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PROJECT_PINS_KEY) ?? 'null');
+    if (Array.isArray(saved)) return new Set(saved.filter(id => typeof id === 'string' && id));
+  } catch { /* An unreadable preference must not block the library. */ }
+  return new Set();
+}
+
+// Keep each view's own order within both groups. Never reorder the source
+// library, which also feeds the latest project and duplicate-name hints.
+export function pinnedFirst(projects: Project[], pins?: ReadonlySet<string>) {
+  if (!pins?.size) return projects;
+  const pinned: Project[] = [];
+  const rest: Project[] = [];
+  for (const project of projects) (pins.has(project.id) ? pinned : rest).push(project);
+  return pinned.concat(rest);
+}
+
 export function matchProjects(projects: Project[], query: string, language: string) {
   const normalized = (value: string) => value.normalize('NFKC').toLocaleLowerCase(language);
   const terms = normalized(query).trim().split(/\s+/).filter(Boolean);

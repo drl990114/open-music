@@ -125,7 +125,20 @@
   text-align: left;
 }
 .om-project-card-actions { flex: none; color: var(--muted); }
-.om-project-art { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); color: var(--om-art-ink); background: var(--om-art-surface); }
+.om-project-art { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); color: var(--om-art-ink); background: var(--om-art-surface); }
+.om-project-pin {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
 .om-project-card-copy { display: grid; min-width: 0; gap: 2px; }
 .om-project-card strong, .om-project-card small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .om-project-card strong { font-weight: 560; font-size: 14px; }

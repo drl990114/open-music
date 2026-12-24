@@ -3,7 +3,7 @@ import { mountTooltips } from '@local-score/player-ui/tooltip';
 import { FolderOpen, HardDrive, House, Library, MoreHorizontal, Plus, Search, Settings, X } from 'lucide-react';
 import type { AppSettings, Project } from '../shared/contracts';
 import { ProjectArt, ProjectMenu, type ProjectNameAction } from './Home';
-import { matchProjects, navigateProjectResults, type projectNameHints } from './home-library';
+import { matchProjects, navigateProjectResults, pinnedFirst, type projectNameHints } from './home-library';
 import { Button, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
@@ -11,6 +11,8 @@ import { UpdateNotice } from './UpdateSettings';
 
 interface SidebarProps {
   projects: Project[];
+  pins: ReadonlySet<string>;
+  onPinProject(id: string, pinned: boolean): void;
   activeId?: string;
   hints: ReturnType<typeof projectNameHints>;
   busy: boolean;
@@ -28,7 +30,7 @@ interface SidebarProps {
   onUpdates(): void;
 }
 
-export function Sidebar({ projects, activeId, hints, busy, collapsed, settings, search, t,
+export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, collapsed, settings, search, t,
   onHome, onNew, onImport, onOpen, onNameProject, onDelete, onSettings, onUpdates }: SidebarProps) {
   const [query, setQuery] = useState('');
   const library = useRef<HTMLDivElement>(null);
@@ -36,7 +38,7 @@ export function Sidebar({ projects, activeId, hints, busy, collapsed, settings, 
     if (collapsed && library.current) return mountTooltips(library.current, undefined, { placement: 'right' }).destroy;
   }, [collapsed]);
   const term = collapsed ? '' : query.trim();
-  const visible = useMemo(() => matchProjects(projects, term, settings?.language ?? 'zh-CN'), [projects, term, settings?.language]);
+  const visible = useMemo(() => pinnedFirst(matchProjects(projects, term, settings?.language ?? 'zh-CN'), pins), [projects, term, settings?.language, pins]);
   const clearSearch = () => { setQuery(''); search.current?.focus(); };
   const menuLabel = t('作品菜单', 'Library menu');
   const libraryLabel = t('作品库', 'Your library');
@@ -87,16 +89,17 @@ export function Sidebar({ projects, activeId, hints, busy, collapsed, settings, 
       <div ref={library} id="sidebar-results" className="om-nav-list">
         {visible.map(project => {
           const hint = hints.get(project.id);
-          const label = hint ? `${project.title} · ${hint.full}` : project.title;
+          const pinned = pins.has(project.id);
+          const label = [project.title, hint?.full, pinned && t('已置顶', 'Pinned')].filter(Boolean).join(' · ');
           const description = hint ? `${label}\n${project.directory}` : label;
           return <div key={project.id} className="om-nav-project-row">
             <Button tone="ghost" className="om-nav-project" data-project-result="" disabled={busy} onClick={() => onOpen(project)}
               aria-current={activeId === project.id ? 'page' : undefined} aria-label={label}
               title={collapsed ? undefined : description} data-tooltip={collapsed ? description : undefined}>
-              <ProjectArt template={project.template} />
+              <ProjectArt template={project.template} pinned={pinned} />
               <span className="om-sidebar-label"><span>{project.title}</span>{hint && <small>{hint.short}</small>}</span>
             </Button>
-            <ProjectMenu side="right" project={project} busy={busy} t={t} hint={hint?.full} onNameProject={onNameProject} onDelete={onDelete} />
+            <ProjectMenu side="right" project={project} busy={busy} t={t} hint={hint?.full} pinned={pinned} onPinProject={onPinProject} onNameProject={onNameProject} onDelete={onDelete} />
           </div>;
         })}
         {!projects.length ? <p className="om-nav-empty om-sidebar-label">{t('新建或导入的作品会显示在这里。', 'New and imported projects appear here.')}</p>

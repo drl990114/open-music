@@ -110,6 +110,18 @@ it('pages large libraries, focuses newly revealed projects and resets paging on 
   expect(cards()).toHaveLength(12);
 });
 
+it('promotes pins before paging, preserving sort and filter membership within each group', async () => {
+  const all = Array.from({ length: 15 }, (_, i) => project(String(i + 1), { template: i === 14 ? 'band' : 'piano' }));
+  await mount({ projects: all, pins: new Set(['15', '14', '2']) });
+  expect(cards()).toHaveLength(12);
+  expect(cards().slice(0, 4)).toEqual(['2', '14', '15', '1']);
+  await click(button('Piano', container.querySelector('.om-library-filters')!));
+  expect(cards().slice(0, 4)).toEqual(['2', '14', '1', '3']);
+  await input(container.querySelector<HTMLInputElement>('input[type="search"]')!, 'Piece 1');
+  expect(cards()).toEqual(['14', '1', '10', '11', '12', '13']);
+  expect(all[0].id).toBe('1');
+});
+
 it('keeps overlong briefs intact and blocks both submit paths until corrected', async () => {
   await mount();
   const textarea = container.querySelector('textarea')!;

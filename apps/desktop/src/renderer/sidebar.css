@@ -118,7 +118,7 @@
 }
 .om-sidebar .om-nav-project { flex: 1; padding: 6px 2px 6px 6px; font-weight: 430; }
 .om-nav-project .om-project-art { flex: none; width: 26px; height: 26px; border-radius: 7px; }
-.om-nav-project .om-project-art svg { width: 16px; height: 16px; }
+.om-nav-project .om-project-art > svg { width: 16px; height: 16px; }
 .om-nav-project[aria-current] .om-project-art { color: var(--on-accent); background: var(--accent); }
 .om-nav-project .om-sidebar-label { display: grid; min-width: 0; }
 .om-nav-project .om-sidebar-label > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

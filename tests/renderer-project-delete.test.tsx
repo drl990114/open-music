@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AppEvent, Project, ProjectDetail } from '../apps/desktop/src/shared/contracts';
 import { App } from '../apps/desktop/src/renderer/App';
+import { PROJECT_PINS_KEY } from '../apps/desktop/src/renderer/home-library';
 
 const state = vi.hoisted(() => ({ flush: vi.fn(async () => {}) }));
 vi.mock('../apps/desktop/src/renderer/Workspace', () => ({ Workspace: forwardRef(function TestWorkspace({ initial }: { initial: ProjectDetail }, ref) {
@@ -73,6 +74,56 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => { root.unmount(); await delay(); }); container.remove(); vi.unstubAllGlobals(); });
+
+it('pins by ID across both lists without editing the project or displacing the latest card', async () => {
+  const invoke = setup({ projects: [project('a', { updatedAt: '2026-11-01' }), project('b')] });
+  await mount();
+  const sidebar = document.querySelector('.om-sidebar')!;
+  const home = document.querySelector('.om-home')!;
+  const trigger = await openAction('b', sidebar, 'Pin project');
+  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(sidebar.querySelector('.om-nav-project')?.getAttribute('aria-label')).toBe('Piece b · Pinned');
+  expect(home.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('b');
+  expect(home.querySelector('.om-resume-details strong')?.textContent).toBe('Piece a');
+  expect(JSON.parse(localStorage.getItem(PROJECT_PINS_KEY)!)).toEqual(['b']);
+  expect(invoke.mock.calls.filter(([method]) => ['projects.update', 'projects.open'].includes(method))).toEqual([]);
+  await openAction('b', home, 'Unpin project');
+  expect(sidebar.querySelector('.om-nav-project')?.getAttribute('aria-label')).toBe('Piece a');
+  expect(home.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('a');
+  expect(document.querySelector('.om-project-pin')).toBeNull();
+});
+
+it('ignores malformed pins, removes only deleted IDs and keeps temporarily missing projects pinned', async () => {
+  localStorage.setItem(PROJECT_PINS_KEY, JSON.stringify(['missing', 'b', 0, null, 'b']));
+  setup(); await mount();
+  expect(document.querySelectorAll('.om-project-pin')).toHaveLength(2);
+  await openDelete('b');
+  await click(button('Move to Trash'));
+  expect(document.querySelector('.om-project-pin')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(PROJECT_PINS_KEY)!)).toEqual(['missing']);
+});
+
+it('keeps focus at the same visible position when unpinning removes the menu trigger from the page', async () => {
+  localStorage.setItem(PROJECT_PINS_KEY, JSON.stringify(['14']));
+  setup({ projects: Array.from({ length: 14 }, (_, i) => project(String(i + 1))) });
+  await mount();
+  expect(document.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('14');
+  await openAction('14', document.querySelector('.om-home')!, 'Unpin project');
+  expect(document.querySelector('[data-project-id="14"]')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-project-id="1"]')));
+});
+
+it('keeps pins available for the window when preferences are corrupt or cannot be saved', async () => {
+  localStorage.setItem(PROJECT_PINS_KEY, '{');
+  setup(); await mount();
+  expect(document.querySelector('.om-project-pin')).toBeNull();
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+  try {
+    await openAction('b', document.querySelector('.om-home')!, 'Pin project');
+    expect(document.querySelector('.om-project-notice')?.textContent).toContain('only in this window');
+    expect(document.querySelector('.om-project-card')?.getAttribute('data-project-id')).toBe('b');
+  } finally { write.mockRestore(); }
+});
 
 it('renames a library item without touching its brief and rejects blank names', async () => {
   const invoke = setup(); await mount();

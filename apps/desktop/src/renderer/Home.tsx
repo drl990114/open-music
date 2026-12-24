@@ -1,13 +1,13 @@
 import { localizeDiagnostic } from '../shared/localization';
 import { WELCOME_SCORE_TIMING, WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Clock3, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Check, ChevronDown, Clock3, Copy, FolderOpen, Guitar, Library, MoreHorizontal, Pencil, Piano, Pin, PinOff, Plus, Search, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import type { AppSettings, Project, ProviderProfile, TemplateId } from '../shared/contracts';
 import { requiresApiKey } from '../shared/provider-presets';
 import { Button, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
-import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, navigateProjectResults, projectNameHints, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
+import { HOME_BRIEF_LIMIT, HOME_SESSION_KEY, LIBRARY_PAGE_SIZE, navigateProjectResults, pinnedFirst, projectNameHints, readHomeSession, selectHomeProjects, type LibraryFilter, type LibrarySort } from './home-library';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 
 export const templates = [
@@ -25,11 +25,13 @@ const ideas = [
 export type ProjectNameAction = 'rename' | 'duplicate';
 interface Props {
   projectHints?: ReturnType<typeof projectNameHints>;
+  pins?: ReadonlySet<string>;
+  onPinProject?(id: string, pinned: boolean): void;
   onNameProject?(project: Project, action: ProjectNameAction): void;
   projects: Project[]; profiles: ProviderProfile[]; settings?: AppSettings; busy: boolean; t: Translate;
   onStart(template: TemplateId, brief?: string): void; onImport(): void; onOpen(project: Project): void; onSettings(): void; onDirectorySettings?(): void; onWelcome?(): void; onDelete?(project: Project): void;
 }
-export function Home({ projects, projectHints, profiles, settings, busy, t, onStart, onImport, onOpen, onSettings, onDirectorySettings = onSettings, onWelcome, onDelete, onNameProject }: Props) {
+export function Home({ projects, projectHints, pins, onPinProject, profiles, settings, busy, t, onStart, onImport, onOpen, onSettings, onDirectorySettings = onSettings, onWelcome, onDelete, onNameProject }: Props) {
   const [restored] = useState(readHomeSession);
   const [brief, setBrief] = useState(restored.brief);
   const instrument: TemplateId = 'band';
@@ -45,21 +47,31 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
   const search = useRef<HTMLInputElement>(null);
   const allFilter = useRef<HTMLButtonElement>(null);
   const library = useRef<HTMLDivElement>(null);
-  const focusProject = useRef<string | undefined>(undefined);
+  const focusProject = useRef<{ id: string; unpinnedIndex?: number } | undefined>(undefined);
   useEffect(() => {
-    if (!focusProject.current) return;
-    const target = Array.from(library.current?.querySelectorAll<HTMLButtonElement>('[data-project-id]') ?? []).find(element => element.dataset.projectId === focusProject.current);
-    target?.focus();
+    const pending = focusProject.current;
+    if (!pending) return;
     focusProject.current = undefined;
-  }, [visibleCount]);
+    const cards = Array.from(library.current?.querySelectorAll<HTMLButtonElement>('[data-project-id]') ?? []);
+    const target = cards.find(element => element.dataset.projectId === pending.id);
+    // Radix restores the menu trigger unless unpinning moved it off this page.
+    if (pending.unpinnedIndex === undefined) target?.focus();
+    else if (!target) cards[pending.unpinnedIndex]?.focus();
+  }, [visibleCount, pins]);
   useEffect(() => {
     try { sessionStorage.setItem(HOME_SESSION_KEY, JSON.stringify({ version: 1, brief, instrument, query, filter, sort, visibleCount })); setSessionUnavailable(false); }
     catch { setSessionUnavailable(true); }
   }, [brief, instrument, query, filter, sort, visibleCount]);
   const disabled = busy || !settings || !!settings.projectsDirectoryError;
   const language = settings?.language ?? 'zh-CN';
-  const filtered = useMemo(() => selectHomeProjects(projects, query, filter, sort, language), [projects, query, filter, sort, language]);
+  const filtered = useMemo(() => pinnedFirst(selectHomeProjects(projects, query, filter, sort, language), pins), [projects, query, filter, sort, language, pins]);
   const visibleProjects = filtered.slice(0, visibleCount);
+  const changePin = onPinProject && ((id: string, pinned: boolean) => {
+    if (!pinned && filtered.length > visibleCount) {
+      focusProject.current = { id, unpinnedIndex: visibleProjects.findIndex(project => project.id === id) };
+    }
+    onPinProject(id, pinned);
+  });
   const latest = useMemo(() => selectHomeProjects(projects, '', 'all', 'recent', language)[0], [projects, language]);
   const latestTemplate = templates.find(item => item.id === latest?.template);
   const nameHints = useMemo(() => projectHints ?? projectNameHints(projects, language), [projectHints, projects, language]);
@@ -192,16 +204,17 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
             {visibleProjects.map(project => {
               const template = templates.find(item => item.id === project.template)!;
               const hint = nameHints.get(project.id)?.full;
+              const pinned = pins?.has(project.id);
               const updated = new Date(project.updatedAt);
               const date = updated.toLocaleDateString(language, { year: 'numeric', month: 'short', day: 'numeric' });
               const brief = project.constraints.trim() || t(template.name[0]!, template.name[1]!);
               // Keep the row and its spoken name short even for a full creative brief.
               const summary = brief.replace(/\s+/g, ' ').replace(/^(.{64}).+/u, '$1…');
-              const label = [project.title, hint, summary, date, hint && project.directory].filter(Boolean).join(' ');
+              const label = [project.title, pinned && t('已置顶', 'Pinned'), hint, summary, date, hint && project.directory].filter(Boolean).join(' ');
               return <div className="om-project-card-wrap" key={project.id}>
                 <button className="om-project-card" data-project-id={project.id} data-project-result="" disabled={busy} onClick={() => onOpen(project)}
                   aria-label={t(`打开作品：${label}`, `Open project: ${label}`)}>
-                  <ProjectArt template={project.template} />
+                  <ProjectArt template={project.template} pinned={pinned} />
                   <span className="om-project-card-copy">
                     <strong title={project.title}>{project.title}</strong>{' '}
                     {hint ? <small className="om-project-location" title={project.directory}>{hint}</small> : null}
@@ -209,12 +222,12 @@ export function Home({ projects, projectHints, profiles, settings, busy, t, onSt
                   <small title={project.constraints}>{summary}</small>{' '}
                   <time dateTime={project.updatedAt} title={updated.toLocaleString(language)}>{date}</time>
                 </button>
-                {onDelete ? <ProjectMenu project={project} busy={busy} t={t} hint={hint} onNameProject={onNameProject} onDelete={onDelete} className="om-project-card-actions" /> : null}
+                {onDelete ? <ProjectMenu project={project} busy={busy} t={t} hint={hint} pinned={pinned} onPinProject={changePin} onNameProject={onNameProject} onDelete={onDelete} className="om-project-card-actions" /> : null}
               </div>;
             })}
             {!filtered.length ? <div className="om-search-empty"><Search size={21} /><p>{t('没有找到相关作品', 'No matching projects')}</p><span>{t('试试其他关键词，或清除筛选。', 'Try another search, or clear the filters.')}</span><Button tone="ghost" onClick={resetFilters}>{query && filter === 'all' ? t('清除搜索', 'Clear search') : t('清除筛选', 'Clear filters')}</Button></div> : null}
           </div>
-          {filtered.length > visibleProjects.length ? <div className="om-library-more"><Button onClick={() => { focusProject.current = filtered[visibleProjects.length]?.id; setVisibleCount(count => count + LIBRARY_PAGE_SIZE); }}>{t(`再显示 ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} 份作品`, `Show ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} more projects`)}</Button><span>{t(`已显示 ${visibleProjects.length} / ${filtered.length} 份`, `Showing ${visibleProjects.length} of ${filtered.length}`)}</span></div> : null}
+          {filtered.length > visibleProjects.length ? <div className="om-library-more"><Button onClick={() => { focusProject.current = { id: filtered[visibleProjects.length].id }; setVisibleCount(count => count + LIBRARY_PAGE_SIZE); }}>{t(`再显示 ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} 份作品`, `Show ${Math.min(LIBRARY_PAGE_SIZE, filtered.length - visibleProjects.length)} more projects`)}</Button><span>{t(`已显示 ${visibleProjects.length} / ${filtered.length} 份`, `Showing ${visibleProjects.length} of ${filtered.length}`)}</span></div> : null}
         </> : <div className="om-library-empty"><span className="om-empty-library-icon"><Library size={23} strokeWidth={1.5} /></span><div><h3>{t('还没有作品', 'No projects yet')}</h3><p>{t('新建作品或导入曲谱后，就能在这里找到它。', 'Create a project or import a score to add it to your library.')}</p></div><Button disabled={disabled} onClick={() => onStart(instrument)}><Plus size={15} />{t('新建作品', 'New project')}<ArrowRight size={14} /></Button></div>}
       </section>
       <footer className="om-home-footnote"><FolderOpen size={12} />{t('作品、对话与版本，保存在这台设备。', 'Your projects, conversations and revisions stay on this device.')}</footer>
@@ -242,13 +255,17 @@ function ScoreMotif() {
   </svg>;
 }
 
-export function ProjectArt({ template }: { template: TemplateId }) {
+export function ProjectArt({ template, pinned }: { template: TemplateId; pinned?: boolean }) {
   const Icon = templates.find(item => item.id === template)!.icon;
-  return <span className={`om-project-art om-project-art-${template}`} aria-hidden="true"><Icon size={17} /></span>;
+  return <span className={`om-project-art om-project-art-${template}`} aria-hidden="true">
+    <Icon size={17} />
+    {pinned && <span className="om-project-pin"><Pin size={10} fill="currentColor" /></span>}
+  </span>;
 }
 
-export function ProjectMenu({ project, busy, t, hint, onNameProject, onDelete, className = '', side = 'bottom' }: {
+export function ProjectMenu({ project, busy, t, hint, pinned, onPinProject, onNameProject, onDelete, className = '', side = 'bottom' }: {
   project: Project; busy: boolean; t: Translate; hint?: string; className?: string; side?: 'right' | 'bottom';
+  pinned?: boolean; onPinProject?: Props['onPinProject'];
   onNameProject?: Props['onNameProject']; onDelete(project: Project): void;
 }) {
   const name = hint ? `${project.title} · ${hint}` : project.title;
@@ -258,6 +275,9 @@ export function ProjectMenu({ project, busy, t, hint, onNameProject, onDelete, c
       <Button tone="ghost" size="icon" className={`om-project-actions ${className}`} disabled={busy} aria-label={label} title={label}><MoreHorizontal size={16} /></Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent side={side} align={side === 'right' ? 'start' : 'end'}>
+      {onPinProject && <DropdownMenuItem disabled={busy} onSelect={() => onPinProject(project.id, !pinned)}>
+        {pinned ? <><PinOff />{t('取消置顶', 'Unpin project')}</> : <><Pin />{t('置顶作品', 'Pin project')}</>}
+      </DropdownMenuItem>}
       {onNameProject && <>
         <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'rename')}><Pencil />{t('重命名…', 'Rename…')}</DropdownMenuItem>
         <DropdownMenuItem disabled={busy} onSelect={() => onNameProject(project, 'duplicate')}><Copy />{t('复制作品…', 'Duplicate project…')}</DropdownMenuItem>
