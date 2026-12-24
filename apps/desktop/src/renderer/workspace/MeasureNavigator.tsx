@@ -1,9 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { ChevronDown, ListMusic } from 'lucide-react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
-import type { ScoreSnapshot } from '../../shared/contracts';
+import { MAX_PASSAGE_MEASURES, type ScoreSnapshot } from '../../shared/contracts';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { Input } from '../components/ui/input';
 import { Button, Dialog, SelectField, type Translate } from '../ui';
-import { measureRangeInput, parseMeasureRange } from './measure-navigation';
+import { measureRangeLabel } from '../workspace-utils';
+import { measureRangeInput, parseMeasureRange, scoreSections } from './measure-navigation';
 
 interface Props {
   score: ScoreSnapshot;
@@ -25,11 +28,17 @@ export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusSc
   const [unavailable, setUnavailable] = useState(false);
   const part = tracks.find(item => item.partId === partId) ?? tracks[0];
   const count = part?.measures.length ?? 0;
+  const sections = useMemo(() => part ? scoreSections(score.song, part.partId) : [], [score.song, part]);
   const range = part && parseMeasureRange(value, part.partId, count);
   const invalid = !!value.trim() && !range;
   const example = count >= 12 ? '8-12' : count > 1 ? '1-2' : '1';
   const trackLabel = t('音轨', 'Track');
   const measureLabel = t('小节号或范围', 'Measure or range');
+  const locate = (selection: ScoreContextSelection) => {
+    if (!onLocate(selection)) { setUnavailable(true); return; }
+    located.current = true;
+    onClose();
+  };
   return <Dialog title={t('定位小节', 'Go to measure')} closeLabel={t('关闭', 'Close')} onClose={onClose}
     className="om-measure-navigator"
     onOpenAutoFocus={event => { event.preventDefault(); field.current?.focus(); field.current?.select(); }}
@@ -37,10 +46,7 @@ export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusSc
     onCloseAutoFocus={event => { if (located.current && onFocusScore()) event.preventDefault(); }}>
     <form className="om-passage-picker" onSubmit={event => {
       event.preventDefault();
-      if (!range) return;
-      if (!onLocate(range)) { setUnavailable(true); return; }
-      located.current = true;
-      onClose();
+      if (range) locate(range);
     }}>
       <label htmlFor={id + '-track'}>{trackLabel}</label>
       <SelectField id={id + '-track'} aria-label={trackLabel} value={part ? String(part.partId) : ''}
@@ -53,10 +59,30 @@ export function MeasureNavigator({ score, track, initial, t, onLocate, onFocusSc
       <p id={id + '-hint'} className={invalid ? 'om-error' : 'om-context-help'} role="status">
         {invalid ? t(`请输入 1–${count} 内的小节号或连续范围，例如 ${example}。`, `Enter a measure or range within 1–${count}, e.g. ${example}.`)
           : t(`此音轨共 ${count} 小节。定位后会选中对应片段。`, `This track has ${count} measures. The passage will be selected.`)}
-        {count > 1024 && t(' 每次最多选择 1,024 小节。', ' Select up to 1,024 measures at a time.')}
+        {count > MAX_PASSAGE_MEASURES && t(' 每次最多选择 1,024 小节。', ' Select up to 1,024 measures at a time.')}
       </p>
       {unavailable && <p className="om-error" role="alert">{t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.')}</p>}
       <div className="om-form-actions">
+        {sections.length > 0 && <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button tone="ghost" size="sm" className="mr-auto">
+              <ListMusic size={15} />{t('按段落定位', 'Sections')}<ChevronDown size={14} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top"
+            onCloseAutoFocus={event => { if (located.current) event.preventDefault(); }}>
+            {sections.map(({ name, selection }) => {
+              const { startMeasure, endMeasure } = selection;
+              const current = initial?.partId === selection.partId && initial.startMeasure === startMeasure && initial.endMeasure === endMeasure;
+              return <DropdownMenuItem key={startMeasure} textValue={name} aria-current={current || undefined}
+                className="aria-[current=true]:text-[var(--accent)]" disabled={endMeasure - startMeasure >= MAX_PASSAGE_MEASURES}
+                onSelect={() => locate(selection)}>
+                <span className="truncate" title={name}>{name}</span>
+                <span className="ml-auto shrink-0 pl-4 text-xs text-[var(--muted)] tabular-nums">{measureRangeLabel(startMeasure + 1, endMeasure + 1, t)}</span>
+              </DropdownMenuItem>;
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>}
         <Button tone="ghost" onClick={onClose}>{t('取消', 'Cancel')}</Button>
         <Button tone="primary" type="submit" disabled={!range}>{t('定位并选中', 'Go and select')}</Button>
       </div>

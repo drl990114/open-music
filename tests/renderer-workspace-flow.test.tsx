@@ -326,6 +326,7 @@ describe('continued creation, review and export flow', () => {
     await click(button('Go to measure'));
     const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
     expect(document.activeElement).toBe(field);
+    expect(document.querySelector('.om-measure-navigator [aria-haspopup="menu"]')).toBeNull();
     expect(button('Go and select').disabled).toBe(true);
     await change(field, '2-3');
     expect(field.getAttribute('aria-invalid')).toBe('true');
@@ -342,6 +343,30 @@ describe('continued creation, review and export flow', () => {
     expect(container.querySelector('.om-context-range')?.textContent).toContain('Bass · 1–2 measures');
     expect(container.querySelector('.om-context-attachments')).toBeNull();
     expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('selects a named section directly on the chosen track without submitting the typed range', async () => {
+    const score = detail.revisions[0]!.song;
+    const part = score.parts[0]!;
+    part.measures[0]!.marker = { text: 'Intro' };
+    score.parts.push({ ...structuredClone(part), partId: 22, name: 'Other' });
+    await mount();
+    await click(button('Go to measure'));
+    await select('Track', 'Other');
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '1');
+    await act(async () => {
+      button('Sections').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain('1–2 measures');
+    await click(items[0]!);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 22, startMeasure: 0, endMeasure: 1 });
+    expect(playerContext.focusScore).toHaveBeenCalledOnce();
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('Other · 1–2 measures');
     expect(invoke).not.toHaveBeenCalled();
   });
 

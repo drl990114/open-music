@@ -62,6 +62,7 @@ export interface MusicPage { runs: MusicRun[]; preferredAudioId?: string; prefer
 export type TemplateId = 'piano' | 'guitar' | 'band';
 export interface Project { id: string; title: string; directory: string; createdAt: string; updatedAt: string; currentRevisionId?: string; constraints: string; template: TemplateId; builtinDemo?: string; origin?: 'json' | 'gp' | 'abc' | 'copy' }
 export interface ScoreSnapshot { song: SongDocument; identity?: DocumentIdentity; editorRevision: number; selection?: ScoreSelection }
+export const MAX_PASSAGE_MEASURES = 1024;
 export interface ScorePassage { partId: string; measureIds: string[] }
 export interface ScoreRevision extends ScoreSnapshot {
   id: string; projectId: string; parentId?: string; createdAt: string;

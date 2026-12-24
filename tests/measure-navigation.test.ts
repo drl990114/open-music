@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { measureRangeInput, parseMeasureRange } from '../apps/desktop/src/renderer/workspace/measure-navigation';
+import { measureRangeInput, parseMeasureRange, scoreSections } from '../apps/desktop/src/renderer/workspace/measure-navigation';
+import { scoreFixture } from './score-fixture';
 
 describe('displayed measure numbers', () => {
   it('maps the first, last and full-width ranges to the specified track', () => {
@@ -21,5 +22,34 @@ describe('displayed measure numbers', () => {
     expect(parseMeasureRange('1', 1, 0)).toBeUndefined();
     expect(parseMeasureRange('101-1124', 1, 1200)).toBeDefined();
     expect(parseMeasureRange('101-1125', 1, 1200)).toBeUndefined();
+  });
+});
+
+describe('sections in the displayed score', () => {
+  it('uses each master marker once, keeps repeated names and ignores blank labels', () => {
+    const song = scoreFixture();
+    const conductor = song.parts[0]!;
+    const first = conductor.measures[0]!;
+    conductor.measures = ['', ' A ', ' ', 'A', 'B'].map(text => ({ ...first, marker: { text } }));
+    song.parts.push({ ...structuredClone(conductor), partId: 12 });
+    song.parts[1]!.measures[0]!.marker = { text: 'Hidden label on another part' };
+    expect(scoreSections(song, 12)).toEqual([
+      { name: 'A', selection: { partId: 12, startMeasure: 1, endMeasure: 2 } },
+      { name: 'A', selection: { partId: 12, startMeasure: 3, endMeasure: 3 } },
+      { name: 'B', selection: { partId: 12, startMeasure: 4, endMeasure: 4 } },
+    ]);
+  });
+
+  it('follows the projected fallback for a longer part and bounds the range to the chosen track', () => {
+    const song = scoreFixture();
+    const part = song.parts[0]!;
+    expect(scoreSections(song, part.partId)).toEqual([]);
+    expect(scoreSections(song, 88)).toEqual([]);
+    part.measures[0]!.marker = { text: 'Start' };
+    const longer = { ...structuredClone(part), partId: 11 };
+    longer.measures.push(part.measures[1]!, { ...part.measures[1]!, marker: { text: 'End' } });
+    song.parts.push(longer);
+    expect(scoreSections(song, part.partId).map(({ selection }) => measureRangeInput(selection))).toEqual(['1-2']);
+    expect(scoreSections(song, 11).map(({ selection }) => measureRangeInput(selection))).toEqual(['1-3', '4']);
   });
 });

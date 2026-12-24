@@ -1,13 +1,14 @@
 import { documentHash } from '@local-score/engine/document';
 import type { ScoreContextSelection } from '@local-score/engine';
 import type { ComposerDraft, ScoreContextAttachment, ScorePassage, ScoreRevisionSummary, ScoreSnapshot } from '../shared/contracts';
+import { MAX_PASSAGE_MEASURES } from '../shared/contracts';
 import { resolveComposerScope } from './composer-execution';
 
 export function captureScoreContext(snapshot: ScoreSnapshot, revisionId: string, selection: ScoreContextSelection): ScoreContextAttachment | undefined {
   const identity = snapshot.identity?.entities[selection.partId];
   const part = snapshot.song.parts.find(part => part.partId === selection.partId);
   const { startMeasure, endMeasure } = selection;
-  if (!identity || !part || !Number.isInteger(startMeasure) || !Number.isInteger(endMeasure) || startMeasure < 0 || endMeasure < startMeasure || endMeasure - startMeasure + 1 > 1024 || endMeasure >= part.measures.length || endMeasure >= identity.measures.length) return undefined;
+  if (!identity || !part || !Number.isInteger(startMeasure) || !Number.isInteger(endMeasure) || startMeasure < 0 || endMeasure < startMeasure || endMeasure - startMeasure + 1 > MAX_PASSAGE_MEASURES || endMeasure >= part.measures.length || endMeasure >= identity.measures.length) return undefined;
   return { id: crypto.randomUUID(), revisionId, documentHash: documentHash(snapshot.song), partId: identity.id,
     measureIds: identity.measures.slice(startMeasure, endMeasure + 1).map(measure => measure.id), label: part.name,
     startMeasure: startMeasure + 1, endMeasure: endMeasure + 1 };

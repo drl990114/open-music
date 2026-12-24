@@ -4,6 +4,7 @@ import { GenerationPreferences, instrumentLabel, musicStyleLabel } from './Gener
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Clock3, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AppSettings, ComposerDraft, Message, ProjectDetail, ProviderProfile, Run, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment } from '../shared/contracts';
+import { MAX_PASSAGE_MEASURES } from '../shared/contracts';
 import { PlayerPane, type PlayerHandle } from './PlayerPane';
 import { CandidateChanges } from './CandidateChanges';
 import { PassagePicker } from './PassagePicker';
@@ -350,7 +351,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     if (currentPassage) { focusComposer(); return; }
     const captured = player.current?.snapshot() ?? snapshot;
     if (!captured || !currentId || !contextSelection) return;
-    if (contextSelection.endMeasure - contextSelection.startMeasure + 1 > 1024) { setError(t('每个片段最多选择 1,024 小节，请缩小范围后再添加。', 'Select up to 1,024 measures per passage before adding it.')); return; }
+    if (contextSelection.endMeasure - contextSelection.startMeasure + 1 > MAX_PASSAGE_MEASURES) { setError(t('每个片段最多选择 1,024 小节，请缩小范围后再添加。', 'Select up to 1,024 measures per passage before adding it.')); return; }
     const context = captureScoreContext(captured, currentId, contextSelection);
     if (!context) { setError(t('所选片段尚未就绪，请重新载入曲谱后再试。', 'The selected passage is not ready. Reload the score and try again.')); return; }
     if (attachPassages([context])) player.current?.selectContext(undefined);
