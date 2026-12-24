@@ -97,7 +97,7 @@ alphaTab 固定在 1.8.4。安装脚本为现存 core bundle 补上 package expo
 
 ## 验证与边界
 
-日常 CI 在 macOS、Windows 和 Linux 运行 `npm run typecheck`、`npm test` 与 `npm run lint`。发行包由发布流程构建。 [发布说明](RELEASE.md)
+日常分支推送和 PR 仅在 Ubuntu 24.04 上运行 `npm run typecheck`、`npm test` 与 `npm run lint`。发布时，macOS（Apple Silicon 和 Intel）、Windows 和 Linux 会分别运行同一套检查，全部通过后再构建发行包。 [发布说明](RELEASE.md)
 
 SQLite 固定为 better-sqlite3 13.0.3，并通过 npm override 统一 LangGraph checkpointer 的间接依赖。其 N-API 预编译版本可由 Node 和 Electron 共用，避免 12.x 在 Electron 45 下使用已移除的 V8 接口。`npm run desktop:deps` 检查桌面依赖，`npm run dev` 自动执行这一步；日常单测无需切换 ABI。
 

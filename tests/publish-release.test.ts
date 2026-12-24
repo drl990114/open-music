@@ -93,6 +93,20 @@ function expectNoMutations(mock: ReturnType<typeof mockGithub>) {
 
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 
+it('checks the release commit on every native build runner before packaging', async () => {
+  const workflow = load(await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')) as {
+    jobs: {
+      quality: { uses: string; with: { ref: string; runners: string } };
+      build: { needs: string[]; strategy: { matrix: { include: { os: string }[] } } };
+    };
+  };
+  const { quality, build } = workflow.jobs;
+  expect(quality.uses).toBe('./.github/workflows/check.yml');
+  expect(quality.with.ref).toBe('${{ needs.version.outputs.sha }}');
+  expect(JSON.parse(quality.with.runners).sort()).toEqual(build.strategy.matrix.include.map(target => target.os).sort());
+  expect(build.needs).toContain('quality');
+});
+
 it('generates commit notes only from the checked source history and keeps the updater input separate', async () => {
   const workflow = load(await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')) as {
     jobs: { publish: { steps: { uses?: string; run?: string; if?: string; with?: Record<string, unknown> }[] } };

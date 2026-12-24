@@ -1,6 +1,6 @@
 # GitHub 自动发布
 
-推送版本标签后，Release workflow 自动完成版本校验、四个平台的质量检查、安装包构建、校验和汇总和公开发布。日常 push / PR 只运行 TypeScript、单测和 lint，不构建应用。发布所需构建仅在 Release workflow 执行；本机 `npm run build` / `npm run package` 不上传产物。
+日常分支推送和 PR 仅在 Ubuntu 24.04 上运行 TypeScript 类型检查、单测和 lint。推送版本标签后，Release 工作流会校验版本，在四个目标平台上运行同一套检查，再构建安装包、汇总校验和并发布。本机 `npm run build` 或 `npm run package` 不上传产物。
 
 ## 触发
 

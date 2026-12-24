@@ -50,6 +50,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       ref: ${{ needs.version.outputs.sha }}
+      runners: '["macos-15", "macos-15-intel", "windows-2025", "ubuntu-24.04"]'
 
   build:
     needs: [version, quality]
