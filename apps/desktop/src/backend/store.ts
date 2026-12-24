@@ -81,6 +81,9 @@ export class ProjectStore {
       || !!this.db.prepare("SELECT 1 FROM records WHERE kind='event-outbox' LIMIT 1").get();
   }
   project(): Project { return { ...this.require<Project>('project', 'current'), directory: this.directory }; }
+  isWelcomeArrangement(revision: ScoreRevision) {
+    return this.get<{ revisionId: string }>('welcome-arrangement', revision.hash)?.revisionId === revision.id;
+  }
   transaction<T>(operation: () => T): T { return this.db.transaction(operation)(); }
   close() { this.db.close(); }
 }
@@ -282,6 +285,10 @@ export class Catalog {
   private welcomeState(): WelcomeSeedState | undefined {
     const row = this.db.prepare("SELECT value FROM app_state WHERE key='welcome-seed'").get() as { value: string } | undefined;
     return row ? JSON.parse(row.value) as WelcomeSeedState : undefined;
+  }
+  completedWelcome() {
+    const seed = this.welcomeState();
+    return seed?.state === 'complete' ? seed : undefined;
   }
   private saveWelcomeState(state: WelcomeSeedState) {
     this.db.prepare("INSERT INTO app_state(key,value) VALUES('welcome-seed',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(state));

@@ -39,6 +39,7 @@ const english: Readonly<Record<string, string>> = {
   '示范曲目录已有其他作品，初始化已停止，未覆盖任何内容。': 'The example folder already contains another project. Setup stopped to preserve your files.',
   '示范曲目录包含无法识别的数据，初始化已停止。': 'Setup stopped because the example folder contains unrecognized data.',
   '示范曲项目位置已变化，请恢复原项目目录后重试。': 'The example project has moved. Restore its original location and try again.',
+  '示范曲未能更新，可从工作台点击「打开示范曲」重试。': 'The example could not be updated. Choose “Open the example” on Home to try again.',
   '示范曲项目已移动、缺失或损坏。请恢复原项目目录后重试；不会覆盖已有作品或重复创建。': 'The example project is missing, moved, or damaged. Restore its original folder and try again. Existing work has been preserved.',
   '曲谱文件不能超过 32 MiB': 'The score file cannot exceed 32 MiB.',
   '应用正在关闭': 'OpenMusic is closing.',
