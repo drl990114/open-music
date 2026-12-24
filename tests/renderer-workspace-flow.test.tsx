@@ -428,6 +428,78 @@ describe('continued creation, review and export flow', () => {
     expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 1 });
   });
 
+  it('restores the last filtered removal in place, including after a failed storage write', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    for (const range of ['1', '1-2', '2']) {
+      await change(field, range);
+      await click(button('Bookmark range'));
+    }
+    await click(button('Rename bookmark Bass · 1–2 measures'));
+    await change(input('Bookmark name'), 'Review');
+    await click(button('Save bookmark name'));
+    const before = readScoreBookmarks('p1')!;
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Review');
+    await click(button('Remove bookmark Review · Bass · 1–2 measures'));
+    expect(readScoreBookmarks('p1')).toEqual([before[0], before[2]]);
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('full'); });
+    try {
+      await click(button('Undo removal'));
+      expect(document.querySelector('.om-bookmark-undo [role=alert]')?.textContent).toContain('Could not save');
+      expect(readScoreBookmarks('p1')).toEqual([before[0], before[2]]);
+    } finally { set.mockRestore(); }
+    await click(button('Undo removal'));
+    expect(readScoreBookmarks('p1')).toEqual(before);
+    expect(input('Find bookmarks').value).toBe('Review');
+    expect(document.querySelector('.om-bookmark-undo')).toBeNull();
+    expect(playerContext.select).not.toHaveBeenCalled();
+  });
+
+  it('does not substitute a measure match when the user removes the exact bookmark name', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    for (const value of ['1', '2']) {
+      await change(field, value);
+      await click(button('Bookmark range'));
+      await click(button(`Rename bookmark Bass · Measure ${value}`));
+      await change(input('Bookmark name'), value === '1' ? 'Review A' : 'Review 1');
+      await click(button('Save bookmark name'));
+    }
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Review 1');
+    await click(button('Remove bookmark Review 1 · Bass · Measure 2'));
+    expect(document.querySelector('.om-bookmark-locate')).toBeNull();
+    await change(input('Find bookmarks'), '1');
+    expect(button('Review A · Bass · Measure 1')).toBeDefined();
+    await click(button('Undo removal'));
+    expect(readScoreBookmarks('p1')?.map(item => item.name)).toEqual(['Review 1', 'Review A']);
+  });
+
+  it('expires undo on the next successful bookmark change or closing the dialog', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    for (const range of ['1', '2']) {
+      await change(field, range);
+      await click(button('Bookmark range'));
+    }
+    await click(button('Remove bookmark Bass · Measure 2'));
+    await click(button('Rename bookmark Bass · Measure 1'));
+    expect(button('Undo removal').disabled).toBe(true);
+    await change(input('Bookmark name'), 'Intro');
+    await click(button('Save bookmark name'));
+    expect(document.querySelector('.om-bookmark-undo')).toBeNull();
+    await click(button('Remove bookmark Intro · Bass · Measure 1'));
+    expect(button('Undo removal').disabled).toBe(false);
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    await click(button('Go to measure'));
+    expect(document.querySelector('.om-bookmark-undo')).toBeNull();
+    expect(readScoreBookmarks('p1')).toEqual([]);
+  });
+
   it('marks stale bookmarks unavailable and permits their removal without using their old numbers', async () => {
     await mount();
     await click(button('Select measures 1–2'));
@@ -440,6 +512,8 @@ describe('continued creation, review and export flow', () => {
     expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
     await click(button('Remove bookmark Bass · 1–2 measures'));
     expect(readScoreBookmarks('p1')).toEqual([]);
+    await click(button('Undo removal'));
+    expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
     expect(playerContext.select).not.toHaveBeenCalled();
     expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
   });

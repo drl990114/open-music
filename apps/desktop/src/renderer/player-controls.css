@@ -101,6 +101,22 @@
 .om-score-bookmarks .om-bookmark-locate:disabled { opacity: 1; color: var(--muted); }
 .om-bookmark-locate small { display: block; color: var(--warning); font-size: inherit; }
 .om-bookmark-edit .ui-input { min-width: 0; }
+.om-measure-navigator .om-dialog-body:has(.om-bookmark-undo) { scroll-padding-bottom: 64px; }
+.om-bookmark-undo {
+  position: sticky;
+  bottom: calc(-1 * var(--om-dialog-padding));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-block: 8px;
+  border-top: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--om-type-caption);
+}
+.om-bookmark-undo .ui-button { color: var(--accent); }
 
 .om-context-toolbar {
   display: flex;

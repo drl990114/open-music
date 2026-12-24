@@ -1,4 +1,4 @@
-import { BookmarkCheck, BookmarkPlus, Check, Pencil, Search, X } from 'lucide-react';
+import { BookmarkCheck, BookmarkPlus, Check, Pencil, Search, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
 import type { ScoreSnapshot } from '../../shared/contracts';
@@ -22,6 +22,7 @@ interface Props {
 
 export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, onLocate }: Props) {
   const [items, setItems] = useState(() => readScoreBookmarks(projectId));
+  const [removal, setRemoval] = useState<{ before: ScoreBookmark[]; item: ScoreBookmark; emptiedQuery?: string }>();
   const [editing, setEditing] = useState<string>();
   const [query, setQuery] = useState<string>();
   const [error, setError] = useState('');
@@ -46,7 +47,9 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
   }, [items?.length, editing]);
   if (!items || !rows) return <p className="om-error" role="alert">{t('无法读取本机书签，仍可按小节定位。', 'Could not read local bookmarks. You can still go to a measure.')}</p>;
 
-  const visible = query ? filterBookmarks(rows, query) : rows;
+  // After removing an exact name such as "Review 15", don't replace it with
+  // an unrelated bookmark that happens to cover measure 15.
+  const visible = !query ? rows : query === removal?.emptiedQuery ? [] : filterBookmarks(rows, query);
   const searchLabel = t('查找书签', 'Find bookmarks');
   const closeSearch = () => {
     setQuery(undefined);
@@ -72,17 +75,23 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
     && selection.startMeasure === range.startMeasure && selection.endMeasure === range.endMeasure);
   const full = items.length >= BOOKMARK_LIMIT;
   const canAdd = !!range && !!revisionId && !!score.identity && !saved && !full;
-  const save = (next: ScoreBookmark[]) => {
+  const removedLabel = removal && [removal.item.name || removal.item.label,
+    measureRangeLabel(removal.item.startMeasure, removal.item.endMeasure, t)].join(' · ');
+  const save = (next: ScoreBookmark[], removed?: ScoreBookmark) => {
     if (!writeScoreBookmarks(projectId, next)) {
       setError(t('未能保存书签更改，请检查本机存储后重试。', 'Could not save bookmark changes. Check local storage and retry.'));
       return false;
     }
+    // Only the last successful change can be undone, within this dialog.
+    setRemoval(removed ? { before: items, item: removed, emptiedQuery: visible.length === 1 ? query : undefined } : undefined);
     setItems(next);
     setError('');
     return true;
   };
-  const focusRow = (index: number) => requestAnimationFrame(() => {
-    const target = list.current?.children[index]?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+  const focusRow = (indexOrId: number | string) => requestAnimationFrame(() => {
+    const row = typeof indexOrId === 'number' ? list.current?.children[indexOrId]
+      : Array.from(list.current?.children ?? []).find(el => el.getAttribute('data-bookmark-id') === indexOrId);
+    const target = row?.querySelector<HTMLButtonElement>('button:not(:disabled)');
     (target ?? search.current ?? addButton.current)?.focus();
   });
   const add = () => {
@@ -112,7 +121,7 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
         <Search size={15} />
       </Button>}
     </header>}
-    {error && <p className="om-error" role="alert">{error}</p>}
+    {error && !removal && <p className="om-error" role="alert">{error}</p>}
     {full && !saved && query === undefined && <p className="om-context-help">{t('书签已满，请先移除不需要的书签。', 'Remove a bookmark to make room for a new one.')}</p>}
     {query !== undefined && !visible.length && <p className="om-context-help">{t('没有匹配的书签。', 'No matching bookmarks.')}</p>}
     {!!visible.length && <ul ref={list}>
@@ -120,7 +129,7 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
         const measures = measureRangeLabel(item.startMeasure, item.endMeasure, t);
         const label = [item.name, item.label, measures].filter(Boolean).join(' · ');
         const finish = () => { setEditing(undefined); setError(''); focusRow(index); };
-        return <li key={item.id}>
+        return <li key={item.id} data-bookmark-id={item.id}>
           {editing === item.id ? <form className="om-bookmark-edit" onKeyDown={event => {
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.stopPropagation();
@@ -146,11 +155,20 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
               title={t('重命名书签', 'Rename bookmark')} onClick={() => setEditing(item.id)}><Pencil size={14} /></Button>
             <Button tone="ghost" size="icon" aria-label={t(`移除书签 ${label}`, `Remove bookmark ${label}`)}
               title={t('移除书签', 'Remove bookmark')} onClick={() => {
-                if (save(items.filter(entry => entry.id !== item.id))) focusRow(Math.min(index, visible.length - 2));
+                if (save(items.filter(entry => entry.id !== item.id), item)) focusRow(Math.min(index, visible.length - 2));
               }}><X size={15} /></Button>
           </>}
         </li>;
       })}
     </ul>}
+    {removal && <div className="om-bookmark-undo">
+      <div className="min-w-0">
+        <p role="status" title={removedLabel} className="truncate">{t('已移除', 'Removed')} · {removedLabel}</p>
+        {error && <p role="alert" className="om-error">{error}</p>}
+      </div>
+      <Button tone="ghost" size="sm" disabled={!!editing} onClick={() => {
+        if (save(removal.before)) focusRow(removal.item.id);
+      }}><Undo2 size={14} />{t('撤销移除', 'Undo removal')}</Button>
+    </div>}
   </section>;
 }
