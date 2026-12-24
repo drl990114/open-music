@@ -196,3 +196,20 @@
 .om-switcher-list p { padding: 24px 8px; text-align: center; }
 .om-switcher footer { flex: none; display: flex; flex-wrap: wrap; gap: 6px 20px; padding-block: 12px; margin-top: 8px; border-top: 1px solid var(--divider); }
 .om-switcher kbd { font: inherit; color: var(--foreground); margin-inline-end: 6px; }
+
+.om-dialog.om-shortcuts { --om-dialog-width: 448px; }
+.om-shortcut-list { outline-offset: -3px; scrollbar-width: thin; }
+.om-shortcut-list section + section { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--divider); }
+.om-shortcut-list h3 { margin-bottom: 6px; font-size: var(--om-type-caption); font-weight: 600; color: var(--muted); }
+.om-shortcut-list dl > div { display: flex; align-items: center; justify-content: space-between; min-height: 32px; gap: 12px; }
+.om-shortcut-list dd { display: flex; gap: 4px; }
+.om-shortcut-list kbd {
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-small);
+  background: var(--canvas);
+  font: 500 var(--om-type-caption)/18px var(--font-ui);
+  white-space: nowrap;
+  text-align: center;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { mountTooltips } from '@local-score/player-ui/tooltip';
-import { ArrowRightLeft, FolderOpen, HardDrive, House, Library, MoreHorizontal, Plus, Search, Settings, X } from 'lucide-react';
+import { ArrowRightLeft, FolderOpen, HardDrive, House, Keyboard, Library, MoreHorizontal, Plus, Search, Settings, X } from 'lucide-react';
 import type { AppSettings, Project } from '../shared/contracts';
 import { ProjectArt, ProjectMenu, type ProjectNameAction } from './Home';
 import { matchProjects, navigateProjectResults, pinnedFirst, type projectNameHints } from './home-library';
@@ -22,6 +22,7 @@ interface SidebarProps {
   t: Translate;
   onHome(): void;
   onSwitchProject(): void;
+  onShortcuts(): void;
   onNew(): void;
   onImport(): void;
   onOpen(project: Project): void;
@@ -32,7 +33,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, collapsed, settings, search, t,
-  onHome, onSwitchProject, onNew, onImport, onOpen, onNameProject, onDelete, onSettings, onUpdates }: SidebarProps) {
+  onHome, onSwitchProject, onShortcuts, onNew, onImport, onOpen, onNameProject, onDelete, onSettings, onUpdates }: SidebarProps) {
   const [query, setQuery] = useState('');
   const library = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,6 +43,7 @@ export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, c
   const visible = useMemo(() => pinnedFirst(matchProjects(projects, term, settings?.language ?? 'zh-CN'), pins), [projects, term, settings?.language, pins]);
   const clearSearch = () => { setQuery(''); search.current?.focus(); };
   const menuLabel = t('作品菜单', 'Library menu');
+  const modifier = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
   const libraryLabel = t('作品库', 'Your library');
   const newLabel = t('新建作品', 'New project');
   const importLabel = t('导入曲谱', 'Import score');
@@ -74,11 +76,15 @@ export function Sidebar({ projects, pins, onPinProject, activeId, hints, busy, c
           <DropdownMenuContent side="right" align="start">
             <DropdownMenuItem disabled={busy || !projects.length} onSelect={onSwitchProject} aria-keyshortcuts="Meta+K Control+K">
               <ArrowRightLeft />{t('快速切换作品…', 'Switch project…')}
-              <kbd className="ml-auto pl-3 font-sans text-xs text-[var(--muted)]" aria-hidden="true">{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl+K'}</kbd>
+              <kbd className="ml-auto pl-3 font-sans text-xs text-[var(--muted)]" aria-hidden="true">{modifier}K</kbd>
             </DropdownMenuItem>
             <DropdownMenuItem disabled={busy || !settings} onSelect={onNew}><Plus />{newLabel}</DropdownMenuItem>
             <DropdownMenuItem disabled={busy || !settings} onSelect={onImport}><FolderOpen />{importLabel}</DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={busy || !settings} onSelect={onShortcuts} aria-keyshortcuts="Meta+/ Control+/">
+              <Keyboard />{t('键盘快捷键', 'Keyboard shortcuts')}
+              <kbd className="ml-auto pl-3 font-sans text-xs text-[var(--muted)]" aria-hidden="true">{modifier}/</kbd>
+            </DropdownMenuItem>
             <DropdownMenuItem disabled={!settings} onSelect={onSettings}><Settings />{settingsLabel}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

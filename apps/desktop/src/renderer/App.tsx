@@ -9,6 +9,7 @@ import { Settings, type SettingsHandle } from './Settings';
 import { Home, type ProjectNameAction } from './Home';
 import { ProjectNameDialog, type ProjectNameRequest } from './ProjectNameDialog';
 import { ProjectSwitcher } from './ProjectSwitcher';
+import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { historyShortcut, historyTargets, initialHistory, recordVisit, type HistoryTarget } from './project-history';
 import { PROJECT_PINS_KEY, projectNameHints, readProjectPins, suggestedCopyTitle } from './home-library';
 import { writeLocalPreference } from './local-preferences';
@@ -89,7 +90,7 @@ export function App() {
   const [deleting, setDeleting] = useState(false);
   const [projectNotice, setProjectNotice] = useState<string | Project>('');
   const [nameRequest, setNameRequest] = useState<ProjectNameRequest>();
-  const [switching, setSwitching] = useState(false);
+  const [libraryDialog, setLibraryDialog] = useState<'switcher' | 'shortcuts'>();
   const [chooseAnotherFile, setChooseAnotherFile] = useState(false);
   const retryAction = useRef<(() => void) | undefined>(undefined);
   const [retryLabel, setRetryLabel] = useState('');
@@ -338,15 +339,19 @@ export function App() {
       if (event.defaultPrevented || !(event.metaKey || event.ctrlKey || event.altKey) || event.isComposing || event.keyCode === 229 || event.repeat || pending.current || !settings || document.querySelector('[role="dialog"]')) return;
       const direction = historyShortcut(event);
       const switchProject = event.key.toLowerCase() === 'k' && !event.shiftKey && projects.length > 0;
-      if ((direction || switchProject) && document.querySelector('dialog[open], [role="menu"]:not([hidden]), [role="listbox"]:not([hidden])')) return;
+      const shortcuts = event.key === '/' && !event.shiftKey;
+      if ((direction || switchProject || shortcuts) && document.querySelector('dialog[open], [role="menu"]:not([hidden]), [role="listbox"]:not([hidden])')) return;
       if (direction) { event.preventDefault(); navigate(destinations[direction]); return; }
       if (event.altKey || (event.ctrlKey && event.metaKey)) return;
       if (event.key.toLowerCase() === 'n' && !event.shiftKey) { event.preventDefault(); newProject(); }
       else if (event.key.toLowerCase() === 'o' && !event.shiftKey) { event.preventDefault(); importScore(); }
       else if (event.key === ',' && !event.shiftKey) { event.preventDefault(); setShowSettings(true); }
-      else if (switchProject) {
+      else if (switchProject) { event.preventDefault(); setLibraryDialog('switcher'); }
+      else if (shortcuts) {
+        const target = event.composedPath()[0];
+        if (target instanceof Element && target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]')) return;
         event.preventDefault();
-        setSwitching(true);
+        setLibraryDialog('shortcuts');
       }
       else if (event.key.toLowerCase() === 'f' && event.shiftKey) { event.preventDefault(); setSidebarCollapsed(false); requestAnimationFrame(() => librarySearch.current?.focus()); }
     };
@@ -376,13 +381,15 @@ export function App() {
       </div>
     </Titlebar>
     <Sidebar projects={projects} pins={pins} onPinProject={pinProject} hints={nameHints} activeId={active?.project.id} busy={busy} settings={settings} t={t}
-      collapsed={sidebarCollapsed} search={librarySearch} onHome={home} onSwitchProject={() => setSwitching(true)} onNew={() => newProject()} onImport={importScore}
+      collapsed={sidebarCollapsed} search={librarySearch} onHome={home} onSwitchProject={() => setLibraryDialog('switcher')}
+      onShortcuts={() => setLibraryDialog('shortcuts')} onNew={() => newProject()} onImport={importScore}
       onOpen={open} onNameProject={requestName} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onUpdates={openUpdates} />
     <main id="main-content" data-navigation-key={active?.project.id ?? 'home'} ref={main} tabIndex={-1} className="om-main" aria-busy={busy || undefined} aria-label={activeTitle ?? t('工作台', 'Workspace')}>{error && !nameRequest ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span>{startup === 'ready' ? <div className="om-shell-feedback-actions">{retryLabel ? <Button disabled={busy} onClick={() => retryAction.current?.()} title={retryLabel}>{chooseAnotherFile ? <><Upload size={14} />{t('重新选文件', 'Choose another file')}</> : <><RotateCcw size={14} />{t('重试此操作', 'Retry action')}</>}</Button> : null}<Button tone="ghost" aria-label={t('关闭错误', 'Dismiss error')} onClick={() => { setError(''); setRetryLabel(''); retryAction.current = undefined; }}><X size={15} /></Button></div> : null}</div> : null}{projectNotice ? <div className="om-banner om-project-notice" role="status"><span>{typeof projectNotice === 'string' ? projectNotice : t(`已创建“${projectNotice.title}”`, `Created “${projectNotice.title}”`)}</span>
       {typeof projectNotice !== 'string' && <Button tone="ghost" disabled={busy} onClick={() => open(projectNotice)}>{t('打开副本', 'Open copy')}</Button>}
       <Button tone="ghost" aria-label={t('关闭提示', 'Dismiss notification')} onClick={() => setProjectNotice('')}><X size={15} /></Button></div> : null}{libraryError && startup === 'ready' ? <div className="om-banner om-library-warning" role="alert"><span>{t('作品列表刷新失败，当前显示上次读取的内容。', 'Library refresh failed. Showing the last loaded projects.')} {localizeDiagnostic(libraryError, t)}</span><Button disabled={busy} onClick={refreshProjects}><RotateCcw size={14} />{t('刷新作品列表', 'Refresh library')}</Button></div> : null}{busy && !deleting ? <div className="om-banner om-operation-status" role="status"><LoaderCircle size={14} className="om-spin" /><span>{operation}…</span></div> : null}{startup !== 'ready' ? <div className="om-startup-state" role="status" aria-busy={startup === 'loading'}>{startup === 'loading' ? <><LoaderCircle size={24} className="om-spin" /><h1>{t('正在打开工作台', 'Opening your workspace')}</h1><p>{t('正在读取本地作品与偏好设置…', 'Loading local projects and preferences…')}</p></> : <><h1>{t('暂时无法打开工作台', 'Unable to open your workspace')}</h1><p>{t('本地内容尚未载入，可以重新连接。', 'Your local content has not loaded. Try connecting again.')}</p><Button onClick={() => { setError(''); setStartup('loading'); setStartupAttempt(value => value + 1); }}><RotateCcw size={15} />{t('重试连接', 'Retry connection')}</Button></>}</div> : active && settings ? <Workspace key={active.project.id} ref={workspace} initial={active} initialPrompt={initialPrompt} profiles={profiles} settings={settings} theme={theme} t={t} onImport={importScore} onSettings={() => setShowSettings(true)} onMusicSettings={openSongSettings} onProjectsChanged={refreshProjects} onChatOpenChange={setAssistantVisible} /> : <Home projects={projects} pins={pins} onPinProject={pinProject} projectHints={nameHints} profiles={profiles} settings={settings} busy={busy} t={t} onStart={newProject} onImport={importScore} onOpen={open} onWelcome={openExample} onNameProject={requestName} onDelete={requestDelete} onSettings={() => setShowSettings(true)} onDirectorySettings={() => setShowSettings('preferences')} />}</main>
-    {switching && <ProjectSwitcher projects={projects} activeId={active?.project.id} hints={nameHints} pins={pins} language={language} t={t}
-      onClose={() => setSwitching(false)} onOpen={project => { setSwitching(false); open(project); }} />}
+    {libraryDialog === 'shortcuts' && <KeyboardShortcuts mac={mac} t={t} onClose={() => setLibraryDialog(undefined)} />}
+    {libraryDialog === 'switcher' && <ProjectSwitcher projects={projects} activeId={active?.project.id} hints={nameHints} pins={pins} language={language} t={t}
+      onClose={() => setLibraryDialog(undefined)} onOpen={project => { setLibraryDialog(undefined); open(project); }} />}
     {nameRequest && <ProjectNameDialog request={nameRequest} busy={busy} t={t} error={error} onSave={saveName}
       onClose={() => { setNameRequest(undefined); setError(''); }} />}
     {deleteTarget ? <Dialog closeLabel={t('关闭', 'Close')} title={t('将作品移到回收站？', 'Move this project to Trash?')} description={t(`“${deleteTarget.title}”的整个作品文件夹（包括版本历史、聊天和导出文件）将移到系统回收站。最初导入的原文件（例如下载目录中的曲谱）会保留。`, `The entire folder for “${deleteTarget.title}”, including revision history, chats and exports, will move to the system Trash. The original file you imported, such as a score in Downloads, will be kept.`)} error={localizeDiagnostic(deleteError, t)} closeDisabled={deleting} onClose={() => { if (!pending.current) setDeleteTarget(undefined); }}>

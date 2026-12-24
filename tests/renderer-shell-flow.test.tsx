@@ -218,6 +218,57 @@ it('ranks exact switcher titles above pinned partial and metadata matches withou
   expect(ids('absent')).toEqual([]);
 });
 
+it.each(['MacIntel', 'Linux x86_64'])('shows platform shortcuts on %s and keeps commands behind the guide inactive', async platform => {
+  const platformMock = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const invoke = setup();
+  try {
+    await act(async () => root.render(<App />));
+    const mac = platform === 'MacIntel';
+    await key('/', mac ? { metaKey: true } : { ctrlKey: true });
+    const guide = document.querySelector('.om-shortcuts')!;
+    const binding = (name: string) => Array.from(guide.querySelectorAll('dt')).find(row => row.textContent === name)?.nextElementSibling?.textContent;
+    expect(guide.querySelector('h2')?.textContent).toBe('Keyboard shortcuts');
+    expect(document.activeElement).toBe(guide.querySelector('[role=region]'));
+    expect(binding('Switch project')).toBe(mac ? '⌘K' : 'CtrlK');
+    expect(binding('Back')).toBe(mac ? '⌘[' : 'Alt←');
+    expect(binding('Forward')).toBe(mac ? '⌘]' : 'Alt→');
+    expect(binding('Go to a measure or range')).toBe(mac ? '⌘G' : 'CtrlG');
+    expect(binding('Keyboard shortcuts')).toBe(mac ? '⌘/' : 'Ctrl/');
+    await key('k', { ctrlKey: true });
+    await command('new-project');
+    expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
+    expect(invoke.mock.calls.some(([method]) => method === 'projects.open')).toBe(false);
+    await key('Escape');
+    expect(document.querySelector('.om-shortcuts')).toBeNull();
+  } finally { platformMock.mockRestore(); }
+});
+
+it('leaves editing, composing, open menus and pending operations alone when requesting shortcut help', async () => {
+  const pending = deferred<ProjectDetail>();
+  setup(method => method === 'projects.open' ? pending.promise : undefined);
+  await act(async () => root.render(<App />));
+  const blocked = async (options: KeyboardEventInit = {}) => {
+    await key('/', { ctrlKey: true, ...options });
+    expect(document.querySelector('.om-shortcuts')).toBeNull();
+  };
+  for (const options of [{ ctrlKey: false }, { metaKey: true }, { repeat: true }, { altKey: true }, { shiftKey: true }, { isComposing: true }, { keyCode: 229 }]) await blocked(options);
+  const input = document.querySelector<HTMLTextAreaElement>('#music-idea')!;
+  input.focus();
+  await blocked();
+  expect(document.activeElement).toBe(input);
+  input.blur();
+  const popup = document.createElement('div');
+  popup.setAttribute('role', 'menu');
+  container.append(popup);
+  await blocked();
+  popup.remove();
+  await click('.om-nav-project');
+  await blocked();
+  await act(async () => pending.resolve(detail('a')));
+  await key('/', { ctrlKey: true });
+  expect(document.querySelector('.om-shortcuts')).not.toBeNull();
+});
+
 it('switches by ID from the collapsed library, keeping input focus and ignoring composition and no matches', async () => {
   localStorage.setItem('openmusic.sidebar-collapsed', 'true');
   const invoke = setup(method => method === 'projects.list' ? [project('a'), { ...project('b'), title: 'Piece a', origin: 'copy' }] : undefined);
