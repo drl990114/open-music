@@ -85,6 +85,13 @@
 .om-score-bookmarks header [aria-disabled="true"] { background: transparent; color: var(--muted); cursor: default; }
 .om-score-bookmarks ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .om-score-bookmarks li { padding-block: 3px; }
+.om-score-bookmarks li:has(.om-bookmark-update) { flex-wrap: wrap; }
+.om-score-bookmarks .om-bookmark-update {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--accent);
+  font-size: var(--om-type-caption);
+}
 .om-score-bookmarks [data-size="icon"] { width: 30px; height: 30px; }
 .om-score-bookmarks :is(.om-bookmark-locate, form) { flex: 1; min-width: 0; }
 .om-score-bookmarks .om-bookmark-locate {

@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { MAX_PASSAGE_MEASURES, type ScoreContextAttachment, type ScoreSnapshot } from '../../shared/contracts';
 import { writeLocalPreference } from '../local-preferences';
 import { normalizeSearch } from '../lib/search';
-import { resolveScoreContext } from '../score-context';
+import { resolveScoreContext, retargetScoreContext } from '../score-context';
 
 export type ScoreBookmark = ScoreContextAttachment & { name?: string };
 export const BOOKMARK_LIMIT = 24;
@@ -59,4 +59,12 @@ export function writeScoreBookmarks(projectId: string, items: ScoreBookmark[]) {
 export function bookmarkSelection(score: ScoreSnapshot, revisionId: string | undefined, hash: string | undefined, item: ScoreBookmark) {
   const selection = resolveScoreContext(score, revisionId, item, hash);
   if (selection && selection.startMeasure + 1 === item.startMeasure && selection.endMeasure + 1 === item.endMeasure) return selection;
+}
+
+export function bookmarkUpdate(score: ScoreSnapshot, revisionId: string | undefined, hash: string | undefined,
+  item: ScoreBookmark, compatibleRevisions: ReadonlySet<string>): ScoreBookmark | undefined {
+  // Identical content alone cannot establish that an unrelated revision is the source of a saved bookmark.
+  if (!revisionId || !hash || item.revisionId === revisionId || !compatibleRevisions.has(item.revisionId)) return;
+  const target = retargetScoreContext(score, revisionId, item, hash, compatibleRevisions);
+  if (target) return { ...target, name: item.name };
 }

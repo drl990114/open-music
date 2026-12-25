@@ -13,6 +13,7 @@ interface Props {
   projectId: string;
   revisionId?: string;
   hash?: string;
+  compatibleRevisions: ReadonlySet<string>;
   score: ScoreSnapshot;
   track?: number;
   initial?: ScoreContextSelection;
@@ -22,7 +23,7 @@ interface Props {
   onClose(): void;
 }
 
-export function MeasureNavigator({ projectId, revisionId, hash, score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
+export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisions, score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const located = useRef(false);
@@ -94,6 +95,7 @@ export function MeasureNavigator({ projectId, revisionId, hash, score, track, in
         <Button tone="primary" type="submit" disabled={!range}>{t('定位并选中', 'Go and select')}</Button>
       </div>
     </form>
-    <ScoreBookmarks projectId={projectId} revisionId={revisionId} hash={hash} score={score} range={range} t={t} onLocate={locate} />
+    <ScoreBookmarks projectId={projectId} revisionId={revisionId} hash={hash} compatibleRevisions={compatibleRevisions}
+      score={score} range={range} t={t} onLocate={locate} />
   </Dialog>;
 }

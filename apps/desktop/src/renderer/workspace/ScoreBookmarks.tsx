@@ -1,4 +1,4 @@
-import { BookmarkCheck, BookmarkPlus, Check, Pencil, Search, Undo2, X } from 'lucide-react';
+import { BookmarkCheck, BookmarkPlus, Check, Pencil, RefreshCw, Search, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
 import type { ScoreSnapshot } from '../../shared/contracts';
@@ -7,20 +7,21 @@ import { captureScoreContext } from '../score-context';
 import { Button, type Translate } from '../ui';
 import { measureRangeLabel } from '../workspace-utils';
 import {
-  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkSelection, filterBookmarks, readScoreBookmarks, writeScoreBookmarks, type ScoreBookmark,
+  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkSelection, bookmarkUpdate, filterBookmarks, readScoreBookmarks, writeScoreBookmarks, type ScoreBookmark,
 } from './score-bookmarks';
 
 interface Props {
   projectId: string;
   revisionId?: string;
   hash?: string;
+  compatibleRevisions: ReadonlySet<string>;
   score: ScoreSnapshot;
   range?: ScoreContextSelection;
   t: Translate;
   onLocate(selection: ScoreContextSelection): void;
 }
 
-export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, onLocate }: Props) {
+export function ScoreBookmarks({ projectId, revisionId, hash, compatibleRevisions, score, range, t, onLocate }: Props) {
   const [items, setItems] = useState(() => readScoreBookmarks(projectId));
   const [removal, setRemoval] = useState<{ before: ScoreBookmark[]; item: ScoreBookmark; emptiedQuery?: string }>();
   const [editing, setEditing] = useState<string>();
@@ -30,8 +31,10 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
   const search = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const rows = useMemo(() => items?.map(item => ({ item, selection: bookmarkSelection(score, revisionId, hash, item) })),
-    [items, score, revisionId, hash]);
+  const rows = useMemo(() => items?.map(item => ({
+    item, selection: bookmarkSelection(score, revisionId, hash, item),
+    update: bookmarkUpdate(score, revisionId, hash, item, compatibleRevisions),
+  })), [items, score, revisionId, hash, compatibleRevisions]);
   useEffect(() => {
     if (!items?.length || editing) return;
     const keydown = (event: KeyboardEvent) => {
@@ -125,9 +128,12 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
     {full && !saved && query === undefined && <p className="om-context-help">{t('书签已满，请先移除不需要的书签。', 'Remove a bookmark to make room for a new one.')}</p>}
     {query !== undefined && !visible.length && <p className="om-context-help">{t('没有匹配的书签。', 'No matching bookmarks.')}</p>}
     {!!visible.length && <ul ref={list}>
-      {visible.map(({ item, selection }, index) => {
+      {visible.map(({ item, selection, update }, index) => {
         const measures = measureRangeLabel(item.startMeasure, item.endMeasure, t);
         const label = [item.name, item.label, measures].filter(Boolean).join(' · ');
+        const status = update ? t('原版本', 'Earlier revision') : t('当前版本不可用', 'Unavailable in this revision');
+        const newRange = update && measureRangeLabel(update.startMeasure, update.endMeasure, t);
+        const target = update && [item.name, update.label, newRange].filter(Boolean).join(' · ');
         const finish = () => { setEditing(undefined); setError(''); focusRow(index); };
         return <li key={item.id} data-bookmark-id={item.id}>
           {editing === item.id ? <form className="om-bookmark-edit" onKeyDown={event => {
@@ -146,10 +152,10 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
             <Button tone="ghost" size="icon" onClick={finish} aria-label={t('取消重命名', 'Cancel rename')}><X size={15} /></Button>
           </form> : <>
             <Button tone="ghost" size="sm" className="om-bookmark-locate" disabled={!selection} title={label}
-              aria-label={selection ? label : t(`${label}，当前版本不可用`, `${label}, unavailable in this revision`)}
+              aria-label={selection ? label : t(`${label}，${status}`, `${label}, ${status.toLowerCase()}`)}
               onClick={() => { if (selection) onLocate(selection); }}>
               <span>{item.name && <strong>{item.name}</strong>}<span>{item.label}</span></span>
-              <span>{measures}{!selection && <small>{t('当前版本不可用', 'Unavailable in this revision')}</small>}</span>
+              <span>{measures}{!selection && <small>{status}</small>}</span>
             </Button>
             <Button tone="ghost" size="icon" aria-label={t(`重命名书签 ${label}`, `Rename bookmark ${label}`)}
               title={t('重命名书签', 'Rename bookmark')} onClick={() => setEditing(item.id)}><Pencil size={14} /></Button>
@@ -157,6 +163,15 @@ export function ScoreBookmarks({ projectId, revisionId, hash, score, range, t, o
               title={t('移除书签', 'Remove bookmark')} onClick={() => {
                 if (save(items.filter(entry => entry.id !== item.id), item)) focusRow(Math.min(index, visible.length - 2));
               }}><X size={15} /></Button>
+            {update && <Button tone="ghost" size="sm" className="om-bookmark-update" title={target}
+              aria-label={t(`更新书签并定位 ${target}`, `Update and go to ${target}`)} onClick={() => {
+                const next = bookmarkSelection(score, revisionId, hash, update);
+                if (next && save(items.map(entry => entry.id === item.id ? update : entry))) onLocate(next);
+              }}>
+              <RefreshCw size={13} />{t('更新并定位', 'Update and go')}
+              <span className="ml-auto truncate">{update.label}</span>
+              <span className="tabular-nums">{newRange}</span>
+            </Button>}
           </>}
         </li>;
       })}

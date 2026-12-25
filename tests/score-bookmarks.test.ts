@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDocument } from '../packages/engine/src/core/identity';
 import { captureScoreContext } from '../apps/desktop/src/renderer/score-context';
 import {
-  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkKey, bookmarkSelection, filterBookmarks, readScoreBookmarks, writeScoreBookmarks,
+  BOOKMARK_LIMIT, BOOKMARK_NAME_LIMIT, bookmarkKey, bookmarkSelection, bookmarkUpdate, filterBookmarks, readScoreBookmarks, writeScoreBookmarks,
 } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
 import { scoreFixture } from './score-fixture';
 
@@ -66,6 +66,28 @@ describe('score bookmarks', () => {
     expect(bookmarkSelection(score, 'current', undefined, { ...item, startMeasure: 2, endMeasure: 3 })).toBeUndefined();
     score.identity.entities[3]!.measures.reverse();
     expect(bookmarkSelection(score, 'current', undefined, item)).toBeUndefined();
+  });
+
+  it('requires a known edit ancestor even for an identical score and never repairs a mismatched current bookmark', () => {
+    const { score, item } = fixture();
+    const lineage = new Set(['current', 'edit']);
+    expect(bookmarkUpdate(score, 'edit', item.documentHash, item, lineage)).toEqual({ ...item, revisionId: 'edit' });
+    expect(bookmarkUpdate(score, 'edit', item.documentHash, item, new Set(['edit']))).toBeUndefined();
+    expect(bookmarkUpdate(score, 'current', 'changed', item, lineage)).toBeUndefined();
+    expect(bookmarkUpdate(score, 'edit', item.documentHash, { ...item, partId: 'missing' }, lineage)).toBeUndefined();
+  });
+
+  it('rejects updates when an edit splits, reorders or removes the original measures', () => {
+    const { score, item } = fixture();
+    const ids = score.identity.entities[3]!.measures;
+    const update = () => bookmarkUpdate(score, 'edit', 'changed', item, new Set(['current', 'edit']));
+    ids.splice(1, 0, { id: 'inserted', voices: [] });
+    expect(update()).toBeUndefined();
+    ids.splice(1, 1);
+    ids.reverse();
+    expect(update()).toBeUndefined();
+    ids.pop();
+    expect(update()).toBeUndefined();
   });
 
   it('never treats broken data as an empty collection or writes invalid and oversized records', () => {

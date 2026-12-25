@@ -510,12 +510,57 @@ describe('continued creation, review and export flow', () => {
     localStorage.setItem(bookmarkKey('p1'), JSON.stringify([{ ...first, revisionId: 'obsolete' }]));
     await click(button('Go to measure'));
     expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
+    expect(document.querySelector('.om-bookmark-update')).toBeNull();
     await click(button('Remove bookmark Bass · 1–2 measures'));
     expect(readScoreBookmarks('p1')).toEqual([]);
     await click(button('Undo removal'));
     expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
     expect(playerContext.select).not.toHaveBeenCalled();
     expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
+  });
+
+  it('offers a moved bookmark only on confirmation and preserves the saved entry and selection on write failure', async () => {
+    const candidate = structuredClone(detail.revisions[1]!);
+    detail.revisions[1] = candidate;
+    const track = candidate.song.parts[0]!;
+    track.name = 'New bass';
+    track.measures.unshift(structuredClone(track.measures[0]!));
+    candidate.identity!.entities[3]!.measures.unshift({ id: 'intro', voices: [] });
+    await mount();
+    await click(button('Go to measure'));
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '1-2');
+    await click(button('Bookmark range'));
+    await click(button('Rename bookmark Bass · 1–2 measures'));
+    await change(input('Bookmark name'), 'Phrase');
+    await click(button('Save bookmark name'));
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    const [old] = readScoreBookmarks('p1')!;
+    await click(button('Candidate 1'));
+    await click(button('Apply'));
+    await click(button('Go to measure'));
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Phrase');
+    const update = button('Update and go to Phrase · New bass · 2–3 measures');
+    expect(update.textContent).toContain('2–3 measures');
+    await act(async () => {
+      input('Find bookmarks').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(readScoreBookmarks('p1')).toEqual([old]);
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    try {
+      await click(update);
+      expect(document.querySelector('.om-score-bookmarks [role=alert]')?.textContent).toContain('Could not save');
+      expect(readScoreBookmarks('p1')).toEqual([old]);
+      expect(playerContext.select).not.toHaveBeenCalled();
+    } finally { write.mockRestore(); }
+    await click(update);
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 2 });
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(readScoreBookmarks('p1')).toEqual([{ ...old, documentHash: expect.any(String), revisionId: 'candidate',
+      label: 'New bass', startMeasure: 2, endMeasure: 3 }]);
+    await click(button('Go to measure'));
+    expect(button('Phrase · New bass · 2–3 measures').disabled).toBe(false);
+    expect(document.querySelector('.om-bookmark-update')).toBeNull();
   });
 
   it('respects editing, composition and preview mode and keeps the selection on cancel', async () => {
