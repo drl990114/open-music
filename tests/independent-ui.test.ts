@@ -503,6 +503,29 @@ describe("independent SDK with the selectable player UI", () => {
     expect(trigger.disabled).toBe(false);
   });
 
+  it("offers five-point speed steps up to full speed without replacing the active practice loop", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    const speed = shell.element<HTMLSelectElement>("speed");
+    expect(Array.from(speed.options, option => Number(option.value))).toEqual([
+      25, 50, 75, 80, 85, 90, 95, 100, 125, 150, 200,
+    ]);
+    expect(speed.value).toBe("100");
+    audio.position = { cursor: 2000, loopStart: 2000, loopEnd: 6000 };
+    audio.configure.mockImplementation(async options => {
+      if (options.speed !== undefined) audio.speed = options.speed;
+      audio.dispatchEvent(new dom.window.Event("change"));
+    });
+    for (const percent of [80, 85, 90, 95, 100]) {
+      speed.value = String(percent);
+      speed.dispatchEvent(new dom.window.Event("change"));
+      await settle();
+      expect(audio.configure).toHaveBeenLastCalledWith({ speed: percent });
+      expect(player.getState().speed).toBe(percent);
+      expect(shell.element("speed-trigger").textContent).toBe(percent + "%");
+      expect(shell.element("loop-times").textContent).toBe("0:02 — 0:06");
+    }
+  });
+
   it("clears an active playback loop and accepts manual A/B points through the practice controls", async () => {
     const { audio, player, shell } = await fixture({ withPlayback: true });
     audio.position = { cursor: 2000, loopStart: 2000, loopEnd: 6000 };

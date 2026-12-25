@@ -285,6 +285,7 @@
 }
 .om-player .transport-settings { grid-area: settings; display: flex; justify-content: flex-end; gap: 4px; }
 .om-player .transport-shortcuts { display: none; }
+.om-player .speed-field { --select-menu-max-height: 440px; }
 .om-player .speed-field .ui-select-wrap { width: 70px; }
 .om-player .speed-field .ui-select { min-height: 32px; font-size: var(--om-type-label); padding: 4px 22px 4px 8px; }
 .om-player .speed-field .ui-select > .ui-icon { right: 5px; width: 14px; height: 14px; }

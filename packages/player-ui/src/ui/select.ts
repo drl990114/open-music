@@ -187,7 +187,7 @@ export function mountSelect(
             menu.style.maxWidth =
               Math.max(0, Math.min(440, availableWidth)) + "px";
             menu.style.maxHeight =
-              Math.max(0, Math.min(320, availableHeight)) + "px";
+              `min(var(--select-menu-max-height, 320px), ${Math.max(0, availableHeight)}px)`;
           },
         }),
       ],
