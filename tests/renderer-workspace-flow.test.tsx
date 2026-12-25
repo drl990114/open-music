@@ -510,7 +510,7 @@ describe('continued creation, review and export flow', () => {
     localStorage.setItem(bookmarkKey('p1'), JSON.stringify([{ ...first, revisionId: 'obsolete' }]));
     await click(button('Go to measure'));
     expect(button('Bass · 1–2 measures, unavailable in this revision').disabled).toBe(true);
-    expect(document.querySelector('.om-bookmark-update')).toBeNull();
+    expect(document.querySelector('.om-bookmark-update, [aria-label^="Loop bookmark"]')).toBeNull();
     await click(button('Remove bookmark Bass · 1–2 measures'));
     expect(readScoreBookmarks('p1')).toEqual([]);
     await click(button('Undo removal'));
@@ -540,6 +540,7 @@ describe('continued creation, review and export flow', () => {
     await click(button('Go to measure'));
     await click(button('Find bookmarks'));
     await change(input('Find bookmarks'), 'Phrase');
+    expect(document.querySelector('[aria-label^="Loop bookmark"]')).toBeNull();
     const update = button('Update and go to Phrase · New bass · 2–3 measures');
     expect(update.textContent).toContain('2–3 measures');
     await act(async () => {
@@ -561,6 +562,29 @@ describe('continued creation, review and export flow', () => {
     await click(button('Go to measure'));
     expect(button('Phrase · New bass · 2–3 measures').disabled).toBe(false);
     expect(document.querySelector('.om-bookmark-update')).toBeNull();
+  });
+
+  it('loops the bookmarked range instead of the typed range, without starting twice or saving project changes', async () => {
+    let finish!: () => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    await change(field, '2');
+    await click(button('Bookmark range'));
+    await change(field, '1');
+    invoke.mockClear();
+    const loop = button('Loop bookmark Bass · Measure 2');
+    await act(async () => { loop.click(); loop.click(); await vi.advanceTimersByTimeAsync(0); });
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 1 });
+    expect(playerContext.focusScore).toHaveBeenCalledOnce();
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(document.querySelector('.om-measure-navigator')).toBeNull();
+    await click(button('Go to measure'));
+    expect(button('Loop bookmark Bass · Measure 2').disabled).toBe(true);
+    await act(async () => finish());
+    expect(button('Loop bookmark Bass · Measure 2').disabled).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('respects editing, composition and preview mode and keeps the selection on cancel', async () => {

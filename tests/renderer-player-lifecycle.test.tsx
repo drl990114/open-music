@@ -198,6 +198,21 @@ it('starts a loop through the real engine and translates an unavailable range fo
   await expect(ref.current!.playContextSelectionLoop()).rejects.toThrow('The selected measures are not consecutive in playback order.');
 });
 
+it('restores the previous selection if the bookmarked range cannot loop, then allows another attempt', async () => {
+  const { player, ref, audio } = await renderRealPlayer(bandSnapshot());
+  const previous = { partId: 8, startMeasure: 0, endMeasure: 0 };
+  const bookmarked = { partId: 8, startMeasure: 1, endMeasure: 1 };
+  await act(async () => ref.current!.selectContext(previous));
+  audio.playMeasureLoop.mockRejectedValueOnce(new Error('选中的小节在演奏顺序中无法连续播放'));
+  await act(async () => {
+    await expect(ref.current!.playContextSelectionLoop(bookmarked)).rejects.toThrow('not consecutive');
+  });
+  expect(player.getState().contextSelection).toEqual(previous);
+  await act(async () => ref.current!.playContextSelectionLoop(bookmarked));
+  expect(audio.playMeasureLoop).toHaveBeenLastCalledWith(1, 1);
+  expect(player.getState().contextSelection).toEqual(bookmarked);
+});
+
 it('retries an initial load failure, cleans up the failed instance, and preserves score identity', async () => {
   mocks.load.mockRejectedValueOnce(new Error('Soundfont unavailable')).mockResolvedValueOnce(undefined);
   await render();

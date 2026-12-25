@@ -1,4 +1,4 @@
-import { BookmarkCheck, BookmarkPlus, Check, Pencil, RefreshCw, Search, Undo2, X } from 'lucide-react';
+import { BookmarkCheck, BookmarkPlus, Check, Pencil, RefreshCw, Repeat, Search, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
 import type { ScoreSnapshot } from '../../shared/contracts';
@@ -19,9 +19,10 @@ interface Props {
   range?: ScoreContextSelection;
   t: Translate;
   onLocate(selection: ScoreContextSelection): void;
+  onLoop?(selection: ScoreContextSelection): void;
 }
 
-export function ScoreBookmarks({ projectId, revisionId, hash, compatibleRevisions, score, range, t, onLocate }: Props) {
+export function ScoreBookmarks({ projectId, revisionId, hash, compatibleRevisions, score, range, t, onLocate, onLoop }: Props) {
   const [items, setItems] = useState(() => readScoreBookmarks(projectId));
   const [removal, setRemoval] = useState<{ before: ScoreBookmark[]; item: ScoreBookmark; emptiedQuery?: string }>();
   const [editing, setEditing] = useState<string>();
@@ -157,6 +158,9 @@ export function ScoreBookmarks({ projectId, revisionId, hash, compatibleRevision
               <span>{item.name && <strong>{item.name}</strong>}<span>{item.label}</span></span>
               <span>{measures}{!selection && <small>{status}</small>}</span>
             </Button>
+            {selection && <Button tone="ghost" size="icon" disabled={!onLoop}
+              aria-label={t(`循环试听书签 ${label}`, `Loop bookmark ${label}`)} title={t('循环试听书签', 'Loop bookmark')}
+              onClick={() => onLoop?.(selection)}><Repeat size={14} /></Button>}
             <Button tone="ghost" size="icon" aria-label={t(`重命名书签 ${label}`, `Rename bookmark ${label}`)}
               title={t('重命名书签', 'Rename bookmark')} onClick={() => setEditing(item.id)}><Pencil size={14} /></Button>
             <Button tone="ghost" size="icon" aria-label={t(`移除书签 ${label}`, `Remove bookmark ${label}`)}

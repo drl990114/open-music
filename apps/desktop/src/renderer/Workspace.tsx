@@ -329,7 +329,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     showRevision(firstCandidate);
   }, [firstCandidate, busy, dialog, selectedPreview, showRevision]);
 
-  const loopSelectedContext = async () => {
+  const loopSelectedContext = async (selection?: ScoreContextSelection) => {
     const currentPlayer = player.current;
     if (!currentPlayer || busyRef.current || selectionLoopPending.current) return;
     selectionLoopPending.current = true;
@@ -337,7 +337,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     setError('');
     try {
       recording.select('score');
-      await currentPlayer.playContextSelectionLoop();
+      await currentPlayer.playContextSelectionLoop(selection);
     } catch (cause) {
       if (mounted.current && currentPlayer === player.current) setError(errorMessage(cause));
     } finally {
@@ -802,6 +802,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     </aside></div>
     {dialog && typeof dialog === 'object' && canLocate && snapshot && <MeasureNavigator score={snapshot} track={dialog.measureTrack}
       projectId={projectId} revisionId={currentId} hash={contextHash} compatibleRevisions={compatibleRevisions}
+      onLoop={startingSelectionLoop ? undefined : loopSelectedContext}
       initial={contextSelection} t={t} onClose={() => setDialog(null)} onFocusScore={() => player.current?.focusScore() ?? false}
       onLocate={selection => player.current?.selectContext(selection) ?? false} />}
     {passagePicker && snapshot ? <PassagePicker score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}

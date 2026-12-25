@@ -19,11 +19,12 @@ interface Props {
   initial?: ScoreContextSelection;
   t: Translate;
   onLocate(selection: ScoreContextSelection): boolean;
+  onLoop?(selection: ScoreContextSelection): void;
   onFocusScore(): boolean;
   onClose(): void;
 }
 
-export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisions, score, track, initial, t, onLocate, onFocusScore, onClose }: Props) {
+export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisions, score, track, initial, t, onLocate, onLoop, onFocusScore, onClose }: Props) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const located = useRef(false);
@@ -39,10 +40,13 @@ export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisi
   const example = count >= 12 ? '8-12' : count > 1 ? '1-2' : '1';
   const trackLabel = t('音轨', 'Track');
   const measureLabel = t('小节号或范围', 'Measure or range');
-  const locate = (selection: ScoreContextSelection) => {
-    if (!onLocate(selection)) { setUnavailable(true); return; }
+  const closeToScore = () => {
     located.current = true;
     onClose();
+  };
+  const locate = (selection: ScoreContextSelection) => {
+    if (!onLocate(selection)) { setUnavailable(true); return; }
+    closeToScore();
   };
   return <Dialog title={t('定位小节', 'Go to measure')} closeLabel={t('关闭', 'Close')} onClose={onClose}
     className="om-measure-navigator"
@@ -96,6 +100,7 @@ export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisi
       </div>
     </form>
     <ScoreBookmarks projectId={projectId} revisionId={revisionId} hash={hash} compatibleRevisions={compatibleRevisions}
-      score={score} range={range} t={t} onLocate={locate} />
+      score={score} range={range} t={t} onLocate={locate}
+      onLoop={onLoop && (selection => { onLoop(selection); closeToScore(); })} />
   </Dialog>;
 }
