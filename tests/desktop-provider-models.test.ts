@@ -26,6 +26,20 @@ describe('provider model discovery', () => {
     });
   });
 
+  it.each(['https://api.deepseek.com', 'https://api.deepseek.com/v1'])('lists DeepSeek model IDs at %s only with a key', async baseURL => {
+    const input = { ...target, baseURL: baseURL + '/' };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ object: 'list', data: [
+      { id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', context_window: 1048576, owned_by: 'deepseek' },
+      { id: 'deepseek-new', name: 'Another model', owned_by: 'deepseek' },
+    ] }));
+    expect(await listProviderModels(input, fetcher)).toEqual({ error: 'auth' });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await listProviderModels({ ...input, apiKey: 'test-key' }, fetcher)).toEqual({ models: ['deepseek-flash', 'deepseek-new'] });
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(baseURL + '/models', {
+      method: 'GET', redirect: 'error', signal: expect.any(AbortSignal), headers: { Authorization: 'Bearer test-key' },
+    });
+  });
+
   it('paginates Claude by last_id with the same version and API key header as the generation SDK', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'a:b' }))

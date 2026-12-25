@@ -6,17 +6,20 @@ import { Check, Copy, Eye, EyeOff, FileMusic, FolderOpen, KeyRound, LoaderCircle
 import type { AppSettings, ProviderInput, ProviderProfile, ProviderTestKind } from '../shared/contracts';
 import { errorMessage } from './state';
 import { duplicateProfile, fromProfile, profileFingerprint, validateProfile, withProfileName, type ProfileErrors, type ProfileField } from './settings-form';
-import { inferProviderPreset, isLoopbackHost, modelListBaseURL, PROVIDER_PRESETS, requiresApiKey, sameCredentialTarget } from '../shared/provider-presets';
+import { inferProviderPreset, isLoopbackHost, modelListBaseURL, PROVIDER_PRESETS, requiresApiKey, requiresModelListKey, sameCredentialTarget } from '../shared/provider-presets';
 import { Button, Checkbox, Dialog, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { MusicServiceSettings, type MusicServiceSettingsHandle } from './MusicServiceSettings';
-import { ProviderModelPicker } from './ProviderModelPicker';
+import { ProviderModelPicker, ProviderModelSelect } from './ProviderModelPicker';
 
-const customModelValue = 'custom-model';
 const displayLanguages = languageOptions.map(([value, label]) => ({ value, label, lang: value }));
-const usesCustomModel = (profile: ProviderInput) => {
+const usesCustomModel = (profile: ProviderInput, manualEntry = false) => {
+  if (!profile.model) return false;
   const { preset, customEndpoint } = inferProviderPreset(profile);
-  return !!profile.model && (customEndpoint || !preset.models.includes(profile.model));
+  if (customEndpoint) return true;
+  // A provider's live catalog may contain IDs absent from the bundled shortcuts.
+  if (preset.modelList?.onOpen && !manualEntry) return false;
+  return !preset.models.includes(profile.model);
 };
 type Operation = 'saving' | 'testing' | 'validating-score' | 'removing' | 'preferences' | 'directory' | 'clipboard';
 type Feedback = { message: string; failed?: boolean };
@@ -102,9 +105,10 @@ export const Settings = forwardRef<SettingsHandle, {
   const customService = preset.id === 'openai-compatible';
   const manualModel = !preset.models.length || !sameCredentialTarget(form, preset);
   const listBaseURL = modelListBaseURL(form);
-  const missingListKey = form.provider !== 'openai-compatible' && !storedKeyUsable && !form.apiKey?.trim();
-  const modelSuggestions = preset.models;
-  const modelIsCustom = customModel || !!form.model && !modelSuggestions.includes(form.model);
+  const missingListKey = !storedKeyUsable && !form.apiKey?.trim() && requiresModelListKey(form);
+  const listTarget = listBaseURL && section === 'models'
+    ? { id: form.id, provider: form.provider, baseURL: listBaseURL, apiKey: form.apiKey?.trim() || undefined } : undefined;
+  const modelIsCustom = customModel || usesCustomModel(form);
   let endpointHost = '';
   let insecureEndpoint = false;
   try {
@@ -175,7 +179,7 @@ export const Settings = forwardRef<SettingsHandle, {
     const saved = await window.openMusic.invoke('providers.save', validatedInput());
     onProfiles(profiles.some(profile => profile.id === saved.id) ? profiles.map(profile => profile.id === saved.id ? saved : profile) : [...profiles, saved]);
     const next = fromProfile(saved); baseline.current = next; setForm(next); setShowKey(false);
-    setPresetId(inferProviderPreset(next).preset.id); setCustomModel(usesCustomModel(next));
+    setPresetId(inferProviderPreset(next).preset.id); setCustomModel(usesCustomModel(next, manualModel || customModel));
     return saved;
   };
   const saveAndContinue = () => {
@@ -291,18 +295,18 @@ export const Settings = forwardRef<SettingsHandle, {
               <div className="om-field om-model-field" ref={element => { fields.current.model = element; }}>
                 <div className="om-model-label">
                   <label htmlFor={manualModel ? 'settings-model-id' : 'settings-model'}>{t('模型', 'Model')}</label>
-                  {listBaseURL && section === 'models' && <ProviderModelPicker key={`${form.id}:${form.provider}:${listBaseURL}`} disabled={busy || missingListKey}
-                    target={{ id: form.id, provider: form.provider, baseURL: listBaseURL, apiKey: form.apiKey?.trim() || undefined }}
+                  {listTarget && <ProviderModelPicker key={`${form.id}:${form.provider}:${listBaseURL}`} disabled={busy || missingListKey}
+                    target={listTarget}
                     model={form.model} onSelect={model => {
-                      setCustomModel(!modelSuggestions.includes(model));
+                      setCustomModel(!preset.models.includes(model));
                       update({ model });
                     }} t={t} />}
                 </div>
-                {!manualModel ? <SelectField id="settings-model" disabled={busy} aria-label={t('模型', 'Model')} value={modelIsCustom ? customModelValue : form.model} placeholder={t('选择模型…', 'Choose a model…')} options={[...modelSuggestions.map(value => ({ value, label: value })), { value: customModelValue, label: t('自定义模型…', 'Custom model…') }]} {...fieldProps('model')} onValueChange={value => {
-                  setCustomModel(value === customModelValue);
-                  if (value !== customModelValue) update({ model: value });
-                  else requestAnimationFrame(() => focusField('model'));
-                }} /> : null}
+                {!manualModel && <ProviderModelSelect {...fieldProps('model')} disabled={busy} preset={preset}
+                  target={preset.modelList?.onOpen && !missingListKey ? listTarget : undefined}
+                  model={form.model} custom={modelIsCustom} t={t}
+                  onSelect={model => { setCustomModel(false); update({ model }); }}
+                  onCustom={() => { setCustomModel(true); requestAnimationFrame(() => focusField('model')); }} />}
                 {manualModel || modelIsCustom ? <Input id="settings-model-id" aria-label={t('模型 ID', 'Model ID')} value={form.model} onChange={event => update({ model: event.target.value })} placeholder="model-id" required autoComplete="off" spellCheck={false} maxLength={200} {...fieldProps('model')} /> : null}
                 {errorFor('model')}
                 {manualModel || modelIsCustom ? <span className="om-help">{listBaseURL

@@ -76,3 +76,8 @@ export function sameCredentialTarget(left: ConnectionTarget, right: ConnectionTa
 export function requiresApiKey(target: ConnectionTarget): boolean {
   return inferProviderPreset(target).preset.keyRequired;
 }
+
+/** Some compatible gateways publish a public catalog even when inference requires a key. */
+export function requiresModelListKey(target: ConnectionTarget): boolean {
+  return inferProviderPreset(target).preset.modelList?.keyRequired ?? target.provider !== 'openai-compatible';
+}

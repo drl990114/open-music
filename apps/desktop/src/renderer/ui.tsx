@@ -74,17 +74,18 @@ export function Dialog({
 type SelectOption = { value: string; label: string; lang?: string; disabled?: boolean };
 type SelectFieldProps = Pick<ComponentProps<typeof SelectTrigger>, 'id' | 'aria-label' | 'aria-labelledby' | 'aria-invalid' | 'aria-describedby' | 'className' | 'disabled'> & {
   value: string; onValueChange: (value: string) => void; options: SelectOption[]; placeholder?: string;
+  onOpenChange?: (open: boolean) => void; footer?: ReactNode;
 };
 
-export function SelectField({ value, onValueChange, options, placeholder, ...props }: SelectFieldProps) {
+export function SelectField({ value, onValueChange, options, placeholder, onOpenChange, footer, ...props }: SelectFieldProps) {
   // Radix reserves the empty string for placeholders. Encode every option so
   // inherited profiles ('') remain selectable and cannot collide with IDs.
   const selected = options.find(option => option.value === value);
-  return <Select value={selected ? `value:${value}` : ''} onValueChange={next => onValueChange(next.slice(6))} disabled={props.disabled}>
+  return <Select value={selected ? `value:${value}` : ''} onValueChange={next => onValueChange(next.slice(6))} onOpenChange={onOpenChange} disabled={props.disabled}>
     <SelectTrigger title={selected?.label} {...props}><SelectValue placeholder={placeholder} /></SelectTrigger>
     <SelectContent>{options.map(option => <SelectItem key={option.value} value={`value:${option.value}`} lang={option.lang} disabled={option.disabled}>
       {option.lang ? <span lang={option.lang}>{option.label}</span> : option.label}
-    </SelectItem>)}</SelectContent>
+    </SelectItem>)}{footer}</SelectContent>
   </Select>;
 }
 

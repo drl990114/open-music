@@ -1,10 +1,10 @@
 import { Check, ChevronDown, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ModelListInput, ModelListResult } from '../shared/contracts';
-import { isLoopbackHost } from '../shared/provider-presets';
+import { isLoopbackHost, type ProviderPreset } from '../shared/provider-presets';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu';
 import { Input } from './components/ui/input';
-import { Button, type Translate } from './ui';
+import { Button, SelectField, type Translate } from './ui';
 
 interface Props {
   target: ModelListInput;
@@ -62,20 +62,19 @@ function ModelOptions({ models, model, disabled, onSelect, t }: Omit<Props, 'tar
   </>;
 }
 
-export function ProviderModelPicker({ target, model, disabled, onSelect, t }: Props) {
+function useProviderModelList(target: ModelListInput | undefined, t: Translate) {
   const [result, setResult] = useState<ModelListResult | 'loading'>();
-  const menu = useRef<HTMLDivElement>(null);
-  const endpoint = new URL(target.baseURL);
-  const local = isLoopbackHost(endpoint.hostname);
+  const local = target && isLoopbackHost(new URL(target.baseURL).hostname);
   // A closed menu can be reopened before the previous request has finished.
   const request = useRef(0);
   function close() {
     request.current++;
     setResult(undefined);
   }
-  useEffect(close, [target.apiKey]);
+  useEffect(close, [target?.id, target?.provider, target?.baseURL, target?.apiKey]);
 
   async function load() {
+    if (!target) return;
     const current = ++request.current;
     if (target.apiKey && /\s/u.test(target.apiKey)) {
       setResult({ error: 'auth' });
@@ -101,11 +100,59 @@ export function ProviderModelPicker({ target, model, disabled, onSelect, t }: Pr
       ? t('无法连接本机服务。请检查服务是否已启动以及端口是否正确。', 'Cannot reach the local service. Check that it is running on the configured port.')
       : t('无法获取模型。请检查网络和 API 地址。', 'Could not fetch models. Check your network and API address.'),
   };
-  const status = !result || result === 'loading' ? t('正在获取模型…', 'Fetching models…')
-    : 'error' in result ? messages[result.error]
-      : t('服务未返回模型。可以手动填写模型 ID。', 'No models found. You can enter a model ID manually.');
+  const status = !result || models.length ? undefined
+    : result === 'loading' ? t('正在获取模型…', 'Fetching models…')
+      : 'error' in result ? messages[result.error]
+        : t('服务未返回模型。可以手动填写模型 ID。', 'No models found. You can enter a model ID manually.');
+  return { models, status, loading: result === 'loading', open: !!result, load, onOpenChange: (open: boolean) => open ? void load() : close() };
+}
 
-  return <DropdownMenu modal={false} open={!!result} onOpenChange={open => open ? void load() : close()}>
+type ModelSelectProps = Omit<Props, 'target'> & {
+  target?: ModelListInput;
+  preset: ProviderPreset;
+  custom: boolean;
+  onCustom(): void;
+  'aria-invalid': boolean;
+  'aria-describedby'?: string;
+};
+
+export function ProviderModelSelect({ target, preset, model, custom, onSelect, onCustom, t, ...props }: ModelSelectProps) {
+  const { models, status, loading, open, onOpenChange } = useProviderModelList(target, t);
+  const footer = useRef<HTMLParagraphElement>(null);
+  // Radix can lose focus when a fresh catalog removes the focused preset.
+  useEffect(() => {
+    if (!models.length) return;
+    const frame = requestAnimationFrame(() => {
+      const list = footer.current?.closest('[role="listbox"]');
+      if (!list || list.querySelector('[role="option"]:focus')) return;
+      const selected = list.querySelector<HTMLElement>('[role="option"][data-state="checked"]');
+      (selected ?? list.querySelector<HTMLElement>('[role="option"]'))?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [models]);
+  // Keep an existing ID visible without presenting it as part of a fresh provider response.
+  const ids = models.length ? models.slice(0, pageSize) : preset.models;
+  const options = ids.map(label => ({ value: `id:${label}`, label }));
+  if (!open && !custom && model && !ids.includes(model)) options.unshift({ value: `id:${model}`, label: model });
+  options.push({ value: 'custom', label: t('自定义模型…', 'Custom model…') });
+  const source = models.length > pageSize
+    ? t('点击「获取模型」搜索全部模型。', 'Use Fetch models to search the full list.')
+    : t(`来自 ${preset.label}`, `From ${preset.label}`);
+  return <SelectField {...props} id="settings-model" aria-label={t('模型', 'Model')}
+    value={custom ? 'custom' : `id:${model}`} placeholder={model || t('选择模型…', 'Choose a model…')}
+    options={options} onValueChange={value => value === 'custom' ? onCustom() : onSelect(value.slice(3))}
+    onOpenChange={target ? onOpenChange : undefined}
+    footer={open && <p ref={footer} className="om-provider-model-status" role="status">
+      {loading && <LoaderCircle size={14} className="om-spin" aria-hidden="true" />}
+      {models.length ? source : loading ? status : `${status} ${t('当前显示预设模型。', 'Showing preset models.')}`}
+    </p>} />;
+}
+
+export function ProviderModelPicker({ target, model, disabled, onSelect, t }: Props) {
+  const menu = useRef<HTMLDivElement>(null);
+  const endpoint = new URL(target.baseURL);
+  const { models, status, loading, open, load, onOpenChange } = useProviderModelList(target, t);
+  return <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
     <DropdownMenuTrigger asChild>
       <Button tone="ghost" size="sm" className="om-provider-model-trigger" disabled={disabled}
         title={t(`从 ${endpoint.host} 获取模型`, `Fetch models from ${endpoint.host}`)}>
@@ -116,9 +163,9 @@ export function ProviderModelPicker({ target, model, disabled, onSelect, t }: Pr
       onFocus={event => { if (!models.length && event.target === event.currentTarget) event.preventDefault(); }}>
       {models.length ? <ModelOptions models={models} model={model} disabled={disabled} onSelect={onSelect} t={t} /> : <>
         <p role="status" className="om-provider-model-status">
-          {result === 'loading' && <LoaderCircle size={14} className="om-spin" aria-hidden="true" />}{status}
+          {loading && <LoaderCircle size={14} className="om-spin" aria-hidden="true" />}{status}
         </p>
-        {result && result !== 'loading' && <DropdownMenuItem disabled={disabled} onSelect={event => {
+        {open && !loading && <DropdownMenuItem disabled={disabled} onSelect={event => {
           event.preventDefault();
           // Keep keyboard focus inside the menu when the retry item disappears.
           menu.current?.focus({ preventScroll: true });

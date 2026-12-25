@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ModelListInput, ModelListResult } from '../shared/contracts.ts';
-import { isLoopbackHost, modelListBaseURL } from '../shared/provider-presets.ts';
+import { isLoopbackHost, modelListBaseURL, requiresModelListKey } from '../shared/provider-presets.ts';
 
 type Target = Omit<ModelListInput, 'id'>;
 type Page = { models: string[]; cursor?: string } | Extract<ModelListResult, { error: string }>;
@@ -90,7 +90,7 @@ export async function listProviderModels(target: Target, fetcher: typeof fetch =
   const baseURL = modelListBaseURL(target);
   if (!baseURL) return { error: 'unsupported' };
   const { provider, apiKey } = target;
-  if ((!apiKey && provider !== 'openai-compatible') || (apiKey && /\s/u.test(apiKey))) return { error: 'auth' };
+  if ((!apiKey && requiresModelListKey(target)) || (apiKey && /\s/u.test(apiKey))) return { error: 'auth' };
 
   const url = new URL(`${baseURL}/models`);
   if (provider === 'anthropic') url.searchParams.set('limit', '1000');

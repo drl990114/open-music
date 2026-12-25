@@ -10,6 +10,7 @@ export interface ProviderPreset {
   outputMode: ProviderInput['outputMode'];
   models: readonly string[];
   keyRequired: boolean;
+  modelList?: { onOpen: boolean; keyRequired: boolean };
   docsURL: string;
 }
 
@@ -24,6 +25,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   { id: 'google', label: 'Google Gemini', provider: 'google', outputMode: 'schema', keyRequired: true,
     models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'], docsURL: 'https://ai.google.dev/gemini-api/docs/models' },
   { id: 'deepseek', label: 'DeepSeek', provider: 'openai-compatible', baseURL: 'https://api.deepseek.com', baseURLAliases: ['https://api.deepseek.com/v1'], outputMode: 'json', keyRequired: true,
+    modelList: { onOpen: true, keyRequired: true },
     models: ['deepseek-flash', 'deepseek-v4-pro'], docsURL: 'https://api-docs.deepseek.com/' },
   { id: 'qwen', label: 'Qwen / Alibaba Cloud', labelZh: '通义千问 / 阿里云百炼', provider: 'openai-compatible', baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1', outputMode: 'schema', keyRequired: true,
     models: ['qwen3.8-flash', 'qwen3.7-plus'], docsURL: 'https://help.aliyun.com/zh/model-studio/qwen-structured-output' },

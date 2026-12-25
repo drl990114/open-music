@@ -57,10 +57,16 @@ async function input(selector: string, value: string) {
   await reveal(node);
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(node, value); node.dispatchEvent(new Event('input', { bubbles: true })); });
 }
-async function select(label: string, choice: string) {
+async function openSelect(label: string) {
   const trigger = document.querySelector<HTMLElement>(`[role="combobox"][aria-label="${label}"]`)!;
   await reveal(trigger);
   await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); await new Promise(resolve => setTimeout(resolve, 0)); });
+}
+async function select(label: string, choice: string) {
+  await openSelect(label);
+  await pickOption(choice);
+}
+async function pickOption(choice: string) {
   const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent?.trim() === choice)!;
   expect(option).toBeDefined();
   await act(async () => { option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await new Promise(resolve => setTimeout(resolve, 0)); });
@@ -152,14 +158,95 @@ describe('settings creation and recovery flow', () => {
     expect(document.querySelector<HTMLDetailsElement>('.om-settings-advanced')?.open).toBe(false);
     expect(document.querySelector('[role="combobox"][aria-label="Structured output"]')?.textContent).toBe('JSON (compatibility)');
     expect(document.querySelector('[role="combobox"][aria-label="Model"]')?.textContent).toContain('Choose a model…');
-    await input('#settings-api-key', 'deepseek-key');
+    expect(button('Fetch models').disabled).toBe(true);
     await select('Model', 'deepseek-flash');
+    await input('#settings-api-key', 'deepseek-key');
     await submit();
     expect(invoke.mock.calls).toEqual([['providers.save', expect.objectContaining({
       name: 'DeepSeek · deepseek-flash', provider: 'openai-compatible', baseURL: 'https://api.deepseek.com',
       model: 'deepseek-flash', outputMode: 'json', apiKey: 'deepseek-key',
     })]]);
     expect(document.querySelector<HTMLDetailsElement>('.om-settings-advanced')?.open).toBe(false);
+  });
+
+  it('fetches DeepSeek IDs when the model select opens and uses a new ID for testing and saving', async () => {
+    await mount([]);
+    await select('Provider', 'DeepSeek');
+    await input('#settings-api-key', ' draft-key ');
+    expect(invoke).not.toHaveBeenCalled();
+    invoke.mockResolvedValueOnce({ models: ['deepseek-new', 'deepseek-v4-pro'] });
+    await openSelect('Model');
+    const target = { provider: 'openai-compatible', id: expect.any(String), baseURL: 'https://api.deepseek.com', apiKey: 'draft-key' };
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', target);
+    expect([...document.querySelectorAll('[role="option"]')].map(node => node.textContent))
+      .toEqual(['deepseek-new', 'deepseek-v4-pro', 'Custom model…']);
+    await pickOption('deepseek-new');
+    expect(document.querySelector('#settings-model')?.textContent).toBe('deepseek-new');
+    expect(document.querySelector('#settings-model-id')).toBeNull();
+    await click('Test connection');
+    const draft = expect.objectContaining({ ...target, model: 'deepseek-new', outputMode: 'json' });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'providers.test', { kind: 'connection', draft });
+    await submit();
+    expect(invoke).toHaveBeenNthCalledWith(3, 'providers.save', draft);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('#settings-model')?.textContent).toBe('deepseek-new');
+  });
+
+  it('keeps a saved DeepSeek model on failure, ignores late results and retries on reopen', async () => {
+    const baseURL = 'https://api.deepseek.com/v1';
+    await mount([{ ...profile, provider: 'openai-compatible', baseURL: baseURL + '/', model: 'deepseek-v4-pro' }]);
+    expect(invoke).not.toHaveBeenCalled();
+    let finish!: (result: { models: string[] }) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ error: 'auth' }).mockResolvedValueOnce({ models: ['deepseek-new'] });
+    await openSelect('Model');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.listModels', {
+      provider: 'openai-compatible', id: profile.id, baseURL, apiKey: undefined,
+    });
+    expect(document.body.textContent).toContain('Fetching models…');
+    await pressFocused('Escape');
+    await openSelect('Model');
+    await act(async () => finish({ models: ['stale-id'] }));
+    expect(document.body.textContent).toContain('Check the API key');
+    expect(document.body.textContent).not.toContain('stale-id');
+    expect(document.querySelector('[role="listbox"]')?.textContent).toContain('deepseek-flash');
+    await pressFocused('Escape');
+    expect(document.querySelector('#settings-model')?.textContent).toBe('deepseek-v4-pro');
+    expect(document.querySelector('.om-settings-dirty')).toBeNull();
+    await select('Model', 'deepseek-new');
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps keyboard focus in the DeepSeek select when the response replaces all preset IDs', async () => {
+    await mount([{ ...profile, provider: 'openai-compatible', baseURL: 'https://api.deepseek.com', model: 'deepseek-v4-pro' }]);
+    let finish!: (result: { models: string[] }) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await openSelect('Model');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('deepseek-v4-pro'));
+    await act(async () => finish({ models: ['deepseek-new'] }));
+    await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement?.textContent).toBe('deepseek-new');
+    await pressFocused('Enter');
+    expect(document.querySelector('#settings-model')?.textContent).toBe('deepseek-new');
+  });
+
+  it('allows manual DeepSeek IDs without sending malformed keys or contacting a custom host on open', async () => {
+    await mount([]);
+    await select('Provider', 'DeepSeek');
+    await input('#settings-api-key', 'Bearer wrong');
+    await openSelect('Model');
+    expect(document.body.textContent).toContain('Check the API key');
+    await pickOption('Custom model…');
+    await input('#settings-model-id', 'private-model');
+    await input('input[type="url"]', 'https://api.deepseek.com.example/v1');
+    expect(document.querySelector('#settings-model')).toBeNull();
+    expect(document.querySelector<HTMLInputElement>('#settings-api-key')?.value).toBe('');
+    await input('#settings-api-key', 'custom-only');
+    expect(invoke).not.toHaveBeenCalled();
+    await submit();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('providers.save', expect.objectContaining({
+      model: 'private-model', baseURL: 'https://api.deepseek.com.example/v1', apiKey: 'custom-only',
+    }));
   });
 
   it('recognizes a known provider after saving a custom connection without changing its model or sending a test', async () => {
