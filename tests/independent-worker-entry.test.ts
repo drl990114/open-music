@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NotationLayout } from "../packages/engine/src/independent/notation-renderer.ts";
 import type { AudioReply } from "../packages/engine/src/independent/audio-protocol.ts";
 import type { SongDocument } from "../packages/engine/src/model/score.ts";
@@ -61,6 +61,50 @@ const song: SongDocument = {
 };
 
 describe("independent Worker entry isolation", () => {
+  it("consumes only the final PCM view and reports end exactly once, even for an empty score", async () => {
+    class Processor {
+      port = { postMessage: vi.fn(), onmessage: (_event: { data: unknown }) => {} };
+    }
+    type Sink = Processor & { process(input: Float32Array[][], output: Float32Array[][]): boolean };
+    let SinkClass!: new () => Sink;
+    vi.stubGlobal("sampleRate", 48000);
+    vi.stubGlobal("AudioWorkletProcessor", Processor);
+    vi.stubGlobal("registerProcessor", (_name: string, sink: typeof SinkClass) => { SinkClass = sink; });
+    try {
+      await import("../packages/engine/src/independent/playback-worklet.ts");
+      const starving = new SinkClass();
+      const feed = () => starving.port.onmessage({ data: {
+        type: "block", left: new Float32Array(1024).fill(0.5), right: new Float32Array(1024),
+      } });
+      feed();
+      starving.port.onmessage({ data: { type: "begin" } });
+      const consume = () => starving.process([], [[new Float32Array(128), new Float32Array(128)]]);
+      for (let i = 0; i < 32; i++) consume();
+      const reports = () => starving.port.postMessage.mock.calls.map(([message]) => message);
+      expect(reports()).toEqual([
+        { type: "credit" }, { type: "position", frames: 1024, peak: 0.5 }, { type: "position", frames: 1024, peak: 0 },
+      ]);
+      feed();
+      for (let i = 0; i < 8; i++) consume();
+      expect(reports().at(-1)).toEqual({ type: "position", frames: 2048, peak: 0.5 });
+      for (const frames of [0, 4, 1024, 4096]) {
+        const sink = new SinkClass();
+        const left = new Float32Array(4096).subarray(0, frames);
+        const right = new Float32Array(4096).subarray(0, frames);
+        const data = structuredClone({ type: "block", left, right, finished: true }, {
+          transfer: [left.buffer, right.buffer],
+        });
+        sink.port.onmessage({ data });
+        sink.port.onmessage({ data: { type: "begin" } });
+        const output = [[new Float32Array(128), new Float32Array(128)]];
+        for (let i = 0; i < 34; i++) sink.process([], output);
+        const messages = sink.port.postMessage.mock.calls.map(([message]) => message);
+        expect(messages.filter(message => message.type === "end")).toEqual([{ type: "end", frames }]);
+        expect(messages.at(-1)).toEqual({ type: "end", frames });
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("engraves through the actual entry without installing alphaTab Worker handlers", async () => {
     const worker = await start(
       new URL(

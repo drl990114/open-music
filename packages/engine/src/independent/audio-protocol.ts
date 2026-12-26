@@ -22,6 +22,12 @@ export interface PlaybackRequest {
   countIn: boolean;
   sampleRate: number;
 }
+export function validatePlaybackLoop(loop: PlaybackRequest["loop"] | undefined, duration: number) {
+  if (loop && (
+    !Number.isFinite(loop[0]) || !Number.isFinite(loop[1]) ||
+    loop[0] < 0 || loop[1] <= loop[0] || loop[1] > duration
+  )) throw new Error("循环时间无效");
+}
 export type AudioRequest =
   | ({ type: "compile" } & PerformanceDocumentUpdate)
   | { type: "prepare"; configuration: AudioConfiguration; sampleRate: number }

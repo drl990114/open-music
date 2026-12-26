@@ -8,6 +8,7 @@ import {
   type PlayerAssets,
 } from "../runtime/assets.ts";
 import type { Soundfont, TrackSoundfonts } from "../runtime/protocol.ts";
+import { validatePlaybackLoop } from "./audio-protocol.ts";
 import type {
   AudioEnvelope,
   AudioReply,
@@ -170,8 +171,12 @@ export class IndependentAudioPlayer extends EventTarget {
   private finished = false;
   // A saved passage may override the speed without replacing the score's setting.
   private contextLoop?: { speed?: number };
+  // Commit a requested loop only once output has actually started.
+  private rollbackPendingLoop?: () => void;
   // Remains true while a live configuration change is preparing its next output.
   private playbackRequested = false;
+  private startup?: Promise<void>;
+  get starting() { return this.playbackRequested && !this.playing; }
   constructor(private assets: IndependentAudioAssets) {
     super();
     this.font = { ...assets.soundfont };
@@ -231,12 +236,14 @@ export class IndependentAudioPlayer extends EventTarget {
       (part) => explicitVolume(song, part) === undefined,
     );
     this.fonts = {};
+    this.duration = 0;
     this.position = { cursor: 0, loopStart: 0, loopEnd: 0 };
     this.contextLoop = undefined;
     this.revision++;
     this.preparedKey = "";
     this.released = false;
     await this.ensureCompiled();
+    if (this.disposed || this.released || this.song !== song) return;
     this.schedulePreparation();
     this.change("曲谱已载入");
   }
@@ -274,6 +281,7 @@ export class IndependentAudioPlayer extends EventTarget {
       this.patches = [];
     }
     if (change.playback === false) return;
+    this.restorePendingLoop();
     if (this.contextLoop) {
       this.position.loopStart = this.position.loopEnd = 0;
       this.contextLoop = undefined;
@@ -320,7 +328,11 @@ export class IndependentAudioPlayer extends EventTarget {
   /** One active job; edits arriving during it replace the single pending revision. */
   private async ensureCompiled(): Promise<void> {
     if (this.compileRunning) {
+      const client = this.client;
       await this.compileRunning;
+      // releaseAudio invalidates the compiled revision. A waiter from the
+      // old session must not interpret that as a new document to compile.
+      if (this.disposed || client !== this.client) return;
       if (this.compiledRevision !== this.revision) return this.ensureCompiled();
       return;
     }
@@ -358,6 +370,7 @@ export class IndependentAudioPlayer extends EventTarget {
               }
             : { type: "compile", session, revision: documentRevision, song },
         )) as CompileReply;
+        if (this.disposed || client !== this.client) return;
         if (reply.type === "snapshotRequired")
           reply = (await client.call({
             type: "compile",
@@ -397,8 +410,11 @@ export class IndependentAudioPlayer extends EventTarget {
     clearTimeout(this.preparationTimer);
     if (this.released || this.disposed) return;
     this.preparationTimer = setTimeout(() => {
+      const epoch = this.epoch;
       void this.prepareAudio().catch((error) => {
-        if (!this.released && !this.disposed) this.failure(error);
+        // A foreground play request may have joined this exact preparation.
+        // Let it reject and roll back the loop instead of pausing it here.
+        if (epoch === this.epoch && !this.playbackRequested && !this.released && !this.disposed) this.failure(error);
       });
     }, 200);
   }
@@ -443,6 +459,9 @@ export class IndependentAudioPlayer extends EventTarget {
           configuration,
         ]);
       if (this.preparedKey === key) return;
+      // A cancelled replacement may reach the worker before its reply. From
+      // here on, only a confirmed preparation can describe the active pool.
+      this.preparedKey = "";
       const epoch = this.epoch,
         client = this.getClient();
       await client.call({ type: "prepare", configuration, sampleRate });
@@ -467,7 +486,7 @@ export class IndependentAudioPlayer extends EventTarget {
       throw new Error("音轨不存在");
     if (this.selected === partId && this.focused === focused) return;
     const restart = this.playbackRequested;
-    this.pause();
+    this.stopOutput();
     this.selected = partId;
     this.focused = focused;
     this.mix = this.mix.map((track, index) => ({
@@ -476,7 +495,6 @@ export class IndependentAudioPlayer extends EventTarget {
         ? focusedVolume(this.song!.parts[index], partId, focused)
         : track.volume,
     }));
-    this.preparedKey = "";
     this.change();
     if (restart) await this.start(false);
     else this.schedulePreparation();
@@ -501,9 +519,14 @@ export class IndependentAudioPlayer extends EventTarget {
     validateSpeed(speed);
     const loop = this.measureLoop(startMeasure, endMeasure);
     if (!loop) throw new Error("选中的小节在演奏顺序中无法连续播放");
+    // An idle prewarm owns no output and can supply this passage as-is.
+    if (this.playbackRequested) this.pause();
     const previousPosition = { ...this.position };
     const previousContextLoop = this.contextLoop;
-    this.pause();
+    if (resume) this.rollbackPendingLoop = () => {
+      this.position = previousPosition;
+      this.contextLoop = previousContextLoop;
+    };
     this.contextLoop = { speed };
     this.position.loopStart = loop[0];
     this.position.loopEnd = loop[1];
@@ -511,22 +534,12 @@ export class IndependentAudioPlayer extends EventTarget {
     this.position.cursor = loop[0] + fraction * (loop[1] - loop[0]);
     this.constrainCursor();
     this.change();
-    if (resume) await this.start(countIn, () => {
-      this.position = previousPosition;
-      this.contextLoop = previousContextLoop;
-    });
+    if (resume) await this.start(countIn);
   }
   async configure(options: IndependentAudioOptions) {
     this.assertAlive();
     validateSpeed(options.speed);
-    if (
-      options.loop &&
-      (!options.loop.every(Number.isFinite) ||
-        options.loop[0] < 0 ||
-        options.loop[1] <= options.loop[0] ||
-        options.loop[1] > this.duration)
-    )
-      throw new Error("循环时间无效");
+    validatePlaybackLoop(options.loop, this.duration);
     if (
       options.mix &&
       (options.mix.length !== (this.song?.parts.length ?? 0) ||
@@ -542,8 +555,17 @@ export class IndependentAudioPlayer extends EventTarget {
       if (!this.song?.parts.some((part) => part.partId === Number(id)))
         throw new Error("音轨音源引用不存在的音轨");
     }
-    const restart = this.playbackRequested;
-    this.pause();
+    // Tempo, loop and click are start parameters, independent of bank loading.
+    // Count-in belongs to the next explicit play, never to a live restart.
+    const banksChanged = !!(options.mix || options.soundfont || options.trackSoundfonts);
+    const restart = this.playbackRequested && (
+      banksChanged ||
+      options.loop !== undefined ||
+      (options.speed !== undefined && options.speed !== this.speed) ||
+      (options.metronome !== undefined && options.metronome !== this.metronome)
+    );
+    if (options.loop !== undefined) this.restorePendingLoop();
+    if (restart || banksChanged) this.stopOutput();
     if (options.metronome !== undefined) this.metronome = options.metronome;
     if (options.countIn !== undefined) this.countIn = options.countIn;
     if (options.loop !== undefined) {
@@ -572,11 +594,10 @@ export class IndependentAudioPlayer extends EventTarget {
           { ...font },
         ]),
       );
-    this.preparedKey = "";
     this.change();
     // A live restart continues the score; only an explicit play requests a count-in.
     if (restart) await this.start(false);
-    else this.schedulePreparation();
+    else if (banksChanged) this.schedulePreparation();
   }
   private constrainCursor() {
     const { cursor, loopStart, loopEnd } = this.position;
@@ -586,13 +607,22 @@ export class IndependentAudioPlayer extends EventTarget {
   async play() {
     await this.start(this.countIn);
   }
-  private async start(countIn: boolean, rollback?: () => void) {
+  private start(countIn: boolean): Promise<void> {
+    if (this.playbackRequested) return this.startup ?? Promise.resolve();
+    const pending = this.startOutput(countIn);
+    this.startup = pending;
+    if (this.starting) this.change("正在准备播放…");
+    return pending;
+  }
+  private async startOutput(countIn: boolean) {
     this.assertAlive();
-    if (!this.song || this.playing) return;
+    if (!this.song) return;
     this.playbackRequested = true;
     this.released = false;
     clearTimeout(this.preparationTimer);
-    const epoch = ++this.epoch;
+    // A new output is invalidated by stopOutput. Merely pressing play must
+    // not disown an in-flight preparation for the same score and sample rate.
+    const epoch = this.epoch;
     try {
       this.context ??= new AudioContext({ latencyHint: "interactive" });
       const context = this.context;
@@ -684,12 +714,11 @@ export class IndependentAudioPlayer extends EventTarget {
       if (epoch !== this.epoch) return;
       node.connect(context.destination);
       node.port.postMessage({ type: "begin" });
+      this.rollbackPendingLoop = undefined;
       this.playing = true;
       this.change("正在播放");
     } catch (error) {
       if (epoch !== this.epoch || this.disposed) return;
-      // Restore only the failed request's state, before pause notifies the UI.
-      rollback?.();
       this.pause();
       throw error;
     }
@@ -728,7 +757,17 @@ export class IndependentAudioPlayer extends EventTarget {
     this.dispatchEvent(new CustomEvent("error", { detail: value }));
   }
   pause() {
+    this.restorePendingLoop();
+    this.stopOutput();
+  }
+  private restorePendingLoop() {
+    this.rollbackPendingLoop?.();
+    this.rollbackPendingLoop = undefined;
+  }
+  /** A live restart replaces the output but keeps the requested passage. */
+  private stopOutput() {
     this.playbackRequested = false;
+    this.startup = undefined;
     this.epoch++;
     clearTimeout(this.preparationTimer);
     this.playing = false;
@@ -747,7 +786,7 @@ export class IndependentAudioPlayer extends EventTarget {
   async seek(milliseconds: number) {
     if (!Number.isFinite(milliseconds)) throw new Error("定位时间无效");
     const restart = this.playbackRequested;
-    this.pause();
+    if (restart) this.stopOutput();
     this.position.cursor = Math.max(0, Math.min(this.duration, milliseconds));
     this.constrainCursor();
     this.change();

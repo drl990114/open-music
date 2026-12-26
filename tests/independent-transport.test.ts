@@ -69,7 +69,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function harness() {
+function harness(sampleRate = 48000) {
   const requests: AudioRequest[] = [];
   const outputs: {
     port: {
@@ -91,7 +91,7 @@ function harness() {
   vi.stubGlobal(
     "AudioContext",
     class {
-      sampleRate = 48000;
+      sampleRate = sampleRate;
       state = "suspended";
       destination = {};
       audioWorklet = { addModule: async () => {} };
@@ -224,6 +224,31 @@ async function flushMicrotasks() {
 }
 
 describe("independent host transport", () => {
+  it.each(["play", "passage"])("propagates a scheduled preparation failure to %s once and can retry", async action => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      const backgroundError = vi.fn();
+      h.player.addEventListener("error", backgroundError);
+      await h.player.setSong(score());
+      h.holdPreparation();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(h.requests.filter(item => item.type === "prepare")).toHaveLength(1);
+      const start = () => action === "play" ? h.player.play() : h.player.playMeasureLoop(0, 0);
+      const result = start();
+      await flushMicrotasks();
+      h.cancelPreparation();
+      await expect(result).rejects.toThrow("preparation cancelled");
+      expect(h.player.starting).toBe(false);
+      expect(h.player.playing).toBe(false);
+      expect(backgroundError).not.toHaveBeenCalled();
+      h.flushPreparation();
+      await start();
+      expect(h.starts()).toHaveLength(1);
+      expect(h.player.playing).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("removes deleted solo tracks and their banks before preparing the replacement", async () => {
     const h = harness();
     await h.player.setSong(ensemble());
@@ -497,12 +522,91 @@ describe("independent host transport", () => {
     expect(h.starts().at(-1)!.playback.countIn).toBe(true);
   });
 
+  it("reuses prepared banks across tempo, metronome and loop changes, but updates a new mix", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.play();
+    const prepares = () => h.requests.filter(request => request.type === "prepare");
+    await h.player.configure({ speed: 150 });
+    await h.player.configure({ metronome: true });
+    await h.player.configure({ loop: [200, 600] });
+    expect(h.starts().at(-1)!.playback).toMatchObject({ speed: 150, metronome: true, loop: [200, 600] });
+    expect(prepares()).toHaveLength(1);
+    await h.player.configure({ mix: [{ volume: 55, muted: false, solo: false }] });
+    expect(prepares()).toHaveLength(2);
+    expect(prepares()[1].configuration.mix[0].volume).toBe(55);
+  });
+
+  it("changes the next count-in without interrupting a playing passage or restarting for unchanged options", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.play();
+    h.position(24000);
+    const before = h.requests.length;
+    await h.player.configure({ countIn: true });
+    await h.player.configure({ speed: 100, metronome: false });
+    expect(h.requests).toHaveLength(before);
+    expect(h.outputs).toHaveLength(1);
+    expect(h.player.cursor).toBe(500);
+    h.player.pause();
+    await h.player.play();
+    expect(h.starts().at(-1)!.playback.countIn).toBe(true);
+  });
+
+  it("does not cancel a paused bank download to edit transport options", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.holdPreparation();
+    const preparing = h.player.prepareAudio();
+    await flushMicrotasks();
+    const before = h.requests.length;
+    await h.player.configure({ speed: 75, countIn: true, metronome: true });
+    await h.player.configure({ loop: [100, 500] });
+    expect(h.requests).toHaveLength(before);
+    h.flushPreparation();
+    await preparing;
+    await h.player.play();
+    expect(h.requests.filter(request => request.type === "prepare")).toHaveLength(1);
+    expect(h.starts()[0].playback).toMatchObject({ speed: 75, countIn: true, metronome: true, loop: [100, 500] });
+  });
+
+  it.each(["play", "selection", "seek", "repeat play"])("reuses a pending bank download for %s", async action => {
+    const h = harness();
+    await h.player.setSong(score());
+    h.holdPreparation();
+    const preparing = h.player.prepareAudio();
+    await flushMicrotasks();
+    if (action === "seek") await h.player.seek(500);
+    const start = action === "selection" ? h.player.playMeasureLoop(0, 0) : h.player.play();
+    const second = action === "repeat play" && h.player.play();
+    await flushMicrotasks();
+    h.flushPreparation();
+    await Promise.all([preparing, start, second]);
+    expect(h.requests.map(message => message.type).filter(type => type !== "render")).toEqual(["compile", "prepare", "start"]);
+    expect(h.starts()[0].playback.position).toBe(action === "seek" ? 500 : 0);
+    expect(h.starts()[0].playback.loop).toEqual(action === "selection" ? [0, 2000] : null);
+    expect(h.player.playing).toBe(true);
+  });
+
+  it("prepares again if the actual audio output differs from the prewarmed sample rate", async () => {
+    const h = harness(44100);
+    await h.player.setSong(score());
+    h.holdPreparation();
+    const preparing = h.player.prepareAudio();
+    await flushMicrotasks();
+    const start = h.player.play();
+    h.flushPreparation();
+    await Promise.all([preparing, start]);
+    expect(h.requests.filter(message => message.type === "prepare").map(message => message.sampleRate)).toEqual([48000, 44100]);
+    expect(h.starts()[0].playback.sampleRate).toBe(44100);
+  });
+
   it("keeps playback requested through overlapping configuration while preparation is pending", async () => {
     const h = harness();
     await h.player.setSong(score());
     await h.player.play();
     h.holdPreparation();
-    const first = h.player.configure({ speed: 150 });
+    const first = h.player.configure({ speed: 150, mix: [{ volume: 75, muted: false, solo: false }] });
     await flushMicrotasks();
     expect(h.pending).toHaveLength(1);
     const second = h.player.configure({ metronome: true });
@@ -762,6 +866,43 @@ describe("independent host transport", () => {
     await pending;
     expect(h.player.playing).toBe(false);
     expect(h.starts()).toHaveLength(0);
+    expect(h.player.position).toEqual({ cursor: 0, loopStart: 0, loopEnd: 0 });
+  });
+
+  it("restores the previous paused practice position and speed when a new loop is cancelled during preparation", async () => {
+    const h = harness();
+    const song = score();
+    song.parts[0].measures.push(structuredClone(song.parts[0].measures[0]));
+    await h.player.setSong(song);
+    await h.player.restoreMeasureLoop(0, 0, 0.25, false, { speed: 85 });
+    h.holdPreparation();
+    const pending = h.player.playMeasureLoop(1, 1, 125);
+    await flushMicrotasks();
+    expect(h.player.speed).toBe(125);
+    h.player.pause();
+    expect(h.player.speed).toBe(85);
+    expect(h.player.position).toEqual({ cursor: 500, loopStart: 0, loopEnd: 2000 });
+    h.flushPreparation();
+    await pending;
+    expect(h.starts()).toHaveLength(0);
+    await h.player.play();
+    expect(h.starts()[0].playback).toMatchObject({ speed: 85, position: 500, loop: [0, 2000] });
+  });
+
+  it.each(["releaseAudio", "destroy"] as const)("does not recreate a worker after %s races a compile reply", async action => {
+    const h = harness();
+    const loading = h.player.setSong(score());
+    const waiting = h.player.synchronizeTimeline();
+    const preparing = h.player.prepareAudio();
+    // The worker replied, but its promise continuations have not yet run.
+    await Promise.resolve();
+    await Promise.all([h.player[action](), loading, waiting, preparing]);
+    expect(h.requests.map(message => message.type)).toEqual(["compile", "stop"]);
+    expect(h.endpoint.terminate).toHaveBeenCalledOnce();
+    if (action === "releaseAudio") {
+      await h.player.play();
+      expect(h.starts()).toHaveLength(1);
+    }
   });
 
   it("does not let a waiting prepare reacquire a worker after release", async () => {
@@ -802,8 +943,9 @@ describe("independent host transport", () => {
     await h.player.setSong(score());
     await h.player.play();
     h.holdPreparation();
-    const changing = h.player.configure({ speed: 150 });
+    const changing = h.player.configure({ speed: 150, mix: [{ volume: 75, muted: false, solo: false }] });
     await flushMicrotasks();
+    expect(h.pending).toHaveLength(1);
     h.player.pause();
     h.flushPreparation();
     await changing;

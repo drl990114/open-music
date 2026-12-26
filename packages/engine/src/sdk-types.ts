@@ -55,6 +55,8 @@ export interface PlayerState {
   cursor: number;
   duration: number;
   playing: boolean;
+  /** Playback was requested and can be cancelled before the first output. */
+  starting?: boolean;
   speed: number;
   /** Playback speed after leaving a passage with its own speed. */
   scoreSpeed?: number;

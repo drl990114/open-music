@@ -18,6 +18,7 @@ class IndependentPcmSink extends AudioWorkletProcessor {
   private offset = 0;
   private frames = 0;
   private report = 0;
+  private audible = false;
   private enabled = false;
   private stopped = false;
   private gain = 1;
@@ -48,10 +49,25 @@ class IndependentPcmSink extends AudioWorkletProcessor {
     if (this.stopped) return false;
     const channels = output[0];
     if (!channels?.length || !this.enabled) return true;
+    if (!this.blocks.length) {
+      // Underflow outputs silence. Publish the transition once without
+      // advancing the musical clock or requesting another block.
+      if (this.audible) {
+        this.port.postMessage({ type: "position", frames: this.frames, peak: 0 });
+        this.audible = false;
+      }
+      return true;
+    }
     let peak = 0;
     for (let i = 0; i < channels[0].length; i++) {
       const block = this.blocks[0];
-      if (!block) continue;
+      if (!block) break;
+      if (block.finished && !block.left.length) {
+        this.blocks.shift();
+        this.port.postMessage({ type: "end", frames: this.frames });
+        this.enabled = false;
+        break;
+      }
       const l = block.left[this.offset] ?? 0,
         r = block.right[this.offset] ?? l;
       const magnitude = Math.max(Math.abs(l), Math.abs(r));
@@ -76,11 +92,13 @@ class IndependentPcmSink extends AudioWorkletProcessor {
         if (block.finished) {
           this.port.postMessage({ type: "end", frames: this.frames });
           this.enabled = false;
+          break;
         } else this.port.postMessage({ type: "credit" });
       }
     }
-    if (this.report >= 1024) {
+    if (this.enabled && this.report >= 1024) {
       this.port.postMessage({ type: "position", frames: this.frames, peak });
+      this.audible = peak > 0;
       this.report = 0;
     }
     return true;

@@ -4,9 +4,9 @@ import {
   SpessaLog,
   SpessaSynthProcessor,
   type BasicSample,
-  type BasicSoundBank,
 } from "spessasynth_core";
 import type { Soundfont, TrackSoundfont } from "../runtime/protocol.ts";
+import { validatePlaybackLoop } from "./audio-protocol.ts";
 import type {
   AudioConfiguration,
   IndependentMix,
@@ -20,10 +20,7 @@ import {
 } from "./performance.ts";
 
 interface Group {
-  key: string;
   synth: SpessaSynthProcessor;
-  bank: BasicSoundBank;
-  channels: Set<number>;
   decoded: Set<BasicSample>;
   decodedBytes: number;
   left: Float32Array;
@@ -39,7 +36,28 @@ interface Route {
 interface Scheduled {
   time: number;
   event: PerformanceEvent;
-  off?: boolean;
+  /** Only note-offs reference their matching attack. */
+  attack?: Scheduled;
+}
+// Round up to the first playable sample, ignoring tiny errors from summing
+// render blocks. An event on an exact frame must not be delayed by one sample.
+const FRAME_EPSILON = 1e-7;
+const ceilFrame = (frames: number) => Math.ceil(frames - FRAME_EPSILON);
+
+function timeIndex(
+  items: readonly { time: number }[],
+  time: number,
+  boundary: "atOrAfter" | "after",
+) {
+  let low = 0, high = items.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const current = items[mid].time;
+    if (current < time || (boundary === "after" && current === time))
+      low = mid + 1;
+    else high = mid;
+  }
+  return low;
 }
 interface Sample {
   data: Float32Array;
@@ -109,8 +127,9 @@ export function decodeCountSample(buffer: ArrayBuffer): Sample {
     !((format === 1 && bits === 16) || (format === 3 && bits === 32))
   )
     throw new Error("数字预备拍仅支持 16-bit PCM 或 Float32 WAV");
-  const width = bits / 8,
-    count = Math.floor(size / (channels * width)),
+  const width = bits / 8;
+  if (size % (channels * width) !== 0) throw new Error("数字预备拍采样不完整");
+  const count = size / (channels * width),
     data = new Float32Array(count);
   for (let frame = 0; frame < count; frame++)
     for (let channel = 0; channel < channels; channel++) {
@@ -131,20 +150,26 @@ export class IndependentSynthesizer {
   private routes = new Map<number, Route>();
   private cache = new Map<string, ArrayBuffer>();
   private loading = new Map<string, Promise<ArrayBuffer>>();
-  private hashes = new WeakMap<ArrayBuffer, Promise<string>>();
+  private hashes = new WeakMap<ArrayBuffer, string>();
   private channelsByPart = new Map<number, Set<number>>();
-  private counts: Sample[] = [];
+  private counts: (Sample & { url: string })[] = [];
   private abort = new AbortController();
   private generation = 0;
   private plan?: PerformancePlan;
   private configuration?: AudioConfiguration;
   private playback?: PlaybackRequest;
   private scheduled: Scheduled[] = [];
+  private releases: Scheduled[] = [];
+  private controls: Scheduled[] = [];
   private eventIndex = 0;
+  private replayStart = 0;
   private songPosition = 0;
-  private countRemaining = 0;
-  private countDuration = 0;
-  private countStep = 0;
+  private clockOrigin = 0;
+  private clockFrames = 0;
+  private clockRate = 1;
+  private countFrames = 0;
+  private countOffset = 0;
+  private framesPerCount = 0;
   private sampleRate = 48000;
   private clickTimes: { time: number; accent: boolean }[] = [];
   private clickIndex = 0;
@@ -164,35 +189,46 @@ export class IndependentSynthesizer {
     return this.songPosition;
   }
   setPlan(plan: PerformancePlan) {
+    this.cancelPreparation();
+    this.configuration = undefined;
     this.plan = plan;
     this.channelsByPart.clear();
+    this.scheduled = [];
     for (const event of plan.events) {
       const channels =
         this.channelsByPart.get(event.partId) ?? new Set<number>();
       channels.add(event.channel);
       this.channelsByPart.set(event.partId, channels);
+      const first = { time: tickToMilliseconds(plan.tempos, event.tick), event };
+      this.scheduled.push(first);
+      if (event.type === "note")
+        this.scheduled.push({
+          time: tickToMilliseconds(plan.tempos, event.endTick),
+          event,
+          attack: first,
+        });
     }
     this.clickTimes = plan.bars.flatMap((bar) =>
       bar.clicks.map((time, i) => ({ time, accent: i === 0 })),
     );
-    this.scheduled = plan.events
-      .flatMap((event) => {
-        const first: Scheduled = {
-          time: tickToMilliseconds(plan.tempos, event.tick),
-          event,
-        };
-        return event.type === "note"
-          ? [
-              first,
-              {
-                time: tickToMilliseconds(plan.tempos, event.endTick),
-                event,
-                off: true,
-              },
-            ]
-          : [first];
-      })
-      .sort((a, b) => a.time - b.time || Number(!!b.off) - Number(!!a.off));
+    // Release earlier notes before retriggering at the same time.
+    this.scheduled.sort((a, b) => a.time - b.time || Number(!!b.attack) - Number(!!a.attack));
+    // For any seek time, the first retained release strictly after it points at
+    // the earliest attack still sounding (or a future attack). A short
+    // note nested inside a longer one never needs its own entry.
+    this.releases = [];
+    this.controls = [];
+    let earliest = Infinity;
+    for (let i = this.scheduled.length - 1; i >= 0; i--) {
+      const item = this.scheduled[i];
+      if (item.attack && item.attack.time < earliest) {
+        earliest = item.attack.time;
+        this.releases.push(item);
+      }
+      if (item.event.type !== "note") this.controls.push(item);
+    }
+    this.releases.reverse();
+    this.controls.reverse();
     this.playback = undefined;
   }
   private bytes(url: string): Promise<ArrayBuffer> {
@@ -208,7 +244,7 @@ export class IndependentSynthesizer {
     const result = this.fetchBytes(url, signal)
       .then((bytes) => {
         if (signal.aborted) throw new Error("音源准备已取消");
-        this.cache.set(url, bytes);
+        // Only a successfully prepared bank may enter the reusable cache.
         return bytes;
       })
       .finally(() => {
@@ -233,7 +269,7 @@ export class IndependentSynthesizer {
     const previousGroups = this.groups;
     const nextGroups = new Map<string, Group>(),
       nextRoutes = new Map<number, Route>();
-    const owned: Group[] = [];
+    const owned: SpessaSynthProcessor[] = [];
     const activeUrls = new Set<string>();
     try {
       // Downloads overlap; parsing and bank ownership remain serialized below.
@@ -245,6 +281,7 @@ export class IndependentSynthesizer {
           return { partId, index, font, bytes: await this.bytes(font.sf2Url) };
         }),
       );
+      if (generation !== this.generation) throw new Error("音源准备已取消");
       const uniqueBytes = new Set(entries.map((entry) => entry.bytes));
       if (
         [...uniqueBytes].reduce((sum, bytes) => sum + bytes.byteLength, 0) >
@@ -252,39 +289,37 @@ export class IndependentSynthesizer {
       )
         throw new Error("活动音源超过 512 MiB 内存预算");
       for (const entry of entries) {
-        if (generation !== this.generation) throw new Error("音源准备已取消");
         let fingerprint = this.hashes.get(entry.bytes);
         if (!fingerprint) {
-          fingerprint = this.hash(entry.bytes);
+          fingerprint = await this.hash(entry.bytes);
+          if (generation !== this.generation) throw new Error("音源准备已取消");
           this.hashes.set(entry.bytes, fingerprint);
         }
-        const key = `${await fingerprint}:${sampleRate}:default-effects-v1`;
+        const key = `${fingerprint}:${sampleRate}:default-effects-v1`;
+        if (!nextGroups.has(key) && nextGroups.size >= SYNTHESIS_BUDGET.groups)
+          throw new Error("活动音源超过 16 个独立音源组预算");
         let group = nextGroups.get(key) ?? previousGroups.get(key);
         if (!group) {
-          if (nextGroups.size >= SYNTHESIS_BUDGET.groups)
-            throw new Error("活动音源超过 16 个独立音源组预算");
           const bank = SoundBankLoader.fromArrayBuffer(entry.bytes);
           const synth = new SpessaSynthProcessor(sampleRate, {
             eventsEnabled: false,
           });
+          owned.push(synth);
           synth.soundBankManager.addSoundBank(bank, key);
           await synth.processorInitialized;
+          if (generation !== this.generation) throw new Error("音源准备已取消");
           // Font gains were calibrated without Spessa's built-in attenuation.
           // Restore that contract globally; the output worklet limits peaks.
           synth.setSystemParameter("gain", 1 / SPESSASYNTH_GAIN_FACTOR);
           synth.setSystemParameter("autoAllocateVoices", true);
           synth.setSystemParameter("voiceCap", SYNTHESIS_BUDGET.voicesPerGroup);
           group = {
-            key,
             synth,
-            bank,
-            channels: new Set(),
             decoded: new Set(),
             decodedBytes: 0,
             left: new Float32Array(128),
             right: new Float32Array(128),
           };
-          owned.push(group);
         }
         nextGroups.set(key, group);
         const channels = new Set(this.channelsByPart.get(entry.partId) ?? []);
@@ -292,7 +327,6 @@ export class IndependentSynthesizer {
         for (const channel of channels) {
           while (group.synth.midiChannels.length <= channel)
             group.synth.createMIDIChannel();
-          group.channels.add(channel);
         }
         nextRoutes.set(entry.partId, {
           group,
@@ -302,26 +336,35 @@ export class IndependentSynthesizer {
           drums,
         });
       }
-      if (generation !== this.generation) throw new Error("音源准备已取消");
+      // Routing and prewarming are synchronous. Keep the old pool alive until
+      // all new voices are usable so a failed switch cannot strand playback.
+      const previousRoutes = this.routes;
       this.groups = nextGroups;
       this.routes = nextRoutes;
+      try {
+        this.configureChannels();
+        this.prewarm(0, 2000);
+      } catch (error) {
+        this.groups = previousGroups;
+        this.routes = previousRoutes;
+        throw error;
+      }
+      if (
+        this.counts.length !== configuration.countSamples.length ||
+        this.counts.some(({ url }, index) => url !== configuration.countSamples[index])
+      )
+        this.counts = [];
       this.configuration = configuration;
       this.sampleRate = sampleRate;
-      for (const [key, group] of previousGroups)
-        if (!nextGroups.has(key)) group.synth.destroySynthProcessor();
-      this.configureChannels();
+      for (const { font, bytes } of entries) this.cache.set(font.sf2Url, bytes);
       this.evictBytes(activeUrls, configuration);
-      // Decode only voices used in the first short window, without starting sound.
-      this.prewarm(0, 2000);
     } catch (error) {
-      for (const group of owned)
-        if (!previousGroups.has(group.key)) {
-          group.synth.destroySynthProcessor();
-          this.groups.delete(group.key);
-        }
-      this.configuration = undefined;
+      if (generation === this.generation) this.cancelPreparation();
+      for (const synth of owned) synth.destroySynthProcessor();
       throw error;
     }
+    for (const [key, group] of previousGroups)
+      if (!nextGroups.has(key)) group.synth.destroySynthProcessor();
   }
   private evictBytes(active: Set<string>, configuration: AudioConfiguration) {
     let total = [...this.cache.values()].reduce(
@@ -379,7 +422,7 @@ export class IndependentSynthesizer {
         this.event(item);
         continue;
       }
-      if (item.time < start || item.off) continue;
+      if (item.time < start || item.attack) continue;
       const route = this.routes.get(item.event.partId);
       if (!route) continue;
       const preset = route.group.synth.midiChannels[item.event.channel].preset;
@@ -393,15 +436,15 @@ export class IndependentSynthesizer {
   private decode(group: Group, sample: BasicSample) {
     if (group.decoded.has(sample)) return;
     const data = sample.getAudioData();
-    group.decoded.add(sample);
-    group.decodedBytes += data.byteLength;
     if (
       [...this.groups.values()].reduce(
         (sum, item) => sum + item.decodedBytes,
-        0,
+        data.byteLength,
       ) > SYNTHESIS_BUDGET.decodedBytes
     )
       throw new Error("活动音源采样超过 256 MiB 解码预算");
+    group.decoded.add(sample);
+    group.decodedBytes += data.byteLength;
   }
   private event(item: Scheduled) {
     const event = item.event,
@@ -409,8 +452,11 @@ export class IndependentSynthesizer {
     if (!route) return;
     const synth = route.group.synth;
     if (event.type === "note") {
-      if (item.off) synth.noteOff(event.channel, event.key);
-      else {
+      if (item.attack) {
+        // SpessaSynth releases same-key voices in attack order. An attack
+        // skipped by a seek has no voice and must not release a later one.
+        if (item.attack.time >= this.replayStart) synth.noteOff(event.channel, event.key);
+      } else {
         for (const voice of synth.midiChannels[
           event.channel
         ].preset?.getVoiceParameters(event.key, event.velocity) ?? [])
@@ -435,7 +481,12 @@ export class IndependentSynthesizer {
         );
     } else synth.pitchWheel(event.channel, event.value, event.key);
   }
-  private resetAt(position: number) {
+  private resetClock(position: number, rate: number) {
+    this.songPosition = this.clockOrigin = position;
+    this.clockFrames = 0;
+    this.clockRate = rate;
+  }
+  private resetAt(position: number, rate: number, overrun = 0) {
     for (const group of this.groups.values()) {
       group.synth.stopAllChannels(true);
       group.synth.reset();
@@ -443,67 +494,57 @@ export class IndependentSynthesizer {
     this.configureChannels();
     // Restore controls first; active held notes are then rendered from their actual
     // onset, so seeking into a sustain does not retrigger its attack at the cursor.
-    const active = this.scheduled.filter(
-      (item) =>
-        !item.off &&
-        item.event.type === "note" &&
-        item.time < position &&
-        tickToMilliseconds(this.plan!.tempos, item.event.endTick) > position,
-    );
-    const from = Math.min(position, ...active.map((item) => item.time));
-    this.eventIndex = 0;
-    while (
-      this.eventIndex < this.scheduled.length &&
-      this.scheduled[this.eventIndex].time < from
-    ) {
-      const item = this.scheduled[this.eventIndex++];
-      if (item.event.type !== "note") this.event(item);
+    const release = this.releases[timeIndex(this.releases, position, "after")];
+    const from = Math.min(position, release?.attack?.time ?? position);
+    this.replayStart = from;
+    this.eventIndex = timeIndex(this.scheduled, from, "atOrAfter");
+    for (const control of this.controls) {
+      if (control.time >= from) break;
+      this.event(control);
     }
-    this.songPosition = from;
-    this.clickIndex = 0;
-    while (
-      this.clickIndex + 1 < this.clickTimes.length &&
-      this.clickTimes[this.clickIndex + 1].time <= from
-    )
-      this.clickIndex++;
-    const l = new Float32Array(128),
-      r = new Float32Array(128);
-    while (this.songPosition + 0.001 < position) {
-      const frames = Math.min(
-        128,
-        Math.max(
-          1,
-          Math.ceil(((position - this.songPosition) * this.sampleRate) / 1000),
-        ),
-      );
-      this.renderMusic(l, r, 0, frames, 1, position);
+    this.clickIndex = Math.max(0, timeIndex(this.clickTimes, position, "after") - 1);
+    if (from < position) {
+      this.resetClock(from, rate);
+      // Compute the frame count once. Rounding from the accumulated clock
+      // at each block can shift a seek by a sample, especially at slow speeds.
+      const frames = ceilFrame(((position - from) * this.sampleRate) / (1000 * rate));
+      this.renderMusic(frames, position);
     }
-    this.songPosition = position;
+    this.resetClock(position + overrun, rate);
   }
   async start(playback: PlaybackRequest) {
     if (!this.plan || !this.configuration || this.groups.size === 0)
       throw new Error("音源尚未准备完成");
     if (!(playback.speed >= 25 && playback.speed <= 200))
       throw new Error("播放速度须为 25–200%");
+    if (!Number.isFinite(playback.position)) throw new Error("定位时间无效");
+    validatePlaybackLoop(playback.loop, this.plan.duration);
     this.playback = undefined;
     const start = playback.loop
-      ? Math.max(
-          playback.loop[0],
-          Math.min(playback.position, playback.loop[1]),
-        )
+      ? playback.position >= playback.loop[1]
+        ? playback.loop[0]
+        : Math.max(playback.loop[0], playback.position)
       : Math.min(this.plan.duration, Math.max(0, playback.position));
-    this.resetAt(start);
-    this.countDuration = this.countRemaining = 0;
+    this.resetAt(start, playback.speed / 100);
+    this.countFrames = this.countOffset = 0;
     if (playback.countIn) {
       if (this.configuration.countSamples.length !== 8)
         throw new Error("数字预备拍需要八份已授权的 WAV 采样");
-      const generation = this.generation;
-      this.counts = await Promise.all(
-        this.configuration.countSamples.map(async (url) =>
-          decodeCountSample(await this.bytes(url)),
-        ),
-      );
-      if (generation !== this.generation) throw new Error("预备拍准备已取消");
+      if (!this.counts.length) {
+        const generation = this.generation;
+        try {
+          const urls = this.configuration.countSamples;
+          const buffers = await Promise.all(urls.map((url) => this.bytes(url)));
+          if (generation !== this.generation) throw new Error("预备拍准备已取消");
+          this.counts = buffers.map((bytes, index) => ({
+            url: urls[index],
+            ...decodeCountSample(bytes),
+          }));
+        } catch (error) {
+          if (generation === this.generation) this.cancelPreparation();
+          throw error;
+        }
+      }
       const bar =
         this.plan.bars.find((bar) => start >= bar.start && start < bar.end) ??
         this.plan.bars[0];
@@ -512,21 +553,20 @@ export class IndependentSynthesizer {
         [...this.plan.tempos]
           .reverse()
           .find((tempo) => tempo.milliseconds <= start)?.bpm ?? 120;
-      this.countStep =
-        ((((60000 / tempo) * 4) / (bar?.denominator ?? 4)) * 100) /
-        playback.speed;
-      this.countDuration = this.countRemaining = beats * this.countStep;
+      // Round the total once. Subtracting a floating duration every render
+      // block can otherwise add a sample and move the first downbeat.
+      this.framesPerCount = (this.sampleRate * 60 * 4 * 100) /
+        (tempo * (bar?.denominator ?? 4) * playback.speed);
+      this.countFrames = ceilFrame(beats * this.framesPerCount);
     }
     this.playback = playback;
   }
   private renderMusic(
-    left: Float32Array,
-    right: Float32Array,
-    offset: number,
     frames: number,
-    rate: number,
     end: number,
+    output?: { left: Float32Array; right: Float32Array; offset: number },
   ) {
+    const rate = this.clockRate;
     let written = 0;
     while (written < frames) {
       while (
@@ -541,40 +581,44 @@ export class IndependentSynthesizer {
       const step = Math.min(
         128,
         frames - written,
-        Math.max(
-          1,
-          Math.ceil(
-            ((until - this.songPosition) * this.sampleRate) / (1000 * rate),
-          ),
-        ),
+        Math.max(1, ceilFrame(((until - this.songPosition) * this.sampleRate) / (1000 * rate))),
       );
       const mixedL = this.mixedLeft,
         mixedR = this.mixedRight;
-      mixedL.fill(0, 0, step);
-      mixedR.fill(0, 0, step);
+      if (output) {
+        mixedL.fill(0, 0, step);
+        mixedR.fill(0, 0, step);
+      }
       for (const group of this.groups.values()) {
         const l = group.left,
           r = group.right;
         l.fill(0, 0, step);
         r.fill(0, 0, step);
         group.synth.process(l, r, 0, step);
+        if (!output) continue;
         for (let i = 0; i < step; i++) {
           mixedL[i] += l[i];
           mixedR[i] += r[i];
         }
       }
-      for (let i = 0; i < step; i++) {
-        const click = this.playback?.metronome
-          ? this.clickAt(
-              this.songPosition + (i * 1000 * rate) / this.sampleRate,
-              rate,
-            )
-          : 0;
-        left[offset + written + i] = mixedL[i] + click;
-        right[offset + written + i] = mixedR[i] + click;
+      if (output) {
+        const { left, right, offset } = output;
+        for (let i = 0; i < step; i++) {
+          const click = this.playback?.metronome
+            ? this.clickAt(
+                this.songPosition + (i * 1000 * rate) / this.sampleRate,
+                rate,
+              )
+            : 0;
+          left[offset + written + i] = mixedL[i] + click;
+          right[offset + written + i] = mixedR[i] + click;
+        }
       }
       written += step;
-      this.songPosition += (step * 1000 * rate) / this.sampleRate;
+      // Derive time from the integer frame count. Repeatedly adding small
+      // fractional milliseconds can stretch a 30 s render by a whole frame.
+      this.clockFrames += step;
+      this.songPosition = this.clockOrigin + (this.clockFrames * 1000 * rate) / this.sampleRate;
     }
   }
   private clickAt(time: number, rate: number) {
@@ -600,62 +644,48 @@ export class IndependentSynthesizer {
       throw new Error("PCM 请求超出有界缓冲区");
     const left = new Float32Array(frames),
       right = new Float32Array(frames);
-    const rate = this.playback.speed / 100;
-    let offset = 0,
-      finished = false;
+    const rate = this.clockRate;
+    const loop = this.playback.loop;
+    const end = loop?.[1] ?? this.plan.duration;
+    let offset = 0;
     while (offset < frames) {
-      if (this.countRemaining > 0) {
-        const step = Math.min(
-          frames - offset,
-          Math.ceil((this.countRemaining * this.sampleRate) / 1000),
-        );
+      if (this.countOffset < this.countFrames) {
+        const step = Math.min(frames - offset, this.countFrames - this.countOffset);
         for (let i = 0; i < step; i++) {
-          const elapsed =
-            this.countDuration -
-            this.countRemaining +
-            (i * 1000) / this.sampleRate;
-          const index = Math.floor(elapsed / this.countStep) % 8,
-            sample = this.counts[index];
-          const position = Math.floor(
-            ((elapsed % this.countStep) * sample.sampleRate) / 1000,
-          );
+          const elapsed = this.countOffset + i;
+          const beat = Math.floor((elapsed + FRAME_EPSILON) / this.framesPerCount);
+          const sample = this.counts[beat % 8];
+          const local = Math.max(0, elapsed - beat * this.framesPerCount);
+          const position = Math.floor(local * sample.sampleRate / this.sampleRate);
           left[offset + i] = right[offset + i] =
             (sample.data[position] ?? 0) * 0.7;
         }
-        this.countRemaining = Math.max(
-          0,
-          this.countRemaining - (step * 1000) / this.sampleRate,
-        );
+        this.countOffset += step;
         offset += step;
         continue;
       }
-      const end = this.playback.loop?.[1] ?? this.plan.duration;
-      if (this.songPosition >= end - 0.00001) {
-        if (this.playback.loop) {
-          this.resetAt(this.playback.loop[0]);
-          continue;
-        }
-        finished = true;
-        break;
-      }
+      if (!loop && this.songPosition >= end - 0.00001) break;
       const step = Math.min(
         frames - offset,
-        Math.max(
-          1,
-          Math.ceil(
-            ((end - this.songPosition) * this.sampleRate) / (1000 * rate),
-          ),
-        ),
+        Math.max(1, ceilFrame(((end - this.songPosition) * this.sampleRate) / (1000 * rate))),
       );
-      this.renderMusic(left, right, offset, step, rate, end);
+      this.renderMusic(step, end, { left, right, offset });
       offset += step;
+      if (loop && this.songPosition >= end - 0.00001) {
+        // Loop duration rarely spans a whole number of output frames. Carry
+        // the fractional overrun so it cannot accumulate against the cursor.
+        const overrun = Math.max(0, this.songPosition - end) % (end - loop[0]);
+        this.resetAt(loop[0], rate, overrun);
+      }
     }
+    // The worklet consumes the view's length. Do not queue another silent
+    // block for an exact boundary, or pad a partial block to the request size.
     return {
-      left,
-      right,
-      finished,
+      left: offset === frames ? left : left.subarray(0, offset),
+      right: offset === frames ? right : right.subarray(0, offset),
+      finished: !loop && this.countOffset === this.countFrames && this.songPosition >= end - 0.00001,
       songPosition: this.songPosition,
-      countInMilliseconds: this.countDuration,
+      countInMilliseconds: this.countFrames * 1000 / this.sampleRate,
     };
   }
   /** Drain note releases and effects after the written timeline without restarting notes. */
@@ -663,7 +693,8 @@ export class IndependentSynthesizer {
     if (!this.playback || !this.plan) throw new Error("尚未开始播放");
     if (!Number.isInteger(frames) || frames < 1 || frames > 16384) throw new Error("PCM 请求超出有界缓冲区");
     const left = new Float32Array(frames), right = new Float32Array(frames);
-    this.renderMusic(left, right, 0, frames, 1, Infinity);
+    if (this.clockRate !== 1) this.resetClock(this.songPosition, 1);
+    this.renderMusic(frames, Infinity, { left, right, offset: 0 });
     return { left, right };
   }
   stop() {
@@ -678,6 +709,8 @@ export class IndependentSynthesizer {
     this.groups.clear();
     this.routes.clear();
     this.cache.clear();
+    this.configuration = undefined;
+    this.hashes = new WeakMap();
     this.counts = [];
   }
 }

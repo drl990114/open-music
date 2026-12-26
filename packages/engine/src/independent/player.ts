@@ -95,6 +95,7 @@ export function createIndependentScorePlayer(
     cursor: audio.cursor,
     duration: audio.duration,
     playing: audio.playing,
+    starting: audio.starting,
     speed: audio.speed,
     scoreSpeed: audio.scoreSpeed,
     speedIsLoopOnly: audio.speedIsLoopOnly,
@@ -287,7 +288,11 @@ export function createIndependentScorePlayer(
       const visible = retained
         ? allTracks.filter(id => fullTrackIds.includes(id))
         : initialView?.scoreView === "full" ? visibleTrackIds(next.song, initialView.visibleTrackIds) : allTracks;
-      audio.pause();
+      // setSong pauses the previous transport synchronously, then installs
+      // the new mix before awaiting compilation. Publish the new editor only
+      // after that reset, so subscribers never see a different song's mix.
+      const loadingSong = retained ? undefined : audio.setSong(next.song);
+      if (retained) audio.pause();
       rendering?.abort();
       editor = next;
       session++;
@@ -306,7 +311,7 @@ export function createIndependentScorePlayer(
       events.emit("selection", undefined);
       update();
       const results = await Promise.allSettled([
-        (retained ? audio.updateSong(next.song, { session: next.id }) : audio.setSong(next.song)).then(async () => {
+        (loadingSong ?? audio.updateSong(next.song, { session: next.id })).then(async () => {
           if (editor !== next || disposed) return;
           await audio.selectTrack(trackId, scoreView !== "full");
           // Recompile the new timeline without opening/resuming audio; this also
