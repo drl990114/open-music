@@ -147,7 +147,12 @@ export function Home({ projects, projectHints, pins, onPinProject, profiles, set
         <form className="om-home-composer" onSubmit={event => { event.preventDefault(); start(); }}>
           <div className="om-home-input-surface">
             <label className="om-sr-only" htmlFor="music-idea">{t('描述音乐想法', 'Describe your music')}</label>
-            <Textarea variant="inline" ref={input} id="music-idea" value={brief} disabled={disabled} aria-invalid={overLimit || undefined} aria-describedby="home-brief-help" onChange={event => { setBrief(event.target.value); setPreviousIdea(undefined); setIdeaNotice(''); }} placeholder={t('写下风格、乐器，或你脑海里的那段旋律…', 'Describe a style, an instrument or the melody in your head…')} rows={2} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); start(); } }} />
+            <Textarea variant="inline" ref={input} id="music-idea" value={brief} disabled={disabled} aria-invalid={overLimit || undefined} aria-describedby="home-brief-help" onChange={event => { setBrief(event.target.value); setPreviousIdea(undefined); setIdeaNotice(''); }} placeholder={t('写下风格、乐器，或你脑海里的那段旋律…', 'Describe a style, an instrument or the melody in your head…')} rows={2} onKeyDown={event => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || event.key !== 'Enter'
+                || event.metaKey === event.ctrlKey || event.altKey || event.shiftKey) return;
+              event.preventDefault();
+              if (!event.repeat) start();
+            }} />
             <div className="om-home-composer-footer">
               <Button disabled={disabled} aria-expanded={showIdeas} aria-controls="home-ideas" onClick={() => setShowIdeas(value => !value)}>
                 <Sparkles size={14} />{t('示例与提纲', 'Ideas and outline')}<ChevronDown size={13} />

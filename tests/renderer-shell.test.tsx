@@ -217,6 +217,10 @@ it('retains a cancelled creation draft and blocks closing, edits and duplicate s
   expect(document.querySelector('[role=dialog]')).toBeNull();
   await key('n', { ctrlKey: true });
   await input('[role=dialog] input', 'Unfinished melody');
+  expect(document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')?.hasAttribute('maxlength')).toBe(false);
+  await input('[role=dialog] textarea', 'x'.repeat(16001));
+  expect(document.querySelector<HTMLButtonElement>('[role=dialog] button[type=submit]')!.disabled).toBe(true);
+  expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toContain('16,000');
   await input('[role=dialog] textarea', 'Keep the handwritten brief.');
   await key('Escape');
   await key('n', { ctrlKey: true });

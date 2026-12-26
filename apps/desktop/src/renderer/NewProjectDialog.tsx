@@ -29,7 +29,7 @@ export function NewProjectDialog({ template, title, constraints, busy, error, t,
           </label>
           <label className="om-field">
             <span>{briefLabel}<small id="new-brief-help">{constraints.length.toLocaleString()} / 16,000</small></span>
-            <Textarea rows={4} aria-label={briefLabel} value={constraints} maxLength={HOME_BRIEF_LIMIT}
+            <Textarea rows={4} aria-label={briefLabel} value={constraints}
               onChange={event => onConstraints(event.target.value)} aria-describedby="new-brief-help new-brief-next"
               aria-invalid={constraints.length > HOME_BRIEF_LIMIT || undefined}
               placeholder={t('写下风格、情绪、调性或演奏难度…', 'Describe the style, mood, key or playing difficulty…')} />
@@ -38,7 +38,9 @@ export function NewProjectDialog({ template, title, constraints, busy, error, t,
         <div className="om-create-next">
           <strong className="om-template-preview"><Instrument size={16} aria-hidden="true" />{templatePreview}</strong>
           <p id="new-brief-next">{t('可以直接打开空白曲谱，也可以在助手里调整乐器和风格。发送说明后，第一版曲谱会自动打开供你试听。', 'Open a blank score or adjust the instruments and style in the assistant. Send your brief to hear the first draft.')}</p>
-          {constraints.length > 8000 && <p className="om-create-warning" role="status">{t('创作说明会完整保留。发送对话请求前，请将草稿精简到 8,000 个字符以内。', 'The full brief is saved with the project. Shorten the message draft to 8,000 characters before sending it.')}</p>}
+          {constraints.length > HOME_BRIEF_LIMIT
+            ? <p className="om-error" role="alert">{t('请将创作说明精简至 16,000 个字符以内。', 'Shorten the brief to 16,000 characters or fewer.')}</p>
+            : constraints.length > 8000 && <p className="om-create-warning" role="status">{t('创作说明会完整保留。发送对话请求前，请将草稿精简到 8,000 个字符以内。', 'The full brief is saved with the project. Shorten the message draft to 8,000 characters before sending it.')}</p>}
         </div>
       </div>
       {error && <p className="om-error" role="alert">{localizeDiagnostic(error, t)}</p>}

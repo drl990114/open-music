@@ -143,6 +143,9 @@ it('does not submit the IME compatibility key event when isComposing is false', 
   const textarea = container.querySelector('textarea')!;
   await input(textarea, 'A quiet melody');
   await act(async () => textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, ctrlKey: true, isComposing: false, bubbles: true })));
+  for (const options of [{ repeat: true }, { altKey: true }, { shiftKey: true }, { metaKey: true }]) {
+    await act(async () => textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, ...options, bubbles: true })));
+  }
   expect(onStart).not.toHaveBeenCalled();
   expect(textarea.value).toBe('A quiet melody');
 });
