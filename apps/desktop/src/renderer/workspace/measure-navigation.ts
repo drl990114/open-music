@@ -15,7 +15,16 @@ export function practiceTrackLabels(parts: SongDocument['parts'], t: Translate) 
 
 // Displayed measure numbers are one-based, independent of playback repeats.
 export function parseMeasureRange(value: string, partId: number, count: number): ScoreContextSelection | undefined {
-  const match = /^(\d+)(?:\s*[-–—~至]\s*(\d+))?$/.exec(value.normalize('NFKC').trim());
+  // Reject a long paste as a whole. Truncation could turn 1–12 into 1–1.
+  if (value.length > 32 || /[\r\n]/.test(value)) return;
+  // Only fold full-width ASCII. NFKC also changes e.g. 1² into measure 12.
+  const input = value.replace(/[！-～]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0)).trim();
+  // Accept a copied range label, never infer a range from arbitrary prose or a track name.
+  const numbers = /^(?:第\s*)?(.+?)\s*小节$/.exec(input)?.[1]
+    ?? /^(?:measures?|bars?)\s+(.+)$/i.exec(input)?.[1]
+    ?? /^(.+?)\s+(?:measures?|bars?)$/i.exec(input)?.[1]
+    ?? input;
+  const match = /^(\d+)(?:\s*[-–—~至]\s*(\d+))?$/.exec(numbers);
   if (!match) return;
   const first = Number(match[1]);
   const last = Number(match[2] ?? match[1]);
