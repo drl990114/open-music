@@ -353,6 +353,7 @@ export function createShell(
     }
   };
   const fail = (error: unknown) => {
+    if (abort.signal.aborted) return;
     lastError = error instanceof Error ? error.message : String(error);
     renderError(lastError, true);
   };

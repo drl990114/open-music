@@ -145,6 +145,8 @@ export const en = {
   谱面缩放: "Score zoom",
   跟随播放: "Follow playback",
   播放: "Play",
+  取消播放: "Cancel playback",
+  "正在准备播放…": "Preparing playback…",
   暂停: "Pause",
   正在铺开谱面: "Opening the score",
   "稍等片刻，让音乐准备就绪。": "Just a moment while the music gets ready.",
@@ -224,6 +226,7 @@ export const en = {
   "播放输出：{{level}}": "Playback output: {{level}}",
   "{{position}}，共 {{duration}}": "{{position}} of {{duration}}",
   "正在准备谱面…": "Preparing the score…",
+  "请先定位到曲末之前，再设 A。": "Seek back from the end of the score before setting A.",
   "循环终点需要晚于起点。先定位到后面的音符，再设 B。":
     "The loop end must come after the start. Seek to a later note, then set B.",
   "FreePats · 清音电吉他": "FreePats · Clean electric guitar",

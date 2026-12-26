@@ -17,6 +17,8 @@ export interface PlayerRecordingPlayback {
     available: boolean;
     mode: "recording" | "score";
     playing: boolean;
+    /** A user-initiated request, distinct from resolving recording metadata. */
+    starting?: boolean;
     loading: boolean;
     position: number;
     duration: number;
@@ -37,6 +39,8 @@ export interface PlayerHost {
   trackPreferences?: TrackPreferences;
   /** Unmodified character keys on a focused score with a selected passage. */
   onScoreShortcut?(key: string): boolean;
+  /** The transport cancelled an outstanding score playback request. */
+  onPlaybackCancel?(): void;
   recording?: PlayerRecordingPlayback;
   mountRecordingView?(container: HTMLElement): void;
   beforeLoad?(): Promise<void>;

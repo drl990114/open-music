@@ -10,6 +10,12 @@ import { time, type PlayerShell } from "./shell";
 import { setSelectValue } from "./select";
 import { translateDiagnostic } from "../i18n";
 
+function loopTime(milliseconds: number) {
+  const rounded = Math.round(milliseconds);
+  const fraction = rounded % 1000;
+  return time(rounded) + (fraction ? "." + String(fraction).padStart(3, "0").replace(/0+$/, "") : "");
+}
+
 export function bindPlayback(
   shell: PlayerShell,
   player: ScorePlayer,
@@ -20,7 +26,17 @@ export function bindPlayback(
   const { t } = i18n;
   let loopA: number | null = null;
   let scrubbing = false;
+  let canceledScrub = false;
   let pointerFrame: number | undefined;
+  const cancelFrame = () => {
+    if (pointerFrame !== undefined) window.cancelAnimationFrame(pointerFrame);
+    pointerFrame = undefined;
+  };
+  const cancelScrub = () => {
+    cancelFrame();
+    if (scrubbing) canceledScrub = true;
+    scrubbing = false;
+  };
   let inRecordingMode = false;
   const seek = element<HTMLInputElement>("seek");
   const meter = element<HTMLMeterElement>("output-level");
@@ -35,7 +51,7 @@ export function bindPlayback(
     return state?.available && state.mode === "recording" ? state : undefined;
   };
   const canPlay = (state = player.getState(), original = activeRecording()) =>
-    original ? original.playing || !original.loading : !!state.song && state.phase !== "loading";
+    original ? original.playing || !!original.starting || !original.loading : !!state.song && state.phase !== "loading";
   const canSeek = (state = player.getState(), original = activeRecording()) =>
     original ? original.duration > 0 : !!state.song;
   const seekPlayback = (value: number) =>
@@ -54,15 +70,16 @@ export function bindPlayback(
       };
     }
     const now = performance.now();
-    if (forced || now - meterAt >= 50) {
+    if (forced || now - meterAt >= 50 || (position.outputLevel === 0 && meter.value > -60)) {
       meterAt = now;
-      meter.value =
+      const decibels =
         position.outputLevel > 0
           ? Math.max(
               -60,
               Math.min(0, 20 * Math.log10(position.outputLevel)),
             )
           : -60;
+      if (meter.value !== decibels) meter.value = decibels;
       const key = `${i18n.locale}:${meter.value <= -60 ? "silent" : Math.round(meter.value)}`;
       if (key !== meterLabelKey) {
         meterLabelKey = key;
@@ -102,7 +119,7 @@ export function bindPlayback(
       setSelectValue(sourceSelect, recordingMode ? "recording" : "score");
       if (recordingMode !== inRecordingMode) {
         inRecordingMode = recordingMode;
-        scrubbing = false;
+        cancelScrub();
         if (recordingPane) {
           recordingPane.hidden = !recordingMode;
           element("viewport").inert = recordingMode;
@@ -116,10 +133,11 @@ export function bindPlayback(
       }
     }
     const playing = original?.playing ?? state.playing;
-    const loading = original?.loading ?? state.phase === "loading";
-    const action = t(playing ? "暂停" : "播放");
+    const starting = original ? original.starting : state.starting;
+    const loading = original?.loading ?? (!!starting || state.phase === "loading");
+    const action = t(playing ? "暂停" : starting ? "取消播放" : "播放");
     const play = element<HTMLButtonElement>("play");
-    updateButton(play, action, playing ? "pause" : "play");
+    updateButton(play, action, playing ? "pause" : starting ? "close" : "play");
     play.setAttribute("aria-busy", String(loading));
     play.setAttribute("aria-keyshortcuts", "Space");
     play.dataset.tooltip = t("{{action}}（Space）", { action });
@@ -132,11 +150,11 @@ export function bindPlayback(
   const refreshLoop = (state = player.getState()) => {
     const loop = state.position.loopEnd > state.position.loopStart;
     element("loop-times").textContent = loop
-      ? time(state.position.loopStart) +
+      ? loopTime(state.position.loopStart) +
         " — " +
-        time(state.position.loopEnd)
+        loopTime(state.position.loopEnd)
       : loopA !== null
-        ? "A " + time(loopA)
+        ? "A " + loopTime(loopA)
         : t("未设置循环");
     element("loop-a").setAttribute(
       "aria-pressed",
@@ -166,6 +184,10 @@ export function bindPlayback(
     ].join(" · ");
   };
   const refreshState = (state: PlayerState) => {
+    if (state.phase === "loading") {
+      loopA = null;
+      cancelScrub();
+    }
     element("score-placeholder").hidden = !!state.song;
     if (!state.song && state.phase === "loading") {
       element("score-placeholder").querySelector(
@@ -230,29 +252,52 @@ export function bindPlayback(
     shell.clearError();
     const original = activeRecording();
     if (recording && original) {
-      if (original.playing) recording.pause();
+      if (original.playing || original.starting) recording.pause();
       else void recording.play().catch(fail);
-    } else if (player.getState().playing) player.pause();
-    else void player.play().catch(fail);
+    } else {
+      const state = player.getState();
+      if (state.playing || state.starting) {
+        player.pause();
+        if (state.starting) host?.onPlaybackCancel?.();
+      } else void player.play().catch(fail);
+    }
   };
   listen("play", "click", playPause);
   listen("rewind", "click", () => {
     void seekPlayback(0).catch(fail);
   });
   listen("seek", "pointerdown", () => {
+    cancelFrame();
+    canceledScrub = false;
     scrubbing = true;
   });
+  listen("seek", "keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && scrubbing) {
+      event.preventDefault();
+      cancelScrub();
+      refreshPosition();
+    } else if (["Home", "End", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) {
+      canceledScrub = false;
+    }
+  });
   listen("seek", "input", () => {
-    scrubbing = true;
+    if (!canceledScrub) scrubbing = true;
     refreshPosition();
   });
   listen("seek", "change", () => {
+    cancelFrame();
+    if (canceledScrub) {
+      canceledScrub = false;
+      refreshPosition();
+      return;
+    }
     const value = Number(seek.value);
     scrubbing = false;
     void seekPlayback(value).catch(fail).finally(refreshPosition);
   });
   const stopPreview = () => {
-    scrubbing = false;
+    cancelScrub();
     refreshPosition();
   };
   listen("seek", "blur", stopPreview);
@@ -260,8 +305,12 @@ export function bindPlayback(
   window.addEventListener(
     "pointerup",
     () => {
-      if (scrubbing)
-        pointerFrame = window.requestAnimationFrame(stopPreview);
+      cancelFrame();
+      if (scrubbing) pointerFrame = window.requestAnimationFrame(() => {
+        pointerFrame = undefined;
+        scrubbing = false;
+        refreshPosition();
+      });
     },
     { signal },
   );
@@ -305,7 +354,13 @@ export function bindPlayback(
       .catch(fail);
   });
   listen("loop-a", "click", () => {
-    loopA = player.getState().cursor;
+    const { cursor, duration } = player.getState();
+    if (duration > 0 && cursor >= duration) {
+      fail(new Error("请先定位到曲末之前，再设 A。"));
+      return;
+    }
+    shell.clearError();
+    loopA = cursor;
     // Selecting a new A starts a new range, even if a previous loop was active.
     void player
       .configure({ loop: null })
@@ -356,7 +411,7 @@ export function bindPlayback(
   return {
     reset: () => {
       loopA = null;
-      scrubbing = false;
+      cancelScrub();
     },
     destroy: () => {
       offKeys();
@@ -364,8 +419,7 @@ export function bindPlayback(
       offState();
       offPosition();
       offRecording?.();
-      if (pointerFrame !== undefined)
-        window.cancelAnimationFrame(pointerFrame);
+      cancelFrame();
     },
   };
 }

@@ -511,6 +511,65 @@ describe("independent SDK with the selectable player UI", () => {
     expect(mountRoot.querySelector("#mobile-soundfont")).not.toBeNull();
   });
 
+  it("releases subscriptions if a host rejects the mounted player during onReady", async () => {
+    const { player, root } = await fixture({ load: false });
+    const mountRoot = document.createElement("div");
+    root.after(mountRoot);
+    const offRecording = vi.fn();
+    const onError = vi.fn();
+    const previous = Reflect.get(window, "openMusicPlayer");
+    const rejection = new Error("host declined");
+    const mounted = mountPlayer(mountRoot, {
+      assets: createIndependentPlayerAssets("/pcm.js"), createPlayer: () => player,
+      host: {
+        recording: {
+          getState: () => ({ available: false, mode: "score", playing: false, loading: false, position: 0, duration: 0 }),
+          subscribe: () => offRecording, select: vi.fn(), play: vi.fn(), pause: vi.fn(), seek: vi.fn(),
+        },
+        onReady() { throw rejection; }, onError,
+      },
+    });
+    cleanup.push(() => { mounted.destroy(); mountRoot.remove(); });
+    await mounted.ready;
+    expect(onError).toHaveBeenCalledExactlyOnceWith(rejection);
+    expect(mountRoot.childElementCount).toBe(0);
+    expect(Reflect.get(window, "openMusicPlayer")).toBe(previous);
+    expect(offRecording).toHaveBeenCalledOnce();
+    mounted.destroy();
+    expect(offRecording).toHaveBeenCalledOnce();
+  });
+
+  it("keeps late failures from writing to a newly mounted shell", async () => {
+    const { root, shell, destroy } = await fixture({ withPlayback: true });
+    await destroy();
+    document.body.append(root);
+    const fresh = createShell(root);
+    cleanup.push(() => { fresh.destroy(); root.remove(); });
+    shell.fail(new Error("previous player"));
+    expect(root.textContent).not.toContain("previous player");
+  });
+
+  it("clears the meter on underflow during the throttle window without rewriting repeated silence", async () => {
+    const { shell, audio } = await fixture({ withPlayback: true });
+    const meter = shell.element<HTMLMeterElement>("output-level");
+    const clock = vi.spyOn(performance, "now").mockReturnValue(500);
+    audio.outputLevel = 0.5;
+    audio.dispatchEvent(new dom.window.Event("change"));
+    expect(meter.value).toBeCloseTo(-6.02, 2);
+    const write = vi.spyOn(meter, "value", "set");
+    clock.mockReturnValue(501);
+    audio.outputLevel = 0;
+    audio.dispatchEvent(new dom.window.Event("position"));
+    expect(meter.value).toBe(-60);
+    clock.mockReturnValue(570);
+    audio.dispatchEvent(new dom.window.Event("position"));
+    expect(write).toHaveBeenCalledExactlyOnceWith(-60);
+    clock.mockReturnValue(630);
+    audio.outputLevel = 0.25;
+    audio.dispatchEvent(new dom.window.Event("position"));
+    expect(meter.value).toBeCloseTo(-12.04, 2);
+  });
+
   it("uses the original recording for the existing transport and preserves the score preview", async () => {
     const listeners = new Set<() => void>();
     const state: ReturnType<PlayerRecordingPlayback["getState"]> = {
@@ -571,6 +630,9 @@ describe("independent SDK with the selectable player UI", () => {
     expect(recording.seek).toHaveBeenLastCalledWith(0);
     expect(audio.seek).not.toHaveBeenCalled();
 
+    seek.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+    seek.value = "9800";
+    seek.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     selector.value = "score";
     selector.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(recording.select).toHaveBeenLastCalledWith("score");
@@ -578,6 +640,10 @@ describe("independent SDK with the selectable player UI", () => {
     expect(scoreViewport.inert).toBe(false);
     expect(shell.element("speed-field").hidden).toBe(false);
     expect(seek.max).toBe("10000");
+    seek.value = "9800";
+    seek.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(audio.seek).not.toHaveBeenCalled();
+    expect(seek.value).toBe("0");
     shell.element("play").click();
     await settle();
     expect(audio.play).toHaveBeenCalledOnce();
@@ -675,6 +741,66 @@ describe("independent SDK with the selectable player UI", () => {
       expect(shell.element("speed-trigger").textContent).toBe(percent + "%");
       expect(shell.element("loop-times").textContent).toBe("0:02 — 0:06");
     }
+  });
+
+  it("gives Space to a speed choice or another open dialog and returns pointer focus to the actual score", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    const trigger = shell.element("speed-trigger");
+    trigger.focus();
+    trigger.click();
+    key(trigger, "ArrowUp");
+    key(trigger, " ", { code: "Space" });
+    expect(player.getState().speed).toBe(95);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    const score = shell.element("score");
+    const notation = document.createElement("div");
+    notation.tabIndex = 0;
+    notation.dataset.selectable = "true";
+    score.attachShadow({ mode: "open" }).append(notation);
+    score.focus();
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    document.body.append(menu);
+    expect(key(score, " ", { code: "Space" }).defaultPrevented).toBe(false);
+    expect(audio.play).not.toHaveBeenCalled();
+    menu.remove();
+    shell.element("play").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(score.shadowRoot?.activeElement).toBe(notation);
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a hidden listbox in a retained panel when handling Space on the score", async () => {
+    const { shell, audio } = await fixture({ withPlayback: true });
+    const panel = document.createElement("div");
+    panel.hidden = true;
+    const list = document.createElement("div");
+    list.setAttribute("role", "listbox");
+    panel.append(list);
+    document.body.append(panel);
+    const score = shell.element("score");
+    score.focus();
+    expect(key(score, " ", { code: "Space" }).defaultPrevented).toBe(true);
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a pending scrub with Escape and allows the next gesture to seek", async () => {
+    const { audio, shell } = await fixture({ withPlayback: true });
+    const seek = shell.element<HTMLInputElement>("seek");
+    const drag = () => {
+      seek.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+      seek.value = "7500";
+      seek.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    };
+    drag();
+    expect(key(seek, "Escape").defaultPrevented).toBe(true);
+    expect(seek.value).toBe("0");
+    seek.value = "7800";
+    seek.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    seek.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(audio.seek).not.toHaveBeenCalled();
+    drag();
+    seek.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(audio.seek).toHaveBeenCalledExactlyOnceWith(7500);
   });
 
   it("keeps the open speed menu stable across passage changes and refreshes its scope and language", async () => {
@@ -801,6 +927,46 @@ describe("independent SDK with the selectable player UI", () => {
     score.focus();
     key(score, "[");
     expect(audio.configure).toHaveBeenCalledExactlyOnceWith({ speed: 95 });
+  });
+
+  it("never publishes a new song with the old mix, even on the first loading event", async () => {
+    const { audio, player } = await fixture({ withPlayback: true });
+    audio.mix[0].solo = true;
+    audio.mix[1].muted = true;
+    const mix = audio.mix.map(track => ({ ...track }));
+    await player.replaceDocument({ ...createPlayerFixtureScore(), title: "Revision" });
+    expect(player.getState().mix).toEqual(mix);
+    const captured: typeof mix[] = [];
+    const off = player.on("state", state => {
+      if (state.song?.title === "New song") captured.push(state.mix.map(track => ({ ...track })));
+    });
+    await player.load({ ...createPlayerFixtureScore(), title: "New song" });
+    off();
+    expect(captured.length).toBeGreaterThan(0);
+    expect(captured.every(tracks => tracks.length === 2 && tracks.every(track => !track.muted && !track.solo))).toBe(true);
+  });
+
+  it("clears an unfinished A point on document replacement and keeps short loops legible", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    audio.cursor = 9500;
+    shell.element("loop-a").click();
+    await settle();
+    expect(shell.element("loop-a").getAttribute("aria-pressed")).toBe("true");
+    await player.replaceDocument(createPlayerFixtureScore());
+    expect(shell.element("loop-times").textContent).toBe("未设置循环");
+    audio.cursor = 500;
+    shell.element("loop-b").click();
+    await settle();
+    expect(audio.configure).toHaveBeenLastCalledWith({ loop: [0, 500] });
+    audio.position = { cursor: 0, loopStart: 0, loopEnd: 500 };
+    audio.dispatchEvent(new dom.window.Event("change"));
+    expect(shell.element("loop-times").textContent).toBe("0:00 — 0:00.5");
+    audio.configure.mockClear();
+    audio.cursor = audio.duration;
+    shell.element("loop-a").click();
+    await settle();
+    expect(audio.configure).not.toHaveBeenCalled();
+    expect(shell.element("loop-times").textContent).toBe("0:00 — 0:00.5");
   });
 
   it("clears an active playback loop and accepts manual A/B points through the practice controls", async () => {

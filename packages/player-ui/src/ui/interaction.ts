@@ -113,7 +113,8 @@ export function createPlayerFocus(
       root.isConnected &&
       !root.querySelector('dialog[open], .ui-select[aria-expanded="true"]')
     )
-      (activeViewport?.() ?? score).focus({ preventScroll: true });
+      (activeViewport?.() ?? score.shadowRoot?.querySelector<HTMLElement>('[data-selectable="true"]') ?? score)
+        .focus({ preventScroll: true });
   };
   root.addEventListener(
     "click",

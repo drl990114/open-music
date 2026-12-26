@@ -85,11 +85,6 @@ export function mountPlayer(root: HTMLElement, options: MountPlayerOptions) {
     const offTracks = bindTracks(shell, instance, options.host?.trackPreferences);
     const playback = bindPlayback(shell, instance, options.host);
     const input = bindInput(shell, instance, playback.reset, options);
-    options.host?.onReady?.(instance, {
-      load: input.load,
-      loadSample: input.loadSample,
-      newScore: input.newScore,
-    });
     const debug = {
       ...instance,
       load: input.load,
@@ -136,7 +131,6 @@ export function mountPlayer(root: HTMLElement, options: MountPlayerOptions) {
       },
     };
     const target = window as Window & { openMusicPlayer?: typeof debug };
-    target.openMusicPlayer = debug;
     cleanup = () => {
       input.destroy();
       playback.destroy();
@@ -144,6 +138,21 @@ export function mountPlayer(root: HTMLElement, options: MountPlayerOptions) {
       offError();
       if (target.openMusicPlayer === debug) delete target.openMusicPlayer;
     };
+    // Register teardown before handing control to the host. It may reject
+    // the player or unmount it synchronously during initialization.
+    try {
+      options.host?.onReady?.(instance, {
+        load: input.load,
+        loadSample: input.loadSample,
+        newScore: input.newScore,
+      });
+    } catch (cause) {
+      destroy();
+      options.host?.onError?.(cause);
+      return;
+    }
+    if (disposed) return;
+    target.openMusicPlayer = debug;
     window.addEventListener(
       "pagehide",
       (event) => {
@@ -161,7 +170,8 @@ export function mountPlayer(root: HTMLElement, options: MountPlayerOptions) {
     )
       shell.panels.open("source-dialog", shell.element("open-sources"));
   })().catch((error) => {
-    if (!disposed) shell.fail(error);
+    if (disposed) return;
+    shell.fail(error);
     options.host?.onError?.(error);
   });
   return { destroy, ready };

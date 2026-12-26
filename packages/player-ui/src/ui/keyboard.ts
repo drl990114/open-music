@@ -36,6 +36,9 @@ export function createPlayerKeyboard(
   signal: AbortSignal,
 ) {
   const doc = root.ownerDocument;
+  const hasOpenPanel = () => Array.from(doc.querySelectorAll(
+    'dialog[open], :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([hidden])',
+  )).some(panel => !panel.closest('[hidden], [inert], [aria-hidden="true"], dialog:not([open])'));
   const owner = { root };
   const instances = owners.get(doc) ?? new Set<Owner>();
   owners.set(doc, instances);
@@ -81,10 +84,8 @@ export function createPlayerKeyboard(
       if (event.defaultPrevented || composing(event) || modified(event)) return;
       const target = eventElement(event);
       if (!target || !belongs(target) || isTextInput(target)) return;
+      if (hasOpenPanel() || target.closest('.ui-select[aria-expanded="true"]')) return;
       if (target.closest('#recording-source-trigger, #recording-viewport button, #recording-viewport input')) return;
-      // Track visibility controls use native Space activation in their panel.
-      // Let the checkbox/switch or button handle it without starting playback.
-      if (target.closest('#tracks-dialog[open]') && target.closest('button, input[type="checkbox"], input[type="radio"], summary')) return;
       if (!playback) return;
       spaceOwners.set(doc, owner);
       consume(event);
@@ -139,9 +140,7 @@ export function createPlayerKeyboard(
         return;
       // The document sees the score host for keys originating inside its notation.
       if (event.target === score && doc.activeElement === score && event.key.length === 1) {
-        if (event.repeat || doc.querySelector(
-          'dialog[open], :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([hidden])',
-        )) return;
+        if (event.repeat || hasOpenPanel()) return;
         if (playback.scoreShortcut(event.key)) event.preventDefault();
         return;
       }
