@@ -32,6 +32,31 @@ describe('score context identity', () => {
     expect(resolveScoreContext(source, 'revision', context)).toBeUndefined();
   });
 
+  it('does not accept misleading measure numbers even if the stored IDs are intact', () => {
+    const source = snapshot();
+    const context = captureScoreContext(source, 'revision', { partId: source.song.parts[0]!.partId, startMeasure: 1, endMeasure: 1 })!;
+    for (const mismatch of [{ startMeasure: 1 }, { endMeasure: 3 }, { startMeasure: 1, endMeasure: 1 }, { startMeasure: 1.5 }]) {
+      const saved = { ...context, ...mismatch };
+      expect(resolveScoreContext(source, 'revision', saved)).toBeUndefined();
+      expect(retargetScoreContext(source, 'revision', saved, context.documentHash, new Set())).toEqual(context);
+    }
+  });
+
+  it('keeps blank, duplicated and long track names unambiguous within the attachment schema', () => {
+    const source = snapshot();
+    const first = source.song.parts[0]!;
+    const read = () => captureScoreContext(source, 'revision', { partId: first.partId, startMeasure: 0, endMeasure: 0 })!;
+    first.name = '  ';
+    expect(read().label).toBe('#1');
+    first.name = ' Bass ';
+    source.song.parts.push({ ...first, partId: 100, name: 'Bass' });
+    expect(read().label).toBe('#1 · Bass');
+    first.name = 'a'.repeat(198) + '🎼'.repeat(5);
+    const label = read().label;
+    expect(label).toBe('a'.repeat(198) + '…');
+    expect(label.length).toBeLessThanOrEqual(200);
+  });
+
   it('reattaches a stable passage after AI edits but rejects a new composition with matching IDs', () => {
     const source = snapshot();
     const partId = source.song.parts[0]!.partId;

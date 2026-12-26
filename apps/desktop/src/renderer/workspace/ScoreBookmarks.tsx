@@ -56,7 +56,7 @@ export function BookmarkSelectionButton({ projectId, revisionId, hash, score, ra
   const add = (focusScore: boolean) => {
     if (saved) return;
     if (reason || !revisionId || !items) { onError(reason); return; }
-    const item = captureScoreContext(score, revisionId, range);
+    const item = captureScoreContext(score, revisionId, range, 'bookmark');
     if (!item) { onError(t('当前片段无法保存为书签。', 'This passage cannot be bookmarked.')); return; }
     const result = save([item, ...items]);
     if (result === 'saved' || (result === 'changed' && readScoreBookmarks(projectId)?.some(matches))) {
@@ -209,7 +209,7 @@ export function ScoreBookmarks({ projectId, revisionId, hash, compatibleRevision
   });
   const add = () => {
     if (!canAdd) return;
-    const item = captureScoreContext(score, revisionId, range);
+    const item = captureScoreContext(score, revisionId, range, 'bookmark');
     if (!item) { setError(t('当前片段无法保存为书签。', 'This passage cannot be bookmarked.')); return; }
     if (save([item, ...items])) focusRow(0);
   };

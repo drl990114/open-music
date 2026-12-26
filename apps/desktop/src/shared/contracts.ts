@@ -63,6 +63,10 @@ export type TemplateId = 'piano' | 'guitar' | 'band';
 export interface Project { id: string; title: string; directory: string; createdAt: string; updatedAt: string; currentRevisionId?: string; constraints: string; template: TemplateId; builtinDemo?: string; origin?: 'json' | 'gp' | 'abc' | 'copy' }
 export interface ScoreSnapshot { song: SongDocument; identity?: DocumentIdentity; editorRevision: number; selection?: ScoreSelection }
 export const MAX_PASSAGE_MEASURES = 1024;
+export const MAX_CONTEXT_PASSAGES = 8;
+export const MAX_CONTEXT_LABEL = 200;
+export const DYNAMICS_SHIFTS = [-2, -1, 1, 2] as const;
+export type DynamicsShift = typeof DYNAMICS_SHIFTS[number];
 export interface ScorePassage { partId: string; measureIds: string[] }
 export interface ScoreRevision extends ScoreSnapshot {
   id: string; projectId: string; parentId?: string; createdAt: string;
@@ -71,6 +75,8 @@ export interface ScoreRevision extends ScoreSnapshot {
   musicRunId?: string;
   status: 'candidate' | 'accepted' | 'discarded'; summary: string;
   changedMeasures?: number[]; changedPassages?: ScorePassage[]; runId?: string;
+  /** Non-structural local edit. Part, measure and note IDs survive intact. */
+  dynamicsShift?: DynamicsShift;
 }
 export interface Conversation { id: string; projectId: string; title: string; createdAt: string }
 /** A durable reference to complete measures in one saved score revision. */
@@ -159,6 +165,7 @@ export interface ApiMap {
   'conversations.list': { input: { projectId: string }; output: Conversation[] };
   'conversations.messages': { input: { projectId: string; conversationId: string }; output: Message[] };
   'revisions.get': { input: { projectId: string; revisionId: string }; output: ScoreRevision };
+  'revisions.adjustDynamics': { input: { projectId: string; passage: ScoreContextAttachment; steps: DynamicsShift }; output: ScoreRevision };
   'revisions.adopt': { input: { projectId: string; revisionId: string; expectedCurrentRevisionId?: string; allowStaleBase?: boolean }; output: ScoreRevision };
   'revisions.discard': { input: { projectId: string; revisionId: string }; output: void };
   'revisions.restore': { input: { projectId: string; revisionId: string; expectedCurrentRevisionId?: string }; output: ScoreRevision };
@@ -222,6 +229,7 @@ const routes = {
   'conversations.list': 'backend',
   'conversations.messages': 'backend',
   'revisions.get': 'backend',
+  'revisions.adjustDynamics': 'backend',
   'revisions.adopt': 'backend',
   'revisions.discard': 'backend',
   'revisions.restore': 'backend',

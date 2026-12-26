@@ -126,6 +126,9 @@ export class GenerationManager {
     if (input.baseRevisionId !== undefined && project.currentRevisionId !== input.baseRevisionId) throw new Error('当前作品版本已变化，请重新提交');
     let snapshot: ScoreSnapshot | undefined;
     let request: CompositionRequest | undefined;
+    // Compare against what was submitted. Resolution below refreshes display
+    // labels (e.g. a track name that is no longer unique) for message history.
+    const submittedContext = input.context;
     if (input.kind === 'edit' || input.kind === 'ask') {
       if (!project.currentRevisionId || input.baseRevisionId !== project.currentRevisionId) throw new Error('对话需要当前作品版本，请重新载入曲谱');
       const base = store.require<ScoreRevision>('revision', input.baseRevisionId);
@@ -153,7 +156,7 @@ export class GenerationManager {
       const draft = input.draftId ? store.get<ComposerDraft>('composer-draft', 'current') : undefined;
       // A newer edit has a different token, even if the user typed the same
       // words again. Only consume the draft captured by this submission.
-      if (draft?.id === input.draftId && draft?.kind === input.kind && draft.prompt.trim() === input.prompt.trim() && JSON.stringify(draft.context ?? []) === JSON.stringify(input.context ?? [])) {
+      if (draft?.id === input.draftId && draft?.kind === input.kind && draft.prompt.trim() === input.prompt.trim() && JSON.stringify(draft.context ?? []) === JSON.stringify(submittedContext ?? [])) {
         const execution = draft.execution && { ...draft.execution, editScope: undefined, scope: undefined, scopeEnabled: undefined };
         store.put('composer-draft', 'current', { ...draft, prompt: '', execution, ...(input.context ? { context: [] } : {}) });
       }

@@ -14,7 +14,7 @@ import { Catalog, ProjectStore, atomicFile, now, hashBytes, artifactFilename, ty
 import { GenerationManager, testProvider, type GenerationOptions } from './generation.ts';
 import { RevisionRepository } from './revisions.ts';
 import { MusicManager, testMusicService } from './music.ts';
-import { isBackendMethod, MAX_PASSAGE_MEASURES } from '../shared/contracts.ts';
+import { DYNAMICS_SHIFTS, isBackendMethod, MAX_CONTEXT_LABEL, MAX_CONTEXT_PASSAGES, MAX_PASSAGE_MEASURES } from '../shared/contracts.ts';
 import type { ApiMap, BackendMethod, AppEvent, Artifact, ArtifactFileInfo, ComposerDraft, Conversation, ExportFormat, Message, MixSettings, ProjectDetail, ResolvedMusicService, Run, RunInput, ScoreRevision, ScoreRevisionSummary, ScoreSnapshot, TemplateId, WorkspacePage } from '../shared/contracts.ts';
 import { MUSIC_LYRICS_MAX_LENGTH, MUSIC_STYLE_MAX_LENGTH, normalizeMusicServiceURL } from '../shared/music-service.ts';
 import { createWelcomeScore, WELCOME_SCORE_ID, WELCOME_SCORE_TITLE } from './welcome-score.ts';
@@ -62,8 +62,8 @@ const title = z.string().trim().min(1).max(160);
 const snapshotSchema = z.object({ song: z.unknown(), identity: z.unknown().optional(), editorRevision: z.number().int().min(0), selection: z.unknown().optional() });
 const styleIdSchema = z.string().refine(isMusicStyleId, '请选择支持的音乐风格；自定义风格可写在描述中');
 const instrumentsSchema = z.array(z.string().trim().min(1).max(100)).max(16).refine(names => new Set(names).size === names.length, '不能重复选择同一种乐器');
-const contextAttachmentSchema = z.object({ id: uuid, revisionId: uuid, documentHash: z.string().min(1).max(128), partId: z.string().min(1).max(200), measureIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_PASSAGE_MEASURES), label: z.string().min(1).max(200), startMeasure: z.number().int().min(1), endMeasure: z.number().int().min(1) }).strict();
-const contextAttachmentsSchema = z.array(contextAttachmentSchema).max(8).refine(items => new Set(items.map(item => item.id)).size === items.length, '上下文片段不能重复');
+const contextAttachmentSchema = z.object({ id: uuid, revisionId: uuid, documentHash: z.string().min(1).max(128), partId: z.string().min(1).max(200), measureIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_PASSAGE_MEASURES), label: z.string().min(1).max(MAX_CONTEXT_LABEL), startMeasure: z.number().int().min(1), endMeasure: z.number().int().min(1) }).strict();
+const contextAttachmentsSchema = z.array(contextAttachmentSchema).max(MAX_CONTEXT_PASSAGES).refine(items => new Set(items.map(item => item.id)).size === items.length, '上下文片段不能重复');
 const composerDraftSchema = z.object({ id: uuid, prompt: z.string().max(16000), kind: z.enum(['compose', 'edit', 'ask']), version: z.literal(2).optional(), context: contextAttachmentsSchema.optional(), execution: z.object({ profileId: z.string().min(1).max(160).optional(), durationSeconds: z.number(), difficulty: z.enum(['beginner', 'intermediate', 'advanced']), maxCalls: z.number(), instruments: instrumentsSchema.optional(), styleId: styleIdSchema.optional(), editScope: z.enum(['passages', 'whole']).optional(), scopeEnabled: z.boolean().optional(), scope: z.object({ partId: z.string().min(1).max(200), measureIds: z.array(z.string().min(1).max(200)).max(75000) }).strict().optional() }).strict().optional() }).strict();
 const pageInput = projectInput.extend({ collection: z.enum(['revisions', 'candidates', 'messages', 'runs', 'artifacts']), cursor: pageCursor, limit: pageLimit, query: z.string().max(200).optional(), source: z.enum(['all', 'manual', 'ai', 'import', 'restore', 'generation', 'ai-edit', 'song']).optional(), format: z.enum(['all', 'json', 'gp', 'mid', 'wav']).optional() });
 const revisionProjection = "json_set(json_remove(value,'$.song','$.identity','$.selection','$.editorRevision'),'$.overview',json_object('tracks',json_array_length(value,'$.song.parts'),'measures',(SELECT MAX(json_array_length(part.value,'$.measures')) FROM json_each(records.value,'$.song.parts') AS part)))";
@@ -424,6 +424,10 @@ export async function createBackend(options: BackendOptions) {
     'revisions.get': async (raw) => {
       const input = projectInput.extend({ revisionId: uuid }).parse(raw);
       return catalog.get(input.projectId).require<ScoreRevision>('revision', input.revisionId);
+    },
+    'revisions.adjustDynamics': async (raw) => {
+      const input = projectInput.extend({ passage: contextAttachmentSchema, steps: z.literal(DYNAMICS_SHIFTS) }).strict().parse(raw);
+      return revisions.adjustDynamics(input);
     },
     'revisions.adopt': async (raw) => {
       const input = projectInput.extend({ revisionId: uuid, expectedCurrentRevisionId: uuid.optional(), allowStaleBase: z.boolean().optional() }).parse(raw);

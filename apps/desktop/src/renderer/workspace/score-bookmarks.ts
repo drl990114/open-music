@@ -76,14 +76,13 @@ export function writeScoreBookmarks(projectId: string, items: ScoreBookmark[]) {
 }
 
 export function bookmarkSelection(score: ScoreSnapshot, revisionId: string | undefined, hash: string | undefined, item: ScoreBookmark) {
-  const selection = resolveScoreContext(score, revisionId, item, hash);
-  if (selection && selection.startMeasure + 1 === item.startMeasure && selection.endMeasure + 1 === item.endMeasure) return selection;
+  return resolveScoreContext(score, revisionId, item, hash);
 }
 
 export function bookmarkUpdate(score: ScoreSnapshot, revisionId: string | undefined, hash: string | undefined,
   item: ScoreBookmark, compatibleRevisions: ReadonlySet<string>): ScoreBookmark | undefined {
   // Identical content alone cannot establish that an unrelated revision is the source of a saved bookmark.
   if (!revisionId || !hash || item.revisionId === revisionId || !compatibleRevisions.has(item.revisionId)) return;
-  const target = retargetScoreContext(score, revisionId, item, hash, compatibleRevisions);
+  const target = retargetScoreContext(score, revisionId, item, hash, compatibleRevisions, 'bookmark');
   if (target) return { ...target, name: item.name };
 }

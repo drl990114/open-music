@@ -3,11 +3,13 @@ import { renameSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { documentHash } from '@local-score/score-tools/edits';
+import { ScoreDocumentSession } from '@local-score/engine/document';
+import { resolveSavedPassage } from './score-context.ts';
 import type { ApiMap, Project, ScoreRevision, ScoreSnapshot } from '../shared/contracts.ts';
 import { musicScoreRevisionRecord } from './music.ts';
 import { atomicFile, now, requireId, stageFile, type Catalog, type ProjectStore } from './store.ts';
 
-type RevisionInfo = Pick<ScoreRevision, 'source' | 'status' | 'summary' | 'parentId' | 'runId' | 'musicRunId' | 'changedMeasures' | 'changedPassages'> & { id?: string };
+type RevisionInfo = Pick<ScoreRevision, 'source' | 'status' | 'summary' | 'parentId' | 'runId' | 'musicRunId' | 'changedMeasures' | 'changedPassages' | 'dynamicsShift'> & { id?: string };
 
 function currentMatches(store: ProjectStore, expected: string | undefined) {
   if (store.project().currentRevisionId !== expected) throw new Error('当前曲谱版本已变化，请先保存或重新加载，不能覆盖其他修改');
@@ -93,6 +95,34 @@ export class RevisionRepository {
       this.catalog.event({ type: 'music', projectId: revision.projectId, runId: info.musicRunId, payload: { scoreRevisionId: revision.id } });
     await this.publish(store, project);
     return revision;
+  }
+
+  async adjustDynamics(input: ApiMap['revisions.adjustDynamics']['input']) {
+    const { projectId, passage: reference, steps } = input;
+    const store = this.catalog.get(projectId);
+    currentMatches(store, reference.revisionId);
+    const base = store.require<ScoreRevision>('revision', reference.revisionId);
+    const { partId, passage } = resolveSavedPassage(base, reference);
+    const { startMeasure, endMeasure, measureIds } = passage;
+    const session = new ScoreDocumentSession(base.song, 1, base);
+    session.revision = base.editorRevision;
+    const applied = session.applyTransaction([{
+      selection: { partId, measure: startMeasure - 1, voice: 0, beat: 0, string: 0 },
+      command: { type: 'shiftDynamics', endMeasure: endMeasure - 1, steps },
+    }]);
+    if (!applied) throw new Error('片段没有可调整的起音，或力度已到极限。请更换片段或方向。');
+
+    const changed = new Set(session.lastChange!.changedMeasureIds);
+    const range = startMeasure === endMeasure ? String(startMeasure) : `${startMeasure}–${endMeasure}`;
+    return this.write(store, {
+      song: session.song, identity: session.identitySnapshot, selection: session.selection, editorRevision: session.revision,
+    }, {
+      status: 'candidate', source: 'manual', parentId: base.id, musicRunId: base.musicRunId, dynamicsShift: steps,
+      summary: `力度 ${steps > 0 ? '+' : ''}${steps} 档 · 第 ${range} 小节 · ${passage.label}`,
+      changedMeasures: measureIds.flatMap((id, offset) => changed.has(id) ? [startMeasure - 1 + offset] : []),
+      // Loop the requested phrase including rests, even when only some bars changed.
+      changedPassages: [{ partId: passage.partId, measureIds }],
+    }, true);
   }
 
   async decide(input: ApiMap['revisions.adopt']['input'], status: 'accepted' | 'discarded') {

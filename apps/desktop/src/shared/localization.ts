@@ -1,6 +1,6 @@
 import { localizeYue2AbcDiagnostic } from '@local-score/importers/yue2-abc-diagnostics';
 import { WELCOME_SCORE_ID, WELCOME_SCORE_TITLE, WELCOME_SCORE_TITLES } from '@local-score/engine/welcome-score-info';
-import type { AppSettings, Project, ScoreRevision } from './contracts';
+import type { AppSettings, DynamicsShift, Project, ScoreRevision } from './contracts';
 
 export type Translate = (zh: string, en: string) => string;
 
@@ -16,6 +16,7 @@ export function translatorFor(language?: AppSettings['language']): Translate {
 // The service persists its original diagnostics so existing histories remain
 // readable. Translate known application copy at the UI boundary.
 const english: Readonly<Record<string, string>> = {
+  'Guitar Pro 导出按拍记录力度。与拍上标记不同的单音力度可通过 MIDI 或 JSON 保留。': 'Guitar Pro export uses one dynamic per beat. Export MIDI or JSON to retain individual note dynamics.',
   'YuE2 歌曲旋律与和弦': 'Melodies and chords from the YuE2 song',
   '此歌曲版本尚无可用的 ABC 曲谱。': 'This song version has no saved ABC score.',
   '成歌文件丢失或完整性校验失败。': 'The saved song file is missing or failed its integrity check.',
@@ -110,6 +111,12 @@ const english: Readonly<Record<string, string>> = {
   '标准 MIDI 每轨共用通道；同轨同时发生的独立推弦与滑音可能与实时试听不同。': 'Standard MIDI uses one channel per track. Simultaneous bends and slides on the same track may sound different from playback.',
   '尾音达到导出上限，较长混响可能被截断。': 'The export reached its tail limit. Longer reverb may be cut short.',
   '创建空白曲谱': 'Created blank score',
+  '片段没有可调整的起音，或力度已到极限。请更换片段或方向。': 'No new notes can change at this level. Try a different passage or direction.',
+  '上下文片段来自其他作品版本，请重新选择后发送': 'This passage belongs to a different revision. Select it again.',
+  '上下文片段不能重复': 'Remove or change duplicate passages before sending.',
+  '上下文音轨已失效，请重新选择': 'This track is no longer available. Select it again.',
+  '上下文小节范围已失效，请重新选择': 'This passage is no longer available. Select it again.',
+  '上下文小节标记与实际范围不一致，请重新选择': 'The measure numbers no longer match the passage. Select it again.',
   'AI 生成候选，等待试听与采用': 'AI candidate ready to review',
   'AI 候选仍有复审建议，请检查并试听': 'The AI candidate has review notes. Inspect the score and listen before applying.',
   'AI 修改候选，原作品保持不变': 'AI edit candidate ready. The current score is unchanged.',
@@ -127,7 +134,19 @@ export function localizeDiagnostic(raw: string, t: Translate): string {
   return t(message, translated).replaceAll('[已隐藏凭据]', t('[已隐藏凭据]', '[credentials redacted]'));
 }
 
+export function dynamicsShiftLabel(steps: DynamicsShift, t: Translate) {
+  const count = Math.abs(steps);
+  return t(`${steps < 0 ? '减弱' : '增强'}${count === 1 ? '一' : '两'}档`,
+    `${steps < 0 ? 'Softer' : 'Louder'} by ${count} ${count === 1 ? 'level' : 'levels'}`);
+}
+
 export function localizeRevision(summary: string, t: Translate): string {
+  const dynamics = summary.match(/^力度 ([+-])([12]) 档 · 第 ([0-9–]+) 小节 · (.*)$/s);
+  if (dynamics) {
+    const [, sign, steps, range, track] = dynamics;
+    const direction = sign === '+' ? 'Louder' : 'Softer';
+    return t(summary, `${direction} by ${steps} ${steps === '1' ? 'level' : 'levels'} · ${range.includes('–') ? 'Bars' : 'Bar'} ${range} · ${track}`);
+  }
   if (summary === '内置示范曲原始版本 · Original demo score') return t('内置示范曲原始版本', 'Original demo score');
   const example = summary.match(/^内置示范曲新版编配 · Updated built-in arrangement · (.*?)( · 待试听，当前修改保持不变 \/ Preview before applying; your edits are kept)?$/);
   if (example) {

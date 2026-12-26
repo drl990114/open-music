@@ -8,6 +8,9 @@ import type { ComposerDraft, ResolvedProvider, ScoreContextAttachment, ScoreRevi
 import type { GenerationCall } from '@local-score/music-generation/model';
 import { createEditContext, documentHash } from '@local-score/score-tools/edits';
 import { scoreFixture } from './score-fixture';
+import { resolveScoreContext } from '../apps/desktop/src/backend/score-context';
+import { localizeRevision } from '../apps/desktop/src/shared/localization';
+import { scoreContextLineage } from '../apps/desktop/src/renderer/score-context';
 
 const directories: string[] = [];
 const backends: Backend[] = [];
@@ -48,6 +51,81 @@ afterEach(async () => {
 });
 
 describe('score context conversation', () => {
+  it('previews a local dynamics edit with stable references and can adopt, restore or discard without a model call', async () => {
+    const { backend, project, base, calls } = await setup();
+    const projectId = project.project.id;
+    const passage = reference(base, 1);
+    const draft: ComposerDraft = { id: randomUUID(), prompt: 'Do not change', kind: 'ask', context: [passage] };
+    await backend.invoke('drafts.save', { projectId, draft });
+    const candidate = await backend.invoke('revisions.adjustDynamics', { projectId, passage: { ...passage, label: 'Wrong name' }, steps: -1 });
+    expect(candidate).toMatchObject({
+      status: 'candidate', parentId: base.id, source: 'manual', dynamicsShift: -1,
+      changedMeasures: [1], changedPassages: [{ partId: passage.partId, measureIds: passage.measureIds }],
+      identity: base.identity, editorRevision: base.editorRevision + 1,
+    });
+    expect(candidate.song.parts[0].measures[0]).toEqual(base.song.parts[0].measures[0]);
+    expect(candidate.song.parts[0].measures[1].voices[0].beats[0].velocity).toBe('mf');
+    expect(localizeRevision(candidate.summary, (_zh, en) => en)).toContain('Bass');
+    expect(localizeRevision(candidate.summary, (_zh, en) => en)).toContain('Softer');
+    const reopened = await backend.invoke('projects.open', { projectId, compact: true });
+    expect(reopened.project.currentRevisionId).toBe(base.id);
+    expect(reopened.revisions).toEqual([base]);
+    expect(reopened.composerDraft).toEqual(draft);
+    expect(reopened.revisionSummaries).toContainEqual(expect.objectContaining({ id: candidate.id, dynamicsShift: -1 }));
+    const second = await backend.invoke('revisions.adjustDynamics', { projectId, passage, steps: 2 });
+    await backend.invoke('revisions.discard', { projectId, revisionId: second.id });
+    const adopted = await backend.invoke('revisions.adopt', { projectId, revisionId: candidate.id, expectedCurrentRevisionId: base.id });
+    expect(scoreContextLineage(adopted.id, [base, adopted])).toContain(base.id);
+    await expect(backend.invoke('revisions.adjustDynamics', { projectId, passage, steps: 1 })).rejects.toThrow('版本已变化');
+    const restored = await backend.invoke('revisions.restore', { projectId, revisionId: base.id, expectedCurrentRevisionId: candidate.id });
+    expect(restored.song).toEqual(base.song);
+    expect(restored.parentId).toBe(candidate.id);
+    const next = await backend.invoke('revisions.adjustDynamics', { projectId, passage: reference(restored, 1), steps: 1 });
+    expect(next.parentId).toBe(restored.id);
+    expect(next.musicRunId).toBe(base.musicRunId);
+    expect(next.song.parts[0].measures[1].voices[0].beats[0].velocity).toBe('ff');
+    expect((await backend.invoke('projects.open', { projectId })).runs).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects stale, shifted, silent and empty local adjustments before saving a candidate', async () => {
+    const song = scoreFixture();
+    for (const beat of song.parts[0].measures[0].voices[0].beats) beat.velocity = 'fff';
+    const { backend, base, context, calls } = await setup(undefined, song);
+    const projectId = base.projectId;
+    for (const passage of [
+      { ...context, documentHash: 'stale' },
+      { ...context, startMeasure: 2, endMeasure: 2 },
+      { ...context, partId: 'foreign' },
+      { ...context, measureIds: [] },
+    ]) await expect(backend.invoke('revisions.adjustDynamics', { projectId, passage, steps: 1 })).rejects.toThrow();
+    await expect(backend.invoke('revisions.adjustDynamics', { projectId, passage: context, steps: 1 })).rejects.toThrow('力度已到极限');
+    await expect(backend.invoke('revisions.adjustDynamics', { projectId, passage: reference(base, 1), steps: 0 })).rejects.toThrow();
+    const after = await backend.invoke('projects.open', { projectId });
+    expect(after.revisions).toEqual([base]);
+    expect(after.project.currentRevisionId).toBe(base.id);
+    expect(calls).toEqual([]);
+  });
+
+  it('validates a long selection against the stated positions without rescanning the track for every bar', async () => {
+    const song = scoreFixture();
+    const part = song.parts[0]!;
+    part.measures = Array.from({ length: 128 }, () => structuredClone(part.measures[0]!));
+    const { base } = await setup(undefined, song);
+    const passage = reference(base, 64, 127);
+    let reads = 0;
+    const measures = base.identity!.entities[part.partId]!.measures;
+    for (const measure of measures) {
+      const id = measure.id;
+      Object.defineProperty(measure, 'id', { get() { reads++; return id; } });
+    }
+    expect(resolveScoreContext(base, [passage])).toEqual([passage]);
+    expect(reads).toBe(passage.measureIds.length);
+    const swapped = [...passage.measureIds];
+    [swapped[2], swapped[3]] = [swapped[3]!, swapped[2]!];
+    expect(() => resolveScoreContext(base, [{ ...passage, measureIds: swapped }])).toThrow('上下文');
+  });
+
   it('persists attached fragments in drafts and messages, answers without a candidate, and keeps the score untouched', async () => {
     const fixture = await setup();
     const draft: ComposerDraft = { id: randomUUID(), prompt: fixture.input.prompt, kind: 'ask', context: [fixture.context] };
@@ -67,6 +145,39 @@ describe('score context conversation', () => {
     expect(detail.composerDraft).toEqual({ ...draft, prompt: '', context: [] });
     expect(fixture.calls[0]?.context).toMatchObject({ score: { parts: [{ measures: [{ readOnly: true }, { readOnly: true }] }] } });
     expect(JSON.stringify(fixture.calls[0]?.context)).not.toContain(settings.apiKey);
+  });
+
+  it('consumes the submitted legacy draft even when identical track names need new display labels', async () => {
+    const song = scoreFixture();
+    song.parts.push({ ...structuredClone(song.parts[0]!), partId: 4 });
+    const { backend, options, context, input } = await setup(undefined, song);
+    const { projectId } = input;
+    const draft: ComposerDraft = { id: randomUUID(), prompt: input.prompt, kind: 'ask', context: [context] };
+    expect(context.label).toBe('Bass');
+    await backend.invoke('drafts.save', { projectId, draft });
+    const run = await backend.invoke('runs.create', { ...input, draftId: draft.id });
+    await backend.waitForRun(run.id);
+    await backend.close();
+    const reopened = await createBackend(options);
+    backends.push(reopened);
+    const detail = await reopened.invoke('projects.open', { projectId });
+    expect(detail.messages[0]?.context).toEqual([{ ...context, label: '#1 · Bass' }]);
+    expect(detail.composerDraft).toEqual({ ...draft, prompt: '', context: [] });
+  });
+
+  it('blocks duplicate passages with different attachment IDs but accepts overlapping ranges and other tracks', async () => {
+    const song = scoreFixture();
+    song.parts.push({ ...structuredClone(song.parts[0]!), partId: 4 });
+    const { backend, base, context, input, calls } = await setup(undefined, song);
+    const duplicate = { ...context, id: randomUUID() };
+    const draft: ComposerDraft = { id: randomUUID(), prompt: input.prompt, kind: 'ask', context: [context, duplicate] };
+    await backend.invoke('drafts.save', { projectId: input.projectId, draft });
+    await expect(backend.invoke('runs.create', { ...input, draftId: draft.id, context: draft.context })).rejects.toThrow('重复');
+    expect(calls).toHaveLength(0);
+    expect((await backend.invoke('projects.open', { projectId: input.projectId })).composerDraft).toEqual(draft);
+    const second = base.identity!.entities[base.song.parts[1]!.partId]!;
+    const other = { ...duplicate, partId: second.id, measureIds: [second.measures[0]!.id] };
+    expect(resolveScoreContext(base, [context, reference(base, 0, 1), other])).toHaveLength(3);
   });
 
   it('rejects stale, foreign, and misleading ranges before consuming a draft or calling the model', async () => {
