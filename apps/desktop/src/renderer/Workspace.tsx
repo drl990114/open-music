@@ -23,6 +23,7 @@ import type { ScoreContextSelection } from '@local-score/engine';
 import { requiresApiKey } from '../shared/provider-presets';
 import { requiredModelRoles } from '../shared/model-readiness';
 
+import { useConversationScroll } from './workspace/useConversationScroll';
 import { useProjectSync } from './workspace/useProjectSync';
 import { useComposerDraft, withoutLegacyScope } from './workspace/useComposerDraft';
 import { useRevisionPreview } from './workspace/useRevisionPreview';
@@ -112,21 +113,9 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     useCallback(() => recording.getState().mode, [recording]),
   );
   const [linkedRecording, setLinkedRecording] = useState<{ runId: string; audio?: RecordingReference }>();
-  const chatScroll = useRef<HTMLDivElement>(null);
-  const chatContent = useRef<HTMLDivElement>(null);
-  const followMessages = useRef(true);
-  const previousScrollTop = useRef(0);
-  const previousLatestMessage = useRef(latestMessageId(initial.messages));
-  const newestMessage = latestMessageId(detail.messages);
-  const [unreadMessages, setUnreadMessages] = useState(false);
-  const scrollToLatest = useCallback(() => {
-    followMessages.current = true;
-    const viewport = chatScroll.current;
-    if (viewport) {
-      viewport.scrollTop = viewport.scrollHeight;
-      previousScrollTop.current = viewport.scrollTop;
-    }
-  }, []);
+  const loadingEarlier = loadingPages.includes('messages');
+  const { chatScroll, chatContent, unreadMessages, scrollToLatest, onScroll, loadEarlier } =
+    useConversationScroll(chatOpen, detail.messages.at(-1)?.id, loadingEarlier);
   const insertExample = (change: Pick<ComposerDraft, 'prompt' | 'kind'> & Partial<Pick<ComposerDraft, 'execution' | 'context'>>) => {
     const previous = draftRef.current;
     changeDraft(change);
@@ -178,21 +167,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       }).catch(() => {});
     };
   }, []);
-  useEffect(() => {
-    const isNewMessage = newestMessage && newestMessage !== previousLatestMessage.current;
-    previousLatestMessage.current = newestMessage;
-    if (followMessages.current && chatOpen) {
-      scrollToLatest();
-      setUnreadMessages(false);
-    } else if (isNewMessage) setUnreadMessages(true);
-  }, [newestMessage, chatOpen, scrollToLatest]);
-  useEffect(() => {
-    if (!chatOpen || !chatScroll.current || !chatContent.current) return;
-    const layout = new ResizeObserver(() => { if (followMessages.current) scrollToLatest(); });
-    layout.observe(chatContent.current);
-    layout.observe(chatScroll.current);
-    return () => layout.disconnect();
-  }, [chatOpen, scrollToLatest]);
   useEffect(() => {
     onChatOpenChange?.(chatOpen);
     try { localStorage.setItem('openmusic.chat-collapsed', String(!chatOpen)); } catch { /* Optional layout preference. */ }
@@ -483,10 +457,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         await refresh();
         // Run progress and older-task details can change the chat height in
         // the same render. Follow after that layout, within the chat only.
-        requestAnimationFrame(() => {
-          scrollToLatest();
-          setUnreadMessages(false);
-        });
+        requestAnimationFrame(scrollToLatest);
       }
       catch (cause) { throw new Error(`${t('请求已发送，暂时无法刷新对话。', 'Request sent, but the conversation could not refresh.')} ${localizeDiagnostic(errorMessage(cause), t)}`); }
     });
@@ -583,6 +554,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const duplicateScoreTitle = (score?: ScoreSnapshot) =>
     score?.song.title.trim().normalize() === normalizedProjectTitle ? '' : undefined;
   const toggleChatLabel = chatOpen ? t('收起对话', 'Collapse conversation') : t('展开对话', 'Expand conversation');
+  const unreadHint = !chatOpen && unreadMessages ? t('有新消息', 'New messages') : undefined;
   const candidateToReview = nextCandidate?.id === selectedPreview?.id ? undefined : nextCandidate;
   const canSend = profiles.length > 0 && promptLength > 0 && !promptTooLong && !parameterError && !scopeError &&
     !profileError && !ensembleError && !modelConfigurationError && !previewBlocksSend && !busy && !activeRun;
@@ -605,7 +577,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             <Button tone="ghost" size="sm" className="om-toolbar-compact" aria-label={t('历史', 'History')} title={t('历史', 'History')} aria-haspopup="dialog" onClick={() => setDialog('history')}><History size={16} /><span>{t('历史', 'History')}</span></Button>
             <Button size="sm" className="om-toolbar-export" aria-label={t('导出', 'Export')} title={t('导出', 'Export')} aria-haspopup="dialog" onClick={() => setDialog('export')} disabled={!hasPlayerScore}><Download size={16} /><span>{t('导出', 'Export')}</span></Button>
           </div>
-          <Button ref={chatToggle} tone="ghost" size="icon" className="om-chat-toggle" aria-controls="openmusic-chat" aria-expanded={chatOpen} aria-label={toggleChatLabel} title={toggleChatLabel} onClick={() => setChatOpen(open => !open)}>{chatOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}</Button>
+          <Button ref={chatToggle} tone="ghost" size="icon" className="om-chat-toggle" aria-controls="openmusic-chat" aria-expanded={chatOpen}
+            data-unread={unreadHint ? true : undefined} aria-label={toggleChatLabel} aria-description={unreadHint}
+            title={unreadHint ? `${toggleChatLabel} · ${unreadHint}` : toggleChatLabel} onClick={() => setChatOpen(open => !open)}>
+            {chatOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+          </Button>
         </div>
       </header>
       {bannerError ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(bannerError, t)}</span>
@@ -733,15 +709,13 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         <summary><ChevronRight size={13} aria-hidden="true" />{t('创作说明', 'Creative brief')}</summary>
         <p>{detail.project.constraints}</p>
       </details> : null}
-      <div className="om-chat-scroll" role="region" aria-label={t('对话记录', 'Conversation history')} tabIndex={0} ref={chatScroll} onScroll={event => {
-        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        if (scrollHeight - scrollTop - clientHeight < 72) followMessages.current = true;
-        else if (scrollTop < previousScrollTop.current) followMessages.current = false;
-        previousScrollTop.current = scrollTop;
-        if (followMessages.current) setUnreadMessages(false);
-      }}>
+      <div className="om-chat-scroll" role="region" aria-label={t('对话记录', 'Conversation history')} tabIndex={0} ref={chatScroll}
+        aria-busy={loadingEarlier || undefined} onScroll={onScroll}>
         <div className="om-chat-content" ref={chatContent}>
-          {detail.pages?.messages?.nextCursor ? <Button className="om-chat-page" tone="ghost" size="sm" disabled={loadingPages.includes('messages')} onClick={() => { followMessages.current = false; void loadPage('messages'); }}>{t('载入更早对话', 'Load earlier messages')}</Button> : null}
+          {detail.pages?.messages?.nextCursor ? <Button className="om-chat-page" tone="ghost" size="sm" aria-disabled={loadingEarlier}
+            onClick={event => loadEarlier(event.currentTarget, () => void loadPage('messages'))}>
+            {loadingEarlier ? t('正在载入…', 'Loading…') : t('载入更早对话', 'Load earlier messages')}
+          </Button> : null}
           {!detail.messages.length ? <div className="om-chat-welcome">
             <h3>{t('接下来，想听到什么？', 'What would you like to hear?')}</h3>
             <Button tone="ghost" onClick={() => insertExample({ kind: 'compose', context: [], execution: withoutLegacyScope(draftRef.current.execution), prompt: t('用所选乐器写一段 30 秒的温暖小品，用简洁主题、轻柔律动和自然过渡，适合夜晚。', 'Write a warm 30-second piece for the selected instruments, with a simple theme, gentle groove and natural transitions for a quiet evening.') })}>
@@ -752,7 +726,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             </Button> : null}
           </div> : detail.messages.map(message => {
             const requestId = message.role === 'user' ? message.runId : undefined;
-            return <article key={message.id} className={`om-message om-message-${message.role}`}>
+            return <article key={message.id} className={`om-message om-message-${message.role}`} data-message-id={message.id}>
               <span className="om-message-author">{message.role === 'user' ? t('你', 'You') : <><Sparkles size={13} aria-hidden="true" />OpenMusic</>}</span>
               <p>{message.role === 'assistant' && message.runId && runsById.get(message.runId)?.kind !== 'ask' ? localizeGenerationNotice(message.text, t) : message.text}</p>
               {message.context?.length ? <ContextAttachments items={message.context} t={t} onLocate={locateContext} /> : null}
@@ -790,8 +764,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </div>
       </div>
       {unreadMessages ? <Button className="om-new-messages" tone="secondary" size="sm" onClick={() => {
-        followMessages.current = true;
-        setUnreadMessages(false);
         scrollToLatest();
         chatScroll.current?.focus({ preventScroll: true });
       }}><ArrowDown size={14} aria-hidden="true" />{t('查看最新消息', 'Latest messages')}</Button> : null}
@@ -910,8 +882,6 @@ function RunCard({ run, t, busy, onCancel, onResume, onReuse }: { run: Run; t: T
   const modelLabels = { planner: t('规划', 'Planner'), composer: t('作曲', 'Composer'), reviewer: t('审阅', 'Reviewer') };
   return <div className="om-run-card"><div><span>{running ? <LoaderCircle className="om-spin" size={15} /> : <Clock3 size={15} />}{labels[run.status]}</span>{running ? <Button tone="ghost" aria-label={run.stage === 'cancelling' ? t('正在停止生成', 'Stopping generation') : t('停止生成', 'Stop generation')} disabled={busy || run.stage === 'cancelling'} onClick={onCancel}><Pause size={14} /></Button> : ['interrupted', 'cancelled', 'failed'].includes(run.status) ? <Button tone="ghost" disabled={busy} onClick={onResume}><RotateCcw size={14} />{t('继续', 'Resume')}</Button> : null}</div><p role="status">{run.kind === 'ask' && run.status === 'completed' ? t('已回答，曲谱保持不变。', 'Answered. The score is unchanged.') : runStage(run.stage, t)}</p><details className="om-run-request"><summary>{t('查看本次创作要求', 'View this request')} · {run.kind === 'compose' ? t('创作新曲', 'Compose') : run.kind === 'ask' ? t('讨论音乐', 'Discuss music') : t('修改曲谱', 'Edit score')}</summary><p>{run.prompt}</p>{run.composition ? <p className="om-run-composition">{musicStyleLabel(run.composition.styleId, t)} · {run.composition.durationSeconds}s<br />{run.composition.instruments.map(name => instrumentLabel(name, t)).join(' · ')}</p> : null}<Button tone="ghost" disabled={busy || running} onClick={onReuse}>{t('复用这条要求', 'Reuse this request')}</Button></details>{run.error ? <p className="om-error">{localizeDiagnostic(run.error, t)}</p> : null}<label className="om-run-budget">{t('模型调用额度', 'Model call budget')}<meter min={0} max={Math.max(1, run.maxCalls)} value={Math.min(run.usage.calls, run.maxCalls)} aria-label={t('已用模型调用额度', 'Used model call budget')} /></label><small>{run.usage.calls} / {run.maxCalls} {t('次调用', 'calls')} · {run.usage.inputTokens + run.usage.outputTokens} tokens</small>{run.modelSnapshot ? <details className="om-run-models"><summary>{t('本次使用的模型配置', 'Models used for this run')}</summary><dl>{requiredModelRoles(run.kind).map(role => { const model = run.modelSnapshot?.[role]; return model ? <div key={role}><dt>{modelLabels[role]}</dt><dd>{model.provider} · {model.model}<code>{model.baseURL || t('官方默认接口', 'Official default endpoint')} · {model.mode}</code></dd></div> : null; })}</dl></details> : null}</div>;
 }
-
-function latestMessageId(messages: ProjectDetail['messages']) { return messages[messages.length - 1]?.id; }
 
 function ContextAttachments({ items, staleIds = [], refreshableIds = [], t, onLocate, onRemove, onRefresh, onReselect }: {
   items: ScoreContextAttachment[]; staleIds?: string[]; refreshableIds?: string[]; t: Translate;

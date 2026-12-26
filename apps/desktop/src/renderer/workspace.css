@@ -34,7 +34,18 @@
 .om-toolbar .ui-button { height: 32px; font-size: var(--om-type-label); font-weight: 500; border-radius: var(--radius-control); }
 .om-toolbar-export { color: var(--om-active-ink); background: var(--accent-soft); }
 .om-toolbar-export:hover:not(:disabled) { background: var(--om-active-surface); }
-.om-chat-toggle { color: var(--muted); }
+.om-chat-toggle { position: relative; color: var(--muted); }
+.om-chat-toggle[data-unread]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
 .om-chat-toggle[aria-expanded='true'] { color: var(--foreground); background: var(--surface-inset); }
 .om-chat-toggle[aria-expanded='true']:hover { background: var(--om-hover); }
 .om-save-state { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: var(--om-type-caption); white-space: nowrap; }

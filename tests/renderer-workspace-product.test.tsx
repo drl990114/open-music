@@ -53,6 +53,7 @@ function artifact(): Artifact {
 }
 beforeEach(() => {
   playerContext.select.mockReset();
+  localStorage.removeItem('openmusic.chat-collapsed');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -544,6 +545,108 @@ describe('workspace product interactions', () => {
     expect(container.querySelector('.om-save-state')?.textContent).toContain('Saved');
     expect(composer().value).toBe('Keep this unsent idea');
     expect(invoke.mock.calls.filter(([method]) => method === 'drafts.save')).toHaveLength(2);
+  });
+
+  it('signals a new reply on the collapsed chat toggle and clears it when following the latest', async () => {
+    detail.messages.push({ id: 'sent', projectId: 'p1', role: 'user', text: 'Question', createdAt: '2026-10-29' });
+    await mount();
+    await click(button('Hide assistant'));
+    const toggle = button('Expand conversation');
+    expect(toggle.hasAttribute('data-unread')).toBe(false);
+    detail.messages.push({ id: 'reply', projectId: 'p1', role: 'assistant', text: 'Reply', createdAt: '2026-10-30' });
+    await emitRefresh();
+    expect(toggle.getAttribute('aria-description')).toBe('New messages');
+    expect(toggle.hasAttribute('data-unread')).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    await click(toggle);
+    expect(toggle.hasAttribute('aria-description')).toBe(false);
+    await click(toggle);
+    expect(toggle.hasAttribute('data-unread')).toBe(false);
+  });
+
+  it('preserves the reading anchor if an earlier page and a reply arrive while chat is hidden', async () => {
+    detail.messages = [{ id: 'present', projectId: 'p1', role: 'user', text: 'Present', createdAt: '2026-10-29' }];
+    detail.pages = { messages: { nextCursor: 'earlier' } };
+    await mount();
+    const scroll = container.querySelector<HTMLElement>('.om-chat-scroll')!;
+    const present = scroll.querySelector<HTMLElement>('.om-message')!;
+    const hidden = () => !!scroll.closest('[hidden]');
+    Object.defineProperties(scroll, { scrollHeight: { get: () => hidden() ? 0 : 1200 }, clientHeight: { get: () => hidden() ? 0 : 200 } });
+    vi.spyOn(present, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, hidden() ? 0 : 60 + (scroll.querySelector('[data-message-id="past"]') ? 180 : 0) - scroll.scrollTop, 300, 80));
+    let finish!: (value: unknown) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    scroll.scrollTop = 10;
+    await click(button('Load earlier messages'));
+    await click(button('Hide assistant'));
+    const toggle = button('Expand conversation');
+    await act(async () => finish({ messages: [{ id: 'past', projectId: 'p1', role: 'user', text: 'Past', createdAt: '2026-10-28' }] }));
+    detail.messages.push({ id: 'next', projectId: 'p1', role: 'assistant', text: 'Reply', createdAt: '2026-10-30' });
+    await emitRefresh();
+    await act(async () => scroll.dispatchEvent(new Event('scroll')));
+    await click(toggle);
+    expect(scroll.scrollTop).toBe(190);
+    expect(document.activeElement).toBe(toggle);
+    await click(button('Latest messages'));
+    expect(scroll.scrollTop).toBe(scroll.scrollHeight);
+  });
+
+  it.each([0, 180])('keeps the current message in place after prepending a page with %i px of native scroll anchoring', async native => {
+    detail.messages = [{ id: 'present', projectId: 'p1', role: 'user', text: 'Present', createdAt: '2026-10-29' }];
+    detail.pages = { messages: { nextCursor: 'earlier' } };
+    await mount();
+    const scroll = container.querySelector<HTMLElement>('.om-chat-scroll')!;
+    const present = scroll.querySelector<HTMLElement>('.om-message')!;
+    const load = button('Load earlier messages');
+    Object.defineProperties(scroll, { scrollHeight: { value: 1300 }, clientHeight: { value: 200 } });
+    scroll.scrollTop = 10;
+    vi.spyOn(present, 'getBoundingClientRect').mockImplementation(() => {
+      const inserted = scroll.querySelectorAll('.om-message').length === 2;
+      if (inserted && native && scroll.scrollTop === 10) scroll.scrollTop += native;
+      return new DOMRect(0, 60 + (inserted ? 180 : 0) - scroll.scrollTop, 300, 80);
+    });
+    invoke.mockResolvedValueOnce({ messages: [{ id: 'past', projectId: 'p1', role: 'user', text: 'Past', createdAt: '2026-10-28' }] });
+    load.focus();
+    await click(load);
+    expect(invoke).toHaveBeenCalledWith('projects.page', expect.objectContaining({ collection: 'messages', cursor: 'earlier' }));
+    expect(scroll.querySelector('.om-message')?.textContent).toContain('Past');
+    expect(scroll.scrollTop).toBe(190);
+    expect(document.activeElement).toBe(scroll);
+    expect(container.querySelector('.om-new-messages')).toBeNull();
+  });
+
+  it.each([true, false])('keeps useful focus on an empty final page when the reader moved away=%s', async moved => {
+    detail.messages = [{ id: 'present', projectId: 'p1', role: 'user', text: 'Present', createdAt: '2026-10-29' }];
+    detail.pages = { messages: { nextCursor: 'earlier' } };
+    await mount();
+    let finish!: () => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ messages: [] }); }));
+    const load = button('Load earlier messages');
+    load.focus();
+    await click(load);
+    if (moved) composer().focus();
+    await act(async () => finish());
+    expect(load.isConnected).toBe(false);
+    expect(document.activeElement).toBe(moved ? composer() : container.querySelector('.om-chat-scroll'));
+  });
+
+  it('lets the reader scroll back to the end during a delayed pagination request', async () => {
+    detail.messages = [{ id: 'present', projectId: 'p1', role: 'user', text: 'Present', createdAt: '2026-10-29' }];
+    detail.pages = { messages: { nextCursor: 'earlier' } };
+    await mount();
+    const scroll = container.querySelector<HTMLElement>('.om-chat-scroll')!;
+    const present = scroll.querySelector<HTMLElement>('.om-message')!;
+    Object.defineProperties(scroll, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
+    vi.spyOn(present, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, scroll.querySelectorAll('.om-message').length * 180 - scroll.scrollTop, 300, 80));
+    let finish!: (value: unknown) => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await click(button('Load earlier messages'));
+    await act(async () => { scroll.scrollTop = 800; scroll.dispatchEvent(new Event('scroll')); });
+    composer().focus();
+    await act(async () => finish({ messages: [{ id: 'past', projectId: 'p1', role: 'user', text: 'Past', createdAt: '2026-10-28' }] }));
+    expect(scroll.scrollTop).toBe(800);
+    expect(document.activeElement).toBe(composer());
   });
 
   it('leaves the reading position alone and exposes an explicit jump to new messages', async () => {
