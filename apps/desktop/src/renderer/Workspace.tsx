@@ -1,13 +1,16 @@
-import { localizeDiagnostic, localizeGenerationNotice, localizeProjectTitle, localizeRevision, revisionMatchesQuery, revisionSource } from '../shared/localization';
+import { localizeDiagnostic, localizeProjectTitle, localizeRevision, revisionMatchesQuery, revisionSource } from '../shared/localization';
 import { instrumentsForTemplate, isMusicStyleId } from '@local-score/music-generation/presets';
-import { GenerationPreferences, instrumentLabel, musicStyleLabel } from './GenerationPreferences';
+import { GenerationPreferences } from './GenerationPreferences';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Clock3, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AppSettings, ComposerDraft, Message, ProjectDetail, ProviderProfile, Run, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment } from '../shared/contracts';
-import { MAX_PASSAGE_MEASURES } from '../shared/contracts';
+import { MAX_CONTEXT_PASSAGES, MAX_PASSAGE_MEASURES } from '../shared/contracts';
 import { PlayerPane, type PlayerHandle, type PracticeState } from './PlayerPane';
 import { CandidateChanges } from './CandidateChanges';
 import { PassagePicker } from './PassagePicker';
+import { ComposerScope, ContextAttachments, DraftUndo } from './workspace/ComposerContext';
+import { ConversationHistory } from './workspace/ConversationHistory';
+import { useChatActions } from './workspace/useChatActions';
 import { SkillPicker, type BuiltinSkillId } from './SkillPicker';
 import { MusicDialog, type MusicDialogHandle, type MusicDraft } from './MusicDialog';
 import { MusicPreviewSession, RecordingPlayback, type RecordingReference } from './recording-playback';
@@ -16,8 +19,8 @@ import { currentRevision, errorMessage } from './state';
 import { Button, Dialog, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
-import { generationValidation, measureRangeLabel, runStage, scoreOverview, WORKSPACE_PAGE_SIZE } from './workspace-utils';
-import { captureScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, scoreContextLineage } from './score-context';
+import { generationValidation, scoreOverview, WORKSPACE_PAGE_SIZE } from './workspace-utils';
+import { captureScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, sameScoreSelection, scoreContextLineage } from './score-context';
 import { documentHash } from '@local-score/engine/document';
 import type { ScoreContextSelection } from '@local-score/engine';
 import { requiresApiKey } from '../shared/provider-presets';
@@ -32,6 +35,7 @@ import { FirstScoreProgress, FirstScoreStage, type PendingComposition } from './
 import { MeasureNavigator } from './workspace/MeasureNavigator';
 import { practiceTrackLabels } from './workspace/measure-navigation';
 import { PassageNavigation } from './workspace/PassageNavigation';
+import { usePassagePlayback } from './workspace/usePassagePlayback';
 import { BookmarkSelectionButton } from './workspace/ScoreBookmarks';
 import { isBlankTemplate, isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
 
@@ -56,10 +60,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const player = useRef<PlayerHandle>(null);
   const passageToolbar = useRef<HTMLDivElement>(null);
   const [contextSelection, setContextSelection] = useState<ScoreContextSelection>();
-  const [passagePicker, setPassagePicker] = useState<{ replacingId?: string; selection?: ScoreContextSelection }>();
-  const [startingSelectionLoop, setStartingSelectionLoop] = useState(false);
+  const [passageToReveal, setPassageToReveal] = useState<ScoreContextAttachment>();
+  const [passagePicker, setPassagePicker] = useState<{ replacingId?: string; selection?: ScoreContextSelection; forEditing?: boolean }>();
   const [passageError, setPassageError] = useState('');
-  const selectionLoopPending = useRef(false);
+  const [pasteRejected, setPasteRejected] = useState(false);
   const preview = useRef<PlayerHandle>(null);
   const musicDialog = useRef<MusicDialogHandle>(null);
   const musicDraft = useRef<MusicDraft>({ style: '', lyrics: '' });
@@ -85,14 +89,14 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | { practice?: PracticeState } | null>(null);
   const [notice, setNotice] = useState<{ text: [string, string]; warnings?: string[] }>();
   const localizedNotice = notice && [t(...notice.text), ...(notice.warnings ?? []).map(warning => localizeDiagnostic(warning, t))].join('\n');
-  const [replacedDraft, setReplacedDraft] = useState<Pick<ComposerDraft, 'prompt' | 'kind' | 'execution' | 'context'>>();
+  const [replacedDraft, setReplacedDraft] = useState<{ previous: ComposerDraft; scopeOnly: boolean }>();
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const chatToggle = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const {
     draft, draftRef, draftSaving, flushDraft, clearSubmitted, prompt, kind, execution,
-    profileId, duration, difficulty, maxCalls, instruments, styleId, changeDraft, changeExecution,
+    profileId, duration, difficulty, maxCalls, instruments, styleId, changeDraft, changeExecution, changePassages, passageUndo,
     setProfileId, setDuration, setDifficulty, setMaxCalls,
   } = useComposerDraft(initial, initialPrompt, initialSnapshot, profiles, setError);
   const submission = useRef<Promise<void> | undefined>(undefined);
@@ -103,7 +107,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const projectId = initial.project.id;
   const translate = useRef(t);
   translate.current = t;
-  const pauseScores = useCallback(() => { player.current?.pause(); preview.current?.pause(); }, []);
+  const pausePassages = useRef<() => void>(() => {});
+  const pauseScores = useCallback(() => pausePassages.current(), []);
   const [musicPreviews] = useState(() => new MusicPreviewSession(projectId));
   const [recording] = useState(() => new RecordingPlayback(musicPreviews, pauseScores, () => {
     setError(translate.current('原曲无法播放，请重试或切换到曲谱试听。', 'Could not play the recording. Retry or switch to score preview.'));
@@ -120,8 +125,19 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     const previous = draftRef.current;
     changeDraft(change);
     if (previous.prompt || previous.context?.length || previous.execution?.scope || previous.execution?.editScope || change.execution) {
-      setReplacedDraft({ prompt: previous.prompt, kind: previous.kind, execution: previous.execution, context: previous.context });
+      setReplacedDraft({ previous, scopeOnly: false });
     } else setReplacedDraft(undefined);
+    composerInput.current?.focus();
+  };
+  const undoReplacement = () => {
+    if (!replacedDraft) return;
+    const { previous: { prompt, kind, context, execution }, scopeOnly } = replacedDraft;
+    // A mode change did not replace any text or model preferences.
+    changeDraft(scopeOnly ? { kind, context, execution: {
+      ...withoutLegacyScope(draftRef.current.execution)!,
+      scope: execution?.scope, scopeEnabled: execution?.scopeEnabled, editScope: execution?.editScope,
+    } } : { prompt, kind, context, execution });
+    setReplacedDraft(undefined);
     composerInput.current?.focus();
   };
   const reuseRun = (run: Run, message?: Message) => {
@@ -145,7 +161,12 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   };
   const reuseRunFromHistory = (runId: string, run?: Run, message = detail.messages.find(item => item.runId === runId && item.role === 'user')) => void perform(async () => {
     if (run && (message?.context?.length || run.kind === 'compose')) { reuseRun(run, message); return; }
+    const requestedDraft = draftRef.current;
     const original = await window.openMusic.invoke('runs.request', { projectId, runId });
+    if (draftRef.current !== requestedDraft) {
+      setNotice({ text: ['草稿已更新，已保留你的修改。可再次选择复用。', 'Draft updated. Your changes were kept. Select reuse again to replace them.'] });
+      return;
+    }
     if (!original) throw new Error(t('找不到这条任务的原始消息，无法确认它的曲谱范围。', 'The original message could not be found, so its score scope could not be restored.'));
     reuseRun(original.run, original.message);
   });
@@ -192,7 +213,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     resetFilters: () => { setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE); },
   });
   const revisionSummaries = detail.revisionSummaries ?? detail.revisions;
-  const candidates = revisionSummaries.filter(revision => revision.status === 'candidate');
+  const candidates = useMemo(() => revisionSummaries.filter(revision => revision.status === 'candidate'), [revisionSummaries]);
   const current = currentRevision(detail.revisions, currentId);
   const displayedMusicRunId = (selectedPreview ? previewRevision : current)?.musicRunId;
   const projectRecording = detail.recording;
@@ -222,12 +243,18 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     if (displayedRecording || waitingForRecording) musicOpened.current = true;
     recording.setSource(displayedMusicRunId ?? displayedRecording?.runId, displayedRecording, waitingForRecording);
   }, [recording, displayedRecording, displayedMusicRunId, waitingForRecording]);
+  useLayoutEffect(() => {
+    if (previewSelection) recording.select('score');
+  }, [recording, previewSelection]);
   const recordingView = displayedRecording
     ? <RecordingLyrics key={displayedRecording.id} projectId={projectId} assetId={displayedRecording.id} recording={recording} t={t} />
     : <div className="om-score-state" role="status">{t('正在载入原曲…', 'Loading the recording…')}</div>;
-  const activeRun = detail.runs.find(run => run.status === 'running' || run.status === 'created');
-  const runsById = useMemo(() => new Map(detail.runs.map(run => [run.id, run])), [detail.runs]);
-  const latestRun = activeRun ?? detail.runs.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const { activeRun, latestRun } = useMemo(() => {
+    const activeRun = detail.runs.find(run => run.status === 'running' || run.status === 'created');
+    const latestRun = activeRun ?? detail.runs.reduce<Run | undefined>((latest, run) =>
+      !latest || run.createdAt > latest.createdAt ? run : latest, undefined);
+    return { activeRun, latestRun };
+  }, [detail.runs]);
   const blankTemplate = isBlankTemplate(detail, current);
   const firstScore = blankTemplate && (!!startingComposition ||
     (activeRun ? activeRun.kind === 'compose' : !showTemplate && kind === 'compose'));
@@ -242,7 +269,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     setDialog({ practice: player.current?.currentPractice() });
   }, []);
   const passageShortcut = (key: string) => {
-    if (!passageToolbar.current || busyRef.current || selectionLoopPending.current || dialog || loadingPreviewId) return false;
+    if (!passageToolbar.current || busyRef.current || dialog || passagePicker || loadingPreviewId) return false;
+    if (selectionLoopPending.current && !(selectionLoopPending.current.fromSelection && key.toLowerCase() === 'l')) return false;
     const actions = passageToolbar.current.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts]');
     const button = Array.from(actions).find(item => item.getAttribute('aria-keyshortcuts') === key.toUpperCase());
     // An unavailable bookmark action explains storage errors without saving.
@@ -264,21 +292,41 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     return () => window.removeEventListener('keydown', keydown);
   }, [canLocate, dialog, busy, loadingPreviewId, openMeasureNavigator]);
   const compositionRun = latestRun?.kind === 'compose' ? latestRun : undefined;
-  const accepted = revisionSummaries.filter(revision => revision.status === 'accepted').slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const accepted = useMemo(() => revisionSummaries.filter(revision => revision.status === 'accepted').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [revisionSummaries]);
   const selectionPart = snapshot?.song.parts.find(part => part.partId === contextSelection?.partId);
   const trackLabels = useMemo(() => practiceTrackLabels(snapshot?.song.parts ?? [], t), [snapshot?.song.parts, t]);
   const contextHash = useMemo(() => snapshot ? documentHash(snapshot.song) : undefined, [snapshot]);
   const attachedContext = kind === 'compose' ? [] : draft.context ?? [];
+  const canAddPassage = kind !== 'compose' && !!snapshot && !!currentId && !busy && attachedContext.length < MAX_CONTEXT_PASSAGES;
+  const openPassagePicker = () => {
+    if (canAddPassage && !busyRef.current && !dialog && !passagePicker) setPassagePicker({ selection: contextSelection });
+  };
   const compatibleRevisions = useMemo(() => scoreContextLineage(currentId, revisionSummaries), [currentId, revisionSummaries]);
-  const locatedContext = useMemo(() => draft.context?.map(context => ({ context, selection: resolveScoreContext(snapshot, currentId, context, contextHash) })) ?? [], [draft.context, snapshot, currentId, contextHash]);
-  const staleContext = kind === 'compose' ? [] : locatedContext.filter(item => !item.selection).map(item => item.context);
-  const currentPassage = !!contextSelection && kind !== 'compose' && locatedContext.some(({ selection }) => selection?.partId === contextSelection.partId && selection.startMeasure === contextSelection.startMeasure && selection.endMeasure === contextSelection.endMeasure);
+  const locatedContext = useMemo(() => draft.context?.map(context => ({ id: context.id, context, selection: resolveScoreContext(snapshot, currentId, context, contextHash) })) ?? [], [draft.context, snapshot, currentId, contextHash]);
+  const chipLabels = useMemo(() => new Map(locatedContext.map(({ context, selection }) =>
+    [context.id, selection ? trackLabels.get(selection.partId) ?? context.label : context.label])), [locatedContext, trackLabels]);
+  const repeatedIds = useMemo(() => locatedContext.filter(({ selection }, index) => selection &&
+    locatedContext.findIndex(other => sameScoreSelection(other.selection, selection)) !== index).map(item => item.id), [locatedContext]);
+  const staleIds = useMemo(() => kind === 'compose' ? [] : locatedContext.filter(item => !item.selection)
+    .map(item => item.context.id), [kind, locatedContext]);
+  const currentPassage = !!contextSelection && kind !== 'compose' && locatedContext.some(({ selection }) => sameScoreSelection(selection, contextSelection));
+  const rangeLimit = contextSelection && contextSelection.endMeasure - contextSelection.startMeasure >= MAX_PASSAGE_MEASURES
+    ? t('每个片段最多选择 1,024 小节，请缩小范围后再添加。', 'Select up to 1,024 measures per passage.') : undefined;
+  const attachmentLimit = currentPassage ? undefined : rangeLimit ?? (attachedContext.length >= MAX_CONTEXT_PASSAGES
+    ? t('最多附加 8 个片段，请先移除不需要的片段。', 'You can attach up to 8 passages. Remove one before adding more.') : undefined);
   const refreshedContext = useMemo(() => snapshot && currentId && contextHash
     ? locatedContext.flatMap(({ context, selection }) => {
       if (selection) return [];
       const refreshed = retargetScoreContext(snapshot, currentId, context, contextHash, compatibleRevisions);
       return refreshed ? [refreshed] : [];
     }) : [], [locatedContext, snapshot, currentId, contextHash, compatibleRevisions]);
+  const refreshableIds = useMemo(() => refreshedContext.map(item => item.id), [refreshedContext]);
+  const duplicateIds = useMemo(() => [...repeatedIds, ...refreshedContext.filter(updated =>
+    locatedContext.some(({ selection, context }) => selection && sameScorePassage(updated, context))).map(item => item.id)],
+  [refreshedContext, locatedContext, repeatedIds]);
+  const batchUpdates = useMemo(() => refreshedContext.filter(updated => !duplicateIds.includes(updated.id) &&
+    !refreshedContext.some(other => other !== updated && sameScorePassage(updated, other))),
+  [duplicateIds, refreshedContext]);
   const selectedProfile = profiles.find(profile => profile.id === profileId);
   const effectiveProfiles = selectedProfile ? requiredModelRoles(kind).map(role => {
     const assigned = selectedProfile.roleProfiles?.[role];
@@ -296,18 +344,26 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const previewBlocksSend = !!selectedPreview && kind !== 'compose';
   const missingLegacyScope = kind !== 'compose' && !attachedContext.length && execution?.scopeEnabled !== false && !!(execution?.scopeEnabled || execution?.scope);
   const needsEditScope = kind === 'edit' && !attachedContext.length && (execution?.editScope === 'passages' || missingLegacyScope);
-  const scopeError = staleContext.length
-    ? t('请逐个处理失效片段后再发送。', 'Resolve the unavailable passages before sending.')
+  const scopeError = kind !== 'compose' && repeatedIds.length
+    ? t('请移除或调整重复片段再发送。', 'Remove or change duplicate passages before sending.')
+    : staleIds.length
+    ? t('请先处理失效片段再发送。', 'Resolve the unavailable passages before sending.')
     : missingLegacyScope
       ? t('已保存的范围已失效，请重新添加片段。', 'The saved range is unavailable. Attach a new passage.')
       : needsEditScope
         ? t('请添加片段，或明确选择修改整份曲谱。', 'Add a passage or choose to edit the whole score.')
         : '';
-  const filteredHistory = accepted.filter(revision => (historySource === 'all' || revision.source === historySource || (historySource === 'ai' && ['generation', 'ai-edit'].includes(revision.source))) && revisionMatchesQuery(revision.summary, revision.source, historyQuery));
-  const filteredArtifacts = detail.artifacts.filter(artifact => (artifactFormat === 'all' || artifact.format === artifactFormat) && `${artifact.name} ${artifact.format}`.toLocaleLowerCase().includes(artifactQuery.trim().toLocaleLowerCase())).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const filteredHistory = useMemo(() => accepted.filter(revision => (historySource === 'all' || revision.source === historySource || (historySource === 'ai' && ['generation', 'ai-edit'].includes(revision.source))) && revisionMatchesQuery(revision.summary, revision.source, historyQuery)), [accepted, historySource, historyQuery]);
+  // A filtered server page may be empty. Keep the controls mounted so the
+  // reader can edit or clear the query without losing keyboard focus.
+  const [hasExportHistory, setHasExportHistory] = useState(initial.artifacts.length > 0);
+  useEffect(() => {
+    if (detail.artifacts.length) setHasExportHistory(true);
+  }, [detail.artifacts.length]);
+  const filteredArtifacts = useMemo(() => detail.artifacts.filter(artifact => (artifactFormat === 'all' || artifact.format === artifactFormat) && `${artifact.name} ${artifact.format}`.toLocaleLowerCase().includes(artifactQuery.trim().toLocaleLowerCase())).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [detail.artifacts, artifactFormat, artifactQuery]);
   const staleCandidate = !!candidate && candidate.parentId !== currentId;
   const focusComposer = () => { setChatOpen(true); requestAnimationFrame(() => composerInput.current?.focus()); };
-  const nextCandidate = candidates.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const nextCandidate = useMemo(() => candidates.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0], [candidates]);
   const firstCandidate = firstScore && compositionRun?.status === 'completed'
     ? candidates.find(item => item.id === compositionRun.candidateRevisionId && item.source === 'generation' && item.parentId === currentId)
     : undefined;
@@ -322,61 +378,70 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     showRevision(firstCandidate);
   }, [firstCandidate, busy, dialog, selectedPreview, showRevision]);
 
-  const loopSelectedContext = async (selection?: ScoreContextSelection, speed?: number) => {
-    const currentPlayer = player.current;
-    if (busyRef.current || selectionLoopPending.current) return false;
-    if (!currentPlayer) {
-      setPassageError(t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.'));
-      return false;
-    }
-    selectionLoopPending.current = true;
-    setStartingSelectionLoop(true);
-    setPassageError('');
-    try {
-      recording.select('score');
-      if (speed === undefined) await currentPlayer.playContextSelectionLoop(selection);
-      else await currentPlayer.playContextSelectionLoop(selection, speed);
-      return mounted.current && currentPlayer === player.current;
-    } catch (cause) {
-      if (mounted.current && currentPlayer === player.current) setPassageError(errorMessage(cause));
-      return false;
-    } finally {
-      selectionLoopPending.current = false;
-      if (mounted.current) setStartingSelectionLoop(false);
-      if (mounted.current && currentPlayer === player.current) {
-        // The navigator may have been reopened with a speed that just rolled back.
-        const practice = currentPlayer.currentPractice();
-        setDialog(open => open && typeof open === 'object' ? { practice } : open);
-      }
-    }
+  const canAudition = kind !== 'compose' && !selectedPreview && !loadingPreviewId && hasPlayerScore;
+  const { loop: loopSelectedContext, pause: pauseLoop, cancel: cancelLoop, pending: selectionLoopPending, starting, playing, setPlaying, audition } = usePassagePlayback({
+    player, busy: busyRef, mounted, recording, passages: locatedContext, available: canAudition, t, onError: setPassageError,
+    onSettled: practice => setDialog(open => open && typeof open === 'object' ? { practice } : open),
+  });
+  useLayoutEffect(() => {
+    // Cancel the requests as well as the audio output when switching sources.
+    pausePassages.current = () => { pauseLoop(); preview.current?.pause(); };
+  });
+  const startingSelectionLoop = !!starting;
+  const playingSelection = !!contextSelection && sameScoreSelection(playing, contextSelection);
+  const loopLabel = starting?.fromSelection ? t('取消试听', 'Cancel audition')
+    : playingSelection ? t('暂停试听', 'Pause loop') : t('循环试听', 'Loop selection');
+
+  const selectedContext = () => {
+    const captured = player.current?.snapshot() ?? snapshot;
+    if (!captured || !currentId || !contextSelection) return;
+    if (rangeLimit) { setError(rangeLimit); return; }
+    const context = captureScoreContext(captured, currentId, contextSelection);
+    if (!context) { setError(t('所选片段尚未就绪，请重新载入曲谱后再试。', 'The selected passage is not ready. Reload the score and try again.')); return; }
+    return context;
   };
 
   const addSelectedContext = () => {
     if (busyRef.current) return;
     if (currentPassage) { focusComposer(); return; }
-    const captured = player.current?.snapshot() ?? snapshot;
-    if (!captured || !currentId || !contextSelection) return;
-    if (contextSelection.endMeasure - contextSelection.startMeasure + 1 > MAX_PASSAGE_MEASURES) { setError(t('每个片段最多选择 1,024 小节，请缩小范围后再添加。', 'Select up to 1,024 measures per passage before adding it.')); return; }
-    const context = captureScoreContext(captured, currentId, contextSelection);
-    if (!context) { setError(t('所选片段尚未就绪，请重新载入曲谱后再试。', 'The selected passage is not ready. Reload the score and try again.')); return; }
-    if (attachPassages([context])) player.current?.selectContext(undefined);
+    if (attachmentLimit) { setPassageError(attachmentLimit); return; }
+    setPassageError('');
+    const context = selectedContext();
+    if (context && attachPassages([context])) player.current?.selectContext(undefined);
   };
 
-  const attachPassages = (passages: ScoreContextAttachment[], replacingId?: string) => {
+  const attachPassages = (passages: ScoreContextAttachment[], replacingId?: string, forEditing = false) => {
     const draft = draftRef.current;
     const existing = draft.kind === 'compose' ? [] : draft.context ?? [];
-    const next = [...existing.flatMap(item => item.id === replacingId ? passages : [item]), ...(replacingId ? [] : passages)]
-      .filter((item, index, all) => all.findIndex(other => sameScorePassage(item, other)) === index);
-    if (next.length > 8) {
+    const next = [...existing];
+    if (replacingId) {
+      const index = next.findIndex(item => item.id === replacingId);
+      if (index < 0 || passages.length !== 1 || next.some((item, i) => i !== index && sameScorePassage(item, passages[0]!))) return false;
+      next[index] = passages[0]!;
+    } else {
+      for (const item of passages) if (!next.some(other => sameScorePassage(item, other))) next.push(item);
+    }
+    if (next.length > MAX_CONTEXT_PASSAGES) {
       setError(t('最多附加 8 个片段，请先移除不需要的片段。', 'You can attach up to 8 passages. Remove one before adding more.'));
       focusComposer();
       return false;
     }
     setError('');
-    if (replacingId || next.length !== existing.length || draft.kind === 'compose') {
-      changeDraft({ context: next, execution: { ...withoutLegacyScope(draft.execution)!, editScope: 'passages' }, kind: draft.kind === 'compose' ? 'edit' : draft.kind });
+    const execution = { ...withoutLegacyScope(draft.execution)!, editScope: 'passages' as const };
+    const nextKind = draft.kind === 'compose' || forEditing ? 'edit' : draft.kind;
+    if (draft.kind !== nextKind && draft.prompt) {
+      setReplacedDraft({ previous: draft, scopeOnly: true });
+      changeDraft({ kind: nextKind, context: next, execution });
+    } else if (replacingId) {
+      changePassages(next, 'edit');
+    } else if (next.length !== existing.length || draft.kind !== nextKind) {
+      setReplacedDraft(current => current?.scopeOnly ? undefined : current);
+      changeDraft({ context: next, execution, kind: nextKind });
     }
-    focusComposer();
+    // The picker returns focus on close. An extra frame callback here can
+    // steal focus back after the user has moved on to another control.
+    if (passagePicker) setChatOpen(true);
+    else focusComposer();
     return true;
   };
 
@@ -390,41 +455,60 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   };
 
   const removePassage = (id: string) => {
-    const current = draftRef.current;
-    changeDraft({
-      context: (current.context ?? []).filter(item => item.id !== id),
-      execution: { ...withoutLegacyScope(current.execution)!, editScope: 'passages' },
-    });
+    const current = draftRef.current.context;
+    if (!current?.some(item => item.id === id)) return;
+    changePassages(current.filter(item => item.id !== id), 'remove');
     composerInput.current?.focus();
   };
 
-  const refreshPassage = (id: string) => {
-    const replacement = refreshedContext.find(item => item.id === id);
-    if (replacement && attachPassages([replacement], id)) returnToCurrentScore();
+  const refreshPassages = (id?: string) => {
+    if (busyRef.current || draftRef.current.context !== attachedContext) return;
+    const updates = id ? refreshedContext.filter(item => item.id === id && !duplicateIds.includes(id)) : batchUpdates;
+    if (!updates.length) return;
+    setError('');
+    changePassages(attachedContext.map(item => updates.find(update => update.id === item.id) ?? item), 'update');
+    returnToCurrentScore();
+    focusComposer();
   };
 
   const savePassage = (selection: ScoreContextSelection) => {
     if (busyRef.current) return false;
     const captured = player.current?.snapshot() ?? snapshot;
     const passage = captured && currentIdRef.current && captureScoreContext(captured, currentIdRef.current, selection);
-    if (!passage) {
+    if (!passage || !resolveScoreContext(snapshot, currentId, passage, contextHash)) {
       setPassagePicker(undefined);
       setError(t('无法添加这个片段，请检查当前曲谱后重试。', 'This passage could not be attached. Check the current score and try again.'));
-    } else if (attachPassages([passage], passagePicker?.replacingId)) {
+    } else if (attachPassages([{ ...passage, id: passagePicker?.replacingId ?? passage.id }], passagePicker?.replacingId, passagePicker?.forEditing)) {
       setPassagePicker(undefined);
       returnToCurrentScore();
-      player.current?.selectContext(undefined);
+      if (!passagePicker?.replacingId) player.current?.selectContext(undefined);
       return true;
     }
     return false;
   };
 
+  // Wait for the current score to be visible again before measuring and
+  // revealing a passage. The project may have opened on its recording.
+  useLayoutEffect(() => {
+    if (!passageToReveal || selectedPreview) return;
+    setPassageToReveal(undefined);
+    const selection = resolveScoreContext(snapshot, currentId, passageToReveal, contextHash);
+    if (!selection) {
+      setPassageError(t('请重新选择这个片段。', 'Select this passage again.'));
+      return;
+    }
+    recording.select('score');
+    if (!player.current || player.current.selectContext(selection) === false)
+      setPassageError(t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.'));
+    else setPassageError('');
+  }, [passageToReveal, selectedPreview, snapshot, currentId, contextHash, recording, t]);
   const locateContext = (context: ScoreContextAttachment) => {
-    const selection = resolveScoreContext(snapshot, currentId, context, contextHash);
-    if (selection) {
-      returnToCurrentScore();
-      player.current?.selectContext(selection);
-    } else showRevision({ id: context.revisionId }, context);
+    if (!resolveScoreContext(snapshot, currentId, context, contextHash)) {
+      showRevision({ id: context.revisionId }, context);
+      return;
+    }
+    returnToCurrentScore();
+    setPassageToReveal(context);
   };
 
   const run = () => {
@@ -452,7 +536,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       const registered = await window.openMusic.invoke('runs.create', { projectId, profileId, kind: submitted.kind, prompt: submitted.prompt.trim(), draftId: submitted.id, baseRevisionId: currentIdRef.current,
         snapshot: captured, ...(composition ?? { context: submitted.context }), difficulty, maxCalls });
       if (isRun(registered)) setDetail(previous => previous.runs.some(run => run.id === registered.id) ? previous : { ...previous, runs: [...previous.runs, registered] });
-      if (clearSubmitted(submitted)) setReplacedDraft(undefined);
+      if (clearSubmitted(submitted)) {
+        setReplacedDraft(undefined);
+        setPasteRejected(false);
+      }
       try {
         await refresh();
         // Run progress and older-task details can change the chat height in
@@ -528,22 +615,22 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     const previous = draftRef.current;
     if (next === previous.kind) return;
     if (next === 'compose') {
-      changeDraft({ kind: next, context: [], execution: withoutLegacyScope(previous.execution) });
-      if (previous.context?.length || previous.execution?.scope || previous.execution?.editScope) setReplacedDraft({
-        prompt: previous.prompt, kind: previous.kind, execution: previous.execution, context: previous.context,
-      });
+      // Composing does not use attached passages. Remember the restriction
+      // independently so switching back cannot silently widen this prompt.
+      const limited = previous.context?.length || previous.execution?.editScope === 'passages' ||
+        (previous.execution?.scopeEnabled !== false && (previous.execution?.scope || previous.execution?.scopeEnabled));
+      const execution = withoutLegacyScope(previous.execution);
+      changeDraft({ kind: next, context: [], execution: limited ? { ...execution!, editScope: 'passages' } : execution });
+      if (previous.context?.length || previous.execution?.scope || previous.execution?.editScope)
+        setReplacedDraft({ previous, scopeOnly: true });
     } else changeDraft({ kind: next });
   };
   const selectSkill = (skill: BuiltinSkillId) => {
     switch (skill) {
       case 'generate-music': changeKind('compose'); focusComposer(); break;
       case 'edit-score':
-        changeKind('edit');
-        if (!draftRef.current.context?.length) {
-          changeExecution({ editScope: 'passages' });
-          setPassagePicker({ selection: contextSelection });
-        }
-        else focusComposer();
+        if (!attachedContext.length) setPassagePicker({ selection: contextSelection, forEditing: true });
+        else { changeKind('edit'); focusComposer(); }
         break;
       case 'generate-song': openMusicDialog('skills'); break;
       case 'export-score': setDialog('export'); break;
@@ -556,8 +643,26 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const toggleChatLabel = chatOpen ? t('收起对话', 'Collapse conversation') : t('展开对话', 'Expand conversation');
   const unreadHint = !chatOpen && unreadMessages ? t('有新消息', 'New messages') : undefined;
   const candidateToReview = nextCandidate?.id === selectedPreview?.id ? undefined : nextCandidate;
+  const optionsError = parameterError || scopeError || profileError || modelConfigurationError;
   const canSend = profiles.length > 0 && promptLength > 0 && !promptTooLong && !parameterError && !scopeError &&
     !profileError && !ensembleError && !modelConfigurationError && !previewBlocksSend && !busy && !activeRun;
+  const chatActions = useChatActions({
+    removePassage, refreshPassages, toggleAudition: audition.toggle,
+    editPassage: id => setPassagePicker({
+      replacingId: id,
+      selection: locatedContext.find(item => item.context.id === id)?.selection,
+    }),
+    locateContext, reusePassages, reuseRunFromHistory, showRevision, resumeRun,
+    loadRuns: () => void loadPage('runs'),
+    cancelRun: run => void perform(async () => {
+      const stopped = await window.openMusic.invoke('runs.cancel', { projectId, runId: run.id });
+      await refresh();
+      setNotice({ text: stopped.stage === 'cancelling'
+        ? ['已请求停止，正在等待当前步骤结束。', 'Stop requested. Waiting for the current step to finish.']
+        : ['任务已停止，当前作品已保留。', 'Generation stopped. Your current score is kept.'] });
+    }),
+  });
+
   return <section className="om-workspace">
     <div className="om-workspace-header">
       <header className="om-project-heading">
@@ -617,16 +722,20 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
               setPassageError('');
               if (focusScore) player.current.focusScore();
             }} />
-          <Button size="sm" className="om-context-action" aria-label={t('循环试听', 'Loop selection')} title={t('循环试听', 'Loop selection')} disabled={busy || startingSelectionLoop} aria-busy={startingSelectionLoop} onClick={() => void loopSelectedContext()}>
-            {startingSelectionLoop ? <LoaderCircle className="om-spin" size={14} aria-hidden="true" /> : <Repeat size={14} aria-hidden="true" />}
-            <span>{t('循环试听', 'Loop selection')}</span>
+          <Button size="sm" className="om-context-action" aria-keyshortcuts="L" aria-label={loopLabel} title={loopLabel + ' (L)'}
+            disabled={busy || (startingSelectionLoop && !starting?.fromSelection)} aria-busy={startingSelectionLoop}
+            onClick={() => playingSelection || starting?.fromSelection ? pauseLoop() : void loopSelectedContext()}>
+            {startingSelectionLoop ? <LoaderCircle className="om-spin" size={14} aria-hidden="true" />
+              : playingSelection ? <Pause size={14} aria-hidden="true" /> : <Repeat size={14} aria-hidden="true" />}
+            <span>{loopLabel}</span>
           </Button>
           {snapshot && <BookmarkSelectionButton projectId={projectId} revisionId={currentId} hash={contextHash}
             score={snapshot} range={contextSelection} disabled={busy || startingSelectionLoop} t={t}
             onError={setPassageError} onFocusScore={() => player.current?.focusScore()} />}
-          <Button tone={currentPassage ? 'secondary' : 'primary'} size="sm" className="om-context-add"
+          <Button tone={currentPassage || attachmentLimit ? 'secondary' : 'primary'} size="sm" className="om-context-add" aria-keyshortcuts="A"
+            aria-disabled={!!attachmentLimit || undefined} aria-description={attachmentLimit}
             aria-label={currentPassage ? t('已添加，查看草稿', 'Attached, go to draft') : kind === 'compose' ? t('添加并改谱', 'Add for editing') : t('添加到对话', 'Add to conversation')}
-            title={currentPassage ? t('已添加，查看草稿', 'Attached, go to draft') : kind === 'compose' ? t('添加片段并切换到改谱', 'Add passage and switch to Edit score') : t('添加到对话', 'Add to conversation')}
+            title={attachmentLimit ?? (currentPassage ? t('已添加，查看草稿', 'Attached, go to draft') : kind === 'compose' ? t('添加片段并切换到改谱', 'Add passage and switch to Edit score') : t('添加到对话', 'Add to conversation')) + ' (A)'}
             disabled={busy} onClick={addSelectedContext}>
             {currentPassage ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
             <span>{currentPassage ? t('已添加', 'Attached') : kind === 'compose' ? t('添加并改谱', 'Add for editing') : t('添加到对话', 'Add to conversation')}</span>
@@ -676,15 +785,15 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </div>
         <div className="om-history-actions">
           {selectedPreview.status === 'accepted' && selectedPreview.id !== currentId ? <Button size="sm" disabled={busy || !!activeRun} onClick={() => void apply(selectedPreview, 'revisions.restore')}><RotateCcw size={14} aria-hidden="true" />{t('恢复此版本', 'Restore this revision')}</Button> : null}
-          <Button size="sm" tone="ghost" onClick={() => { preview.current?.pause(); setPreviewId(undefined); }}>{t('返回当前曲谱', 'Back to current score')}</Button>
+          <Button size="sm" tone="ghost" onClick={returnToCurrentScore}>{t('返回当前曲谱', 'Back to current score')}</Button>
         </div>
       </div> : null}
       <div className="om-player-slot" data-duplicate-score-title={duplicateScoreTitle(snapshot)} hidden={!!selectedPreview} inert={busy}>
         {hasPlayerScore ? <PlayerPane key={playerEpoch} projectId={projectId} ref={player} initial={initialSnapshot}
-          onScoreShortcut={passageShortcut} onContextSelection={setContextSelection} language={settings.language} theme={theme}
+          onScoreShortcut={passageShortcut} onContextSelection={setContextSelection} onPlayingPassage={setPlaying} language={settings.language} theme={theme}
           recording={recording} recordingView={selectedPreview ? undefined : recordingView}
           onSnapshot={next => { if (playerEpoch === playerEpochRef.current && !replacingDocument.current) setSnapshot(next); }}
-          onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} /> : !selectedPreview && (
+          onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} onPlaybackCancel={cancelLoop} /> : !selectedPreview && (
           firstScoreLoading ?? <FirstScoreStage t={t} run={compositionRun} starting={startingComposition} hasPrompt={promptLength > 0}
             onStart={chatOpen && kind === 'compose' && canSend ? run : undefined}
             onFocus={focusComposer} onImport={onImport} onOpenBlank={initialSnapshot ? () => setShowTemplate(true) : undefined}
@@ -724,37 +833,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             {hasPlayerScore ? <Button tone="ghost" onClick={() => insertExample({ kind: 'edit', prompt: t('保留主旋律，让伴奏更轻一些。', 'Keep the melody and make the accompaniment lighter.') })}>
               <AudioLines size={16} aria-hidden="true" /><span>{t('让这份曲谱的伴奏更轻一些', 'Make the accompaniment lighter')}</span><ChevronRight size={14} aria-hidden="true" />
             </Button> : null}
-          </div> : detail.messages.map(message => {
-            const requestId = message.role === 'user' ? message.runId : undefined;
-            return <article key={message.id} className={`om-message om-message-${message.role}`} data-message-id={message.id}>
-              <span className="om-message-author">{message.role === 'user' ? t('你', 'You') : <><Sparkles size={13} aria-hidden="true" />OpenMusic</>}</span>
-              <p>{message.role === 'assistant' && message.runId && runsById.get(message.runId)?.kind !== 'ask' ? localizeGenerationNotice(message.text, t) : message.text}</p>
-              {message.context?.length ? <ContextAttachments items={message.context} t={t} onLocate={locateContext} /> : null}
-              {requestId || (message.context?.length && snapshot && currentId) ? <div className="om-message-actions">
-                {message.context?.length && snapshot && currentId ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => reusePassages(message.context!)}><Plus size={13} aria-hidden="true" />{t('沿用片段', 'Reuse passages')}</Button> : null}
-                {requestId ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => reuseRunFromHistory(requestId, runsById.get(requestId), message)}><Pencil size={13} aria-hidden="true" />{t('编辑这条要求', 'Edit request')}</Button> : null}
-              </div> : null}
-              {message.revisionId ? <Button size="sm" onClick={() => showRevision({ id: message.revisionId! })}><FileMusic size={15} />{revisionSummaries.find(revision => revision.id === message.revisionId)?.status === 'candidate' ? t('查看候选曲谱', 'Review candidate') : t('查看当时版本', 'View this revision')}</Button> : null}
-            </article>;
-          })}
-          {detail.pages?.runs?.nextCursor ? <Button className="om-chat-page" tone="ghost" size="sm" disabled={loadingPages.includes('runs')} onClick={() => void loadPage('runs')}>{t('载入更早任务', 'Load earlier runs')}</Button> : null}
-          {latestRun ? <RunCard run={latestRun} busy={busy} t={t} onReuse={() => reuseRunFromHistory(latestRun.id, latestRun)}
-            onCancel={() => void perform(async () => {
-              const stopped = await window.openMusic.invoke('runs.cancel', { projectId, runId: latestRun.id });
-              await refresh();
-              setNotice({ text: stopped.stage === 'cancelling'
-                ? ['已请求停止，正在等待当前步骤结束。', 'Stop requested. Waiting for the current step to finish.']
-                : ['任务已停止，当前作品已保留。', 'Generation stopped. Your current score is kept.'] });
-            })}
-            onResume={() => resumeRun(latestRun)}
-          /> : null}
-          {detail.runs.some(run => run.id !== latestRun?.id) ? <details className="om-run-history">
-            <summary>{t('更早的创作任务', 'Earlier creation tasks')}</summary>
-            {detail.runs.filter(run => run.id !== latestRun?.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(run => <RunCard key={run.id} run={run} busy={busy || !!activeRun} t={t} onCancel={() => {}} onReuse={() => reuseRunFromHistory(run.id, run)} onResume={() => void perform(async () => {
-              await window.openMusic.invoke('runs.resume', { projectId, runId: run.id });
-              await refresh();
-            })} />)}
-          </details> : null}
+          </div> : null}
+          <ConversationHistory messages={detail.messages} runs={detail.runs} latestRun={latestRun} revisions={revisionSummaries}
+            canReusePassages={!!snapshot && !!currentId} busy={busy} actions={chatActions} t={t}
+            hasEarlierRuns={!!detail.pages?.runs?.nextCursor} loadingRuns={loadingPages.includes('runs')} />
           {detail.pages?.candidates?.nextCursor ? <Button className="om-chat-page" tone="ghost" size="sm" disabled={loadingPages.includes('candidates')} onClick={() => void loadPage('candidates')}>{t('查看更多候选', 'Load more candidates')}</Button> : null}
           {candidates.length ? <div className="om-candidate-list">{candidates.map(revision => <Button key={revision.id} tone="ghost" onClick={() => showRevision(revision)}>
             <FileMusic size={17} aria-hidden="true" />
@@ -773,45 +855,71 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
             <span>{kind === 'ask' ? t('讨论基于当前曲谱。', 'Discussion uses the current score.') : t('修改基于当前曲谱。', 'Edits use the current score.')}</span>
             <Button tone="ghost" size="sm" onClick={() => { returnToCurrentScore(); focusComposer(); }}>{t('回到当前曲谱', 'Return to current score')}</Button>
           </div> : null}
-          {attachedContext.length ? <ContextAttachments items={attachedContext} staleIds={staleContext.map(item => item.id)}
-            refreshableIds={refreshedContext.map(item => item.id)} t={t} onLocate={locateContext} onRemove={removePassage}
-            onRefresh={refreshPassage} onReselect={id => setPassagePicker({ replacingId: id, selection: contextSelection })} /> : null}
-          <Textarea variant="inline" ref={composerInput} aria-describedby="composer-budget composer-shortcut" aria-invalid={promptTooLong || undefined} value={prompt} maxLength={16000} onChange={event => changeDraft({ prompt: event.target.value })} rows={3} aria-label={t('描述音乐想法', 'Describe your music')} placeholder={kind === 'ask' ? t('想了解曲谱的哪个地方？', 'What would you like to know about the score?') : kind === 'edit' ? t('想修改什么？', 'What would you like to change?') : t('描述你想听到的音乐…', 'Describe the music you want to hear…')} onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); if (!activeRun) void run(); } }} />
+          {attachedContext.length ? <ContextAttachments editable items={attachedContext} labels={chipLabels} t={t}
+            staleIds={staleIds} refreshableIds={refreshableIds} duplicateIds={duplicateIds} actions={chatActions}
+            canAudition={canAudition} playingId={audition.playingId} startingId={audition.startingId}
+            disabled={busy || !!(starting && !starting.passage)} /> : null}
+          <Textarea variant="inline" ref={composerInput} rows={2} maxLength={16000}
+            aria-describedby={kind === 'compose' ? 'composer-budget composer-shortcut' : 'composer-scope composer-budget composer-shortcut'}
+            aria-invalid={promptTooLong || undefined} aria-label={t('描述音乐想法', 'Describe your music')}
+            value={prompt} onChange={event => { setPasteRejected(false); changeDraft({ prompt: event.target.value }); }}
+            onPaste={event => {
+              const { value, selectionStart, selectionEnd, maxLength } = event.currentTarget;
+              const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+              const exceedsLimit = value.length - (selectionEnd - selectionStart) + text.length > maxLength;
+              if (exceedsLimit) event.preventDefault();
+              setPasteRejected(exceedsLimit);
+            }}
+            placeholder={kind === 'ask' ? t('想了解曲谱的哪个地方？', 'What would you like to know about the score?')
+              : kind === 'edit' ? t('想修改什么？', 'What would you like to change?')
+              : t('描述你想听到的音乐…', 'Describe the music you want to hear…')}
+            onKeyDown={event => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
+                || event.ctrlKey === event.metaKey || event.altKey) return;
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (!activeRun && !event.repeat) void run();
+              } else if (canAddPassage && !event.repeat && event.shiftKey && event.key.toLowerCase() === 'g') {
+                event.preventDefault();
+                openPassagePicker();
+              }
+            }} />
           <div className="om-composer-context">
+            {pasteRejected ? <span className="om-error" role="alert">{t('未粘贴，草稿最多可存 16,000 个字符。请缩短后重试。',
+              'Nothing pasted. Shorten the text to fit the 16,000-character draft limit.')}</span> : null}
             <span className={draftSaving === 'error' ? 'om-error' : 'om-sr-only'} role="status">{draftSaving === 'saving' ? t('草稿保存中…', 'Saving draft…') : draftSaving === 'error' ? t('草稿尚未保存，请重试保存', 'Draft not saved. Retry saving.') : t('草稿已保存在本机', 'Draft saved locally')}</span>
           </div>
           <div className={promptLength >= 7200 ? 'om-composer-feedback' : 'om-sr-only'}><span id="composer-budget" className={promptTooLong ? 'om-error' : ''}>{promptLength.toLocaleString(settings.language)} / 8,000{promptTooLong ? t(' · 请精简后发送，草稿已保留', ' · Shorten before sending; your draft is kept') : ''}</span></div>
           <span id="composer-shortcut" className="om-sr-only">{t('⌘ / Ctrl + Enter 发送', '⌘ / Ctrl + Enter to send')}</span>
-          {replacedDraft ? <div className="om-draft-replaced" role="status"><span>{t('已保留上一份草稿', 'Previous draft kept')}</span><Button tone="ghost" onClick={() => { changeDraft(replacedDraft); setReplacedDraft(undefined); composerInput.current?.focus(); }}>{t('撤销替换', 'Undo replacement')}</Button></div> : null}
+          {passageUndo ? <DraftUndo action={passageUndo.action} t={t} disabled={busy}
+            onUndo={() => { passageUndo.restore(); composerInput.current?.focus(); }} />
+            : replacedDraft ? <DraftUndo action={replacedDraft.scopeOnly ? 'mode' : 'replace'} t={t} disabled={busy} onUndo={undoReplacement} /> : null}
           {ensembleError ? <p className="om-error om-composer-validation" role="alert">{ensembleError}</p> : null}
           {scopeError ? <div className="om-composer-validation">
             <p id="generation-error" className="om-error" role="alert">{scopeError}</p>
+            {batchUpdates.length > 1 ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => refreshPassages()}>
+              {t(`将 ${batchUpdates.length} 个片段更新到当前版`, `Update ${batchUpdates.length} passages to current version`)}
+            </Button> : null}
+            {needsEditScope ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => {
+              setReplacedDraft(current => current?.scopeOnly ? undefined : current);
+              changeDraft({ execution: { ...withoutLegacyScope(draftRef.current.execution)!, editScope: 'whole' } });
+              focusComposer();
+            }}>{t('修改整份曲谱', 'Edit whole score')}</Button> : null}
           </div> : null}
           {modelConfigurationError ? <p className="om-error om-composer-validation" role="alert">{modelConfigurationError}<Button tone="ghost" onClick={onSettings}>{t('管理模型', 'Manage models')}</Button></p> : null}
           {parameterError || profileError ? <p id={scopeError ? undefined : 'generation-error'} className="om-error om-composer-validation" role="alert">{parameterError || profileError}<Button tone="ghost" onClick={() => setDialog('generation')}>{t('调整设置', 'Adjust settings')}</Button></p> : null}
           <GenerationPreferences visible={kind === 'compose'} styleId={styleId} instruments={instruments} disabled={busy || !!activeRun} onStyle={value => changeExecution({ styleId: value })} onInstruments={value => changeExecution({ instruments: value })} t={t} />
         </div>
         <footer>
-          {kind !== 'compose' ? <div className="om-composer-scope">
-            <span className="om-context-help" aria-live="polite">{attachedContext.length
-              ? kind === 'ask'
-                ? t(`讨论范围 · ${attachedContext.length} 个片段`, `Discuss scope · ${attachedContext.length} ${attachedContext.length === 1 ? 'passage' : 'passages'}`)
-                : t(`修改范围 · ${attachedContext.length} 个片段`, `Edit scope · ${attachedContext.length} ${attachedContext.length === 1 ? 'passage' : 'passages'}`)
-              : needsEditScope || missingLegacyScope ? t('待选范围', 'Choose a scope')
-                : kind === 'ask' ? t('讨论范围 · 整份曲谱', 'Discuss scope · Whole score') : t('修改范围 · 整份曲谱', 'Edit scope · Whole score')}</span>
-            <Button tone="ghost" size="sm" disabled={!snapshot || !currentId || busy || attachedContext.length >= 8}
-              title={attachedContext.length >= 8 ? t('最多添加 8 个片段', 'Up to 8 passages') : undefined}
-              aria-haspopup="dialog" onClick={() => setPassagePicker({ selection: contextSelection })}><Plus size={13} aria-hidden="true" />{t('添加片段', 'Add passage')}</Button>
-            {needsEditScope ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => {
-              changeDraft({ execution: { ...withoutLegacyScope(draftRef.current.execution)!, editScope: 'whole' } });
-              focusComposer();
-            }}>{t('修改整份曲谱', 'Edit whole score')}</Button> : null}
-          </div> : null}
           <div className="om-composer-controls" role="group" aria-label={t('创作工具栏', 'Creation toolbar')}>
             <SelectField aria-label={t('创作方式', 'Creation mode')} value={kind} onValueChange={value => changeKind(value as ComposerDraft['kind'])} options={[{ value: 'ask', label: t('讨论音乐', 'Discuss music') }, { value: 'edit', label: t('修改曲谱', 'Edit score') }, { value: 'compose', label: t('创作新曲', 'Compose') }]} />
-            <Button tone="ghost" size="icon" className="om-composer-settings" aria-label={t('创作设置', 'Creation settings')} title={t('创作设置 · 模型与参数', 'Creation settings · model and options')} aria-haspopup="dialog" onClick={() => setDialog('generation')}><SlidersHorizontal size={15} /></Button>
+            {kind !== 'compose' && <ComposerScope count={attachedContext.length} needsScope={needsEditScope || missingLegacyScope}
+              disabled={!canAddPassage} t={t} onOpen={openPassagePicker} />}
           </div>
-          {!profiles.length ? <Button size="sm" onClick={onSettings}>{t('连接模型', 'Connect model')}</Button> : <Button className="om-composer-send" type="submit" tone="primary" size="icon" aria-label={t('发送', 'Send')} aria-keyshortcuts="Meta+Enter Control+Enter" title={activeRun ? t('当前任务完成或停止后可发送', 'Send after the current run finishes or stops') : t('发送 · ⌘ / Ctrl + Enter', 'Send · ⌘ / Ctrl + Enter')} disabled={!canSend}><ArrowUp size={18} aria-hidden="true" /></Button>}
+          <div className="om-composer-actions">
+            <Button tone="ghost" size="icon" className="om-composer-settings" aria-label={t('创作设置', 'Creation settings')} title={t('创作设置 · 模型与参数', 'Creation settings · model and options')} aria-haspopup="dialog" onClick={() => setDialog('generation')}><SlidersHorizontal size={15} /></Button>
+            {!profiles.length ? <Button size="sm" onClick={onSettings}>{t('连接模型', 'Connect model')}</Button> : <Button className="om-composer-send" type="submit" tone="primary" size="icon" aria-label={t('发送', 'Send')} aria-keyshortcuts="Meta+Enter Control+Enter" title={activeRun ? t('当前任务完成或停止后可发送', 'Send after the current run finishes or stops') : t('发送 · ⌘ / Ctrl + Enter', 'Send · ⌘ / Ctrl + Enter')} disabled={!canSend}><ArrowUp size={18} aria-hidden="true" /></Button>}
+          </div>
         </footer>
       </form>
     </aside></div>
@@ -821,8 +929,12 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       error={passageError} onError={setPassageError}
       initial={contextSelection} t={t} onClose={() => { setPassageError(''); setDialog(null); }} onFocusScore={() => player.current?.focusScore() ?? false}
       onLocate={selection => player.current?.selectContext(selection) ?? false} />}
-    {passagePicker && snapshot ? <PassagePicker score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}
-      onClose={() => setPassagePicker(undefined)} onSelect={savePassage} onSavedFocus={focusComposer} /> : null}
+    {passagePicker && snapshot ? <PassagePicker projectId={projectId} revisionId={currentId} hash={contextHash}
+      score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}
+      scoreSelection={passagePicker.replacingId && !currentPassage && !rangeLimit && canAudition && recordingMode === 'score'
+        ? contextSelection : undefined}
+      trackLabels={trackLabels} attached={locatedContext.flatMap(({ context, selection }) => selection && context.id !== passagePicker.replacingId ? [selection] : [])}
+      onClose={() => setPassagePicker(undefined)} onSelect={savePassage} onSavedFocus={() => composerInput.current?.focus()} /> : null}
     {dialog === 'music' ? <MusicDialog key={sourceRunId ?? 'songs'} ref={musicDialog} draft={musicDraft} projectId={projectId} sourceRunId={sourceRunId} previews={musicPreviews} language={settings.language} t={t}
       onOpenScore={revision => {
         setDialog(null);
@@ -839,15 +951,15 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       <div className="om-generation-options">
         <label className="om-generation-profile">{t('AI 配置', 'AI profile')}<SelectField aria-label={t('AI 配置', 'AI profile')} value={profileId} onValueChange={setProfileId} options={[{ value: '', label: t('选择模型', 'Choose model'), disabled: true }, ...(profileId && !selectedProfile ? [{ value: profileId, label: t('配置不可用，请重新选择', 'Profile unavailable; choose again'), disabled: true }] : []), ...profiles.map(profile => ({ value: profile.id, label: profile.name }))]} /></label>
         <Button tone="ghost" className="om-generation-manage" onClick={() => { setDialog(null); onSettings(); }}>{t('管理模型', 'Manage models')}</Button>
-        <div className="om-form-grid"><label>{t('时长（秒）', 'Duration (s)')}<Input disabled={kind !== 'compose'} aria-invalid={kind === 'compose' && (!Number.isInteger(duration) || duration < 5 || duration > 600) || undefined} aria-describedby="generation-options-error" type="number" min={5} max={600} step={1} value={duration} onChange={event => setDuration(Number(event.target.value))} /></label><label>{t('演奏难度', 'Difficulty')}<SelectField aria-label={t('演奏难度', 'Difficulty')} value={difficulty} onValueChange={value => setDifficulty(value as typeof difficulty)} options={[{ value: 'beginner', label: t('入门', 'Beginner') }, { value: 'intermediate', label: t('中等', 'Intermediate') }, { value: 'advanced', label: t('进阶', 'Advanced') }]} /></label><label>{t('最多模型调用', 'Maximum calls')}<Input aria-invalid={!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 256 || undefined} aria-describedby="generation-options-error" type="number" min={1} max={256} step={1} value={maxCalls} onChange={event => setMaxCalls(Number(event.target.value))} /></label></div>
-        {parameterError || scopeError || profileError || modelConfigurationError ? <p id="generation-options-error" className="om-error om-composer-validation" role="alert">{parameterError || scopeError || profileError || modelConfigurationError}</p> : null}
+        <div className="om-form-grid"><label>{t('时长（秒）', 'Duration (s)')}<Input disabled={kind !== 'compose'} aria-invalid={kind === 'compose' && (!Number.isInteger(duration) || duration < 5 || duration > 600) || undefined} aria-describedby={optionsError ? 'generation-options-error' : undefined} type="number" min={5} max={600} step={1} value={duration} onChange={event => setDuration(Number(event.target.value))} /></label><label>{t('演奏难度', 'Difficulty')}<SelectField aria-label={t('演奏难度', 'Difficulty')} value={difficulty} onValueChange={value => setDifficulty(value as typeof difficulty)} options={[{ value: 'beginner', label: t('入门', 'Beginner') }, { value: 'intermediate', label: t('中等', 'Intermediate') }, { value: 'advanced', label: t('进阶', 'Advanced') }]} /></label><label>{t('最多模型调用', 'Maximum calls')}<Input aria-invalid={!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 256 || undefined} aria-describedby={optionsError ? 'generation-options-error' : undefined} type="number" min={1} max={256} step={1} value={maxCalls} onChange={event => setMaxCalls(Number(event.target.value))} /></label></div>
+        {optionsError ? <p id="generation-options-error" className="om-error om-composer-validation" role="alert">{optionsError}</p> : null}
       </div>
       <footer className="om-form-actions"><Button tone="primary" onClick={() => setDialog(null)}>{t('完成', 'Done')}</Button></footer>
     </Dialog> : null}
     {dialog === 'history' ? <Dialog closeLabel={t('关闭', 'Close')} error={localizeDiagnostic(error, t)} title={t('版本历史', 'Version history')} description={t('先预览，再决定是否恢复。恢复会创建新版本，现有历史仍会保留。', 'Preview a revision before restoring. Restoring creates a new revision and preserves the history.')} onClose={() => setDialog(null)}>
       <div className="om-history-search"><Input aria-label={t('搜索版本历史', 'Search version history')} maxLength={200} placeholder={t('搜索摘要或来源', 'Search summary or source')} value={historyQuery} onChange={event => { setHistoryQuery(event.target.value); setHistoryVisible(WORKSPACE_PAGE_SIZE); }} />{historyQuery ? <Button tone="ghost" onClick={() => { setHistoryQuery(''); setHistoryVisible(WORKSPACE_PAGE_SIZE); }}>{t('清除', 'Clear')}</Button> : null}<span>{filteredHistory.length} / {accepted.length}</span></div>
       <SelectField aria-label={t('筛选版本来源', 'Filter revision source')} value={historySource} onValueChange={value => { setHistorySource(value); setHistoryVisible(WORKSPACE_PAGE_SIZE); }} options={[{ value: 'all', label: t('全部来源', 'All sources') }, { value: 'manual', label: t('手动编辑', 'Manual edits') }, { value: 'ai', label: t('AI 创作与改谱', 'AI compositions and edits') }, { value: 'song', label: revisionSource('song', t) }, { value: 'import', label: t('导入曲谱', 'Imported scores') }, { value: 'restore', label: t('历史恢复', 'Restored revisions') }]} />
-      {!filteredHistory.length ? <p className="om-history-empty">{accepted.length ? t('当前筛选下没有历史版本。请调整关键词或来源。', 'No matching revisions for these filters. Adjust the search or source.') : t('还没有保存的版本。', 'No saved revisions yet.')}</p> : null}<div className="om-history">{filteredHistory.slice(0, detail.pages ? filteredHistory.length : historyVisible).map(revision => <article key={revision.id}>
+      {!filteredHistory.length ? <p className="om-history-empty">{accepted.length || historyQuery || historySource !== 'all' ? t('当前筛选下没有历史版本。请调整关键词或来源。', 'No matching revisions for these filters. Adjust the search or source.') : t('还没有保存的版本。', 'No saved revisions yet.')}</p> : null}<div className="om-history">{filteredHistory.slice(0, detail.pages ? filteredHistory.length : historyVisible).map(revision => <article key={revision.id}>
         <span className="om-history-dot" />
         <div><strong>{revision.summary ? localizeRevision(revision.summary, t) : t('曲谱版本', 'Score revision')}</strong><small>{new Date(revision.createdAt).toLocaleString(settings.language)} · {revisionSource(revision.source, t)}</small></div>
         <span className="om-history-actions">
@@ -871,40 +983,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           </button>
         ))}
       </div>
-      {busy ? <p className="om-help" role="status">{exportingFormat ? t(`正在生成 ${exportingFormat.toUpperCase()} 并准备保存…`, `Preparing your ${exportingFormat.toUpperCase()} export…`) : t('正在另存为…', 'Saving your export…')}</p> : null}{localizedNotice ? <p className="om-export-notice" role="status">{localizedNotice}</p> : null}{detail.artifacts.length ? <div className="om-artifacts"><h3>{t('已有导出', 'Previous exports')}</h3><div className="om-artifact-filters"><Input aria-label={t('搜索导出文件', 'Search exports')} maxLength={200} placeholder={t('搜索文件名', 'Search filename')} value={artifactQuery} onChange={event => { setArtifactQuery(event.target.value); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }} /><SelectField aria-label={t('筛选导出格式', 'Filter export format')} value={artifactFormat} onValueChange={value => { setArtifactFormat(value); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }} options={[{ value: 'all', label: t('全部格式', 'All formats') }, ...(['json', 'gp', 'mid', 'wav'] as const).map(format => ({ value: format, label: format.toUpperCase() }))]} /></div>{!filteredArtifacts.length ? <div className="om-history-empty"><p>{t('没有匹配的导出文件。', 'No matching exports.')}</p><Button tone="ghost" onClick={() => { setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }}>{t('清除导出筛选', 'Clear export filters')}</Button></div> : null}{filteredArtifacts.slice(0, detail.pages ? filteredArtifacts.length : artifactsVisible).map(artifact => <div key={artifact.id} className="om-artifact-item"><button disabled={busy} onClick={() => void savePreviousExport(artifact)}><FileMusic size={15} /><span>{artifact.name}</span><Download size={14} /></button><small>{new Date(artifact.createdAt).toLocaleString(settings.language)} · {artifact.revisionId === currentId ? t('当前版本', 'Current revision') : t('历史版本', 'Earlier revision')} · {artifact.format.toUpperCase()}</small>{artifact.warnings?.length ? <ul className="om-artifact-warnings">{artifact.warnings.map((warning, index) => <li key={index}>{localizeDiagnostic(warning, t)}</li>)}</ul> : null}</div>)}{detail.pages?.artifacts?.nextCursor ? <Button disabled={loadingPages.includes('artifacts')} onClick={() => void loadPage('artifacts')}>{t('载入更多导出', 'Load more exports')}</Button> : null}{!detail.pages && filteredArtifacts.length > artifactsVisible ? <Button className="om-list-more" onClick={() => setArtifactsVisible(value => value + WORKSPACE_PAGE_SIZE)}>{t(`查看更多导出（剩余 ${filteredArtifacts.length - artifactsVisible}）`, `Show more exports (${filteredArtifacts.length - artifactsVisible} remaining)`)}</Button> : null}</div> : null}</Dialog> : null}
+      {busy ? <p className="om-help" role="status">{exportingFormat ? t(`正在生成 ${exportingFormat.toUpperCase()} 并准备保存…`, `Preparing your ${exportingFormat.toUpperCase()} export…`) : t('正在另存为…', 'Saving your export…')}</p> : null}{localizedNotice ? <p className="om-export-notice" role="status">{localizedNotice}</p> : null}{hasExportHistory ? <div className="om-artifacts"><h3>{t('已有导出', 'Previous exports')}</h3><div className="om-artifact-filters"><Input aria-label={t('搜索导出文件', 'Search exports')} maxLength={200} placeholder={t('搜索文件名', 'Search filename')} value={artifactQuery} onChange={event => { setArtifactQuery(event.target.value); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }} /><SelectField aria-label={t('筛选导出格式', 'Filter export format')} value={artifactFormat} onValueChange={value => { setArtifactFormat(value); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }} options={[{ value: 'all', label: t('全部格式', 'All formats') }, ...(['json', 'gp', 'mid', 'wav'] as const).map(format => ({ value: format, label: format.toUpperCase() }))]} /></div>{!filteredArtifacts.length ? <div className="om-history-empty"><p>{t('没有匹配的导出文件。', 'No matching exports.')}</p><Button tone="ghost" onClick={() => { setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE); }}>{t('清除导出筛选', 'Clear export filters')}</Button></div> : null}{filteredArtifacts.slice(0, detail.pages ? filteredArtifacts.length : artifactsVisible).map(artifact => <div key={artifact.id} className="om-artifact-item"><button disabled={busy} onClick={() => void savePreviousExport(artifact)}><FileMusic size={15} /><span>{artifact.name}</span><Download size={14} /></button><small>{new Date(artifact.createdAt).toLocaleString(settings.language)} · {artifact.revisionId === currentId ? t('当前版本', 'Current revision') : t('历史版本', 'Earlier revision')} · {artifact.format.toUpperCase()}</small>{artifact.warnings?.length ? <ul className="om-artifact-warnings">{artifact.warnings.map((warning, index) => <li key={index}>{localizeDiagnostic(warning, t)}</li>)}</ul> : null}</div>)}{detail.pages?.artifacts?.nextCursor ? <Button disabled={loadingPages.includes('artifacts')} onClick={() => void loadPage('artifacts')}>{t('载入更多导出', 'Load more exports')}</Button> : null}{!detail.pages && filteredArtifacts.length > artifactsVisible ? <Button className="om-list-more" onClick={() => setArtifactsVisible(value => value + WORKSPACE_PAGE_SIZE)}>{t(`查看更多导出（剩余 ${filteredArtifacts.length - artifactsVisible}）`, `Show more exports (${filteredArtifacts.length - artifactsVisible} remaining)`)}</Button> : null}</div> : null}</Dialog> : null}
     {dialog === 'project' ? <Dialog closeLabel={t('关闭', 'Close')} closeDisabled={busy} error={localizeDiagnostic(error, t)} title={t('项目设置', 'Project settings')} onClose={() => { if (!busy) setDialog(null); }}><form onSubmit={event => { event.preventDefault(); void perform(async () => { if (!projectTitle.trim() || projectTitle.trim().length > 160) throw new Error(t('项目名称需要 1–160 个字符。', 'Use a project name of 1–160 characters.')); if (constraints.length > 16000) throw new Error(t('创作说明最多 16,000 个字符。', 'Use at most 16,000 characters for the creative brief.')); await window.openMusic.invoke('projects.update', { projectId, constraints, ...(projectTitle.trim() !== displayTitle ? { title: projectTitle.trim() } : {}) }); await refresh(); setDialog(null); }); }}><label className="om-field">{t('项目名称', 'Project name')}<Input required maxLength={160} disabled={busy} value={projectTitle} onChange={event => setProjectTitle(event.target.value)} /></label><label className="om-field">{t('创作说明', 'Creative brief')}<Textarea rows={6} maxLength={16000} disabled={busy} value={constraints} onChange={event => setConstraints(event.target.value)} placeholder={t('例如：标准吉他调弦、保持原调、适合初学者。', 'For example: standard guitar tuning, retain the key, beginner friendly.')} /></label><code className="om-directory">{detail.project.directory}</code><div className="om-form-actions"><Button tone="ghost" disabled={busy} onClick={() => setDialog(null)}>{t('取消', 'Cancel')}</Button><Button type="submit" tone="primary" disabled={busy || !projectTitle.trim()}>{busy ? t('保存中…', 'Saving…') : t('保存', 'Save')}</Button></div></form></Dialog> : null}
   </section>;
 });
-
-function RunCard({ run, t, busy, onCancel, onResume, onReuse }: { run: Run; t: Translate; busy: boolean; onCancel(): void; onResume(): void; onReuse(): void }) {
-  const running = run.status === 'running' || run.status === 'created';
-  const labels: Record<Run['status'], string> = { created: t('等待开始', 'Queued'), running: t('正在创作', 'Creating'), completed: run.kind === 'ask' ? t('已回答', 'Answered') : t('创作完成', 'Completed'), cancelled: t('已停止', 'Stopped'), interrupted: t('任务中断', 'Interrupted'), failed: t('未能完成', 'Failed') };
-  const modelLabels = { planner: t('规划', 'Planner'), composer: t('作曲', 'Composer'), reviewer: t('审阅', 'Reviewer') };
-  return <div className="om-run-card"><div><span>{running ? <LoaderCircle className="om-spin" size={15} /> : <Clock3 size={15} />}{labels[run.status]}</span>{running ? <Button tone="ghost" aria-label={run.stage === 'cancelling' ? t('正在停止生成', 'Stopping generation') : t('停止生成', 'Stop generation')} disabled={busy || run.stage === 'cancelling'} onClick={onCancel}><Pause size={14} /></Button> : ['interrupted', 'cancelled', 'failed'].includes(run.status) ? <Button tone="ghost" disabled={busy} onClick={onResume}><RotateCcw size={14} />{t('继续', 'Resume')}</Button> : null}</div><p role="status">{run.kind === 'ask' && run.status === 'completed' ? t('已回答，曲谱保持不变。', 'Answered. The score is unchanged.') : runStage(run.stage, t)}</p><details className="om-run-request"><summary>{t('查看本次创作要求', 'View this request')} · {run.kind === 'compose' ? t('创作新曲', 'Compose') : run.kind === 'ask' ? t('讨论音乐', 'Discuss music') : t('修改曲谱', 'Edit score')}</summary><p>{run.prompt}</p>{run.composition ? <p className="om-run-composition">{musicStyleLabel(run.composition.styleId, t)} · {run.composition.durationSeconds}s<br />{run.composition.instruments.map(name => instrumentLabel(name, t)).join(' · ')}</p> : null}<Button tone="ghost" disabled={busy || running} onClick={onReuse}>{t('复用这条要求', 'Reuse this request')}</Button></details>{run.error ? <p className="om-error">{localizeDiagnostic(run.error, t)}</p> : null}<label className="om-run-budget">{t('模型调用额度', 'Model call budget')}<meter min={0} max={Math.max(1, run.maxCalls)} value={Math.min(run.usage.calls, run.maxCalls)} aria-label={t('已用模型调用额度', 'Used model call budget')} /></label><small>{run.usage.calls} / {run.maxCalls} {t('次调用', 'calls')} · {run.usage.inputTokens + run.usage.outputTokens} tokens</small>{run.modelSnapshot ? <details className="om-run-models"><summary>{t('本次使用的模型配置', 'Models used for this run')}</summary><dl>{requiredModelRoles(run.kind).map(role => { const model = run.modelSnapshot?.[role]; return model ? <div key={role}><dt>{modelLabels[role]}</dt><dd>{model.provider} · {model.model}<code>{model.baseURL || t('官方默认接口', 'Official default endpoint')} · {model.mode}</code></dd></div> : null; })}</dl></details> : null}</div>;
-}
-
-function ContextAttachments({ items, staleIds = [], refreshableIds = [], t, onLocate, onRemove, onRefresh, onReselect }: {
-  items: ScoreContextAttachment[]; staleIds?: string[]; refreshableIds?: string[]; t: Translate;
-  onLocate(context: ScoreContextAttachment): void; onRemove?(id: string): void;
-  onRefresh?(id: string): void; onReselect?(id: string): void;
-}) {
-  return <ul className="om-context-attachments" aria-label={t('已附加的曲谱片段', 'Attached score passages')}>{items.map(context => {
-    const range = measureRangeLabel(context.startMeasure, context.endMeasure, t);
-    const label = `${context.label} · ${range}`;
-    const stale = staleIds.includes(context.id);
-    return <li className={`om-context-chip ${stale ? 'is-stale' : ''}`} key={context.id}>
-      <div className="om-context-chip-row">
-      <Button tone="ghost" className="om-context-locate" aria-label={stale ? t(`${label} · 需重选`, `${label} · select again`) : label} title={stale ? t(`${label} · 点击预览来源`, `${label} · Preview source`) : label} onClick={() => onLocate(context)}>
-        <FileMusic size={13} aria-hidden="true" />
-        <span>{context.label}</span>
-        <span>{` · ${range}`}{stale ? t(' · 需重选', ' · select again') : ''}</span>
-      </Button>
-      {onRemove ? <Button tone="ghost" aria-label={t(`移除片段：${label}`, `Remove passage: ${label}`)} onClick={() => onRemove(context.id)}><X size={12} aria-hidden="true" /></Button> : null}
-      </div>
-      {stale ? <div className="om-context-chip-actions">
-        {onRefresh && refreshableIds.includes(context.id) ? <Button tone="ghost" onClick={() => onRefresh(context.id)}>{t('更新到当前版', 'Update to current version')}</Button> : null}
-        {onReselect ? <Button tone="ghost" aria-haspopup="dialog" onClick={() => onReselect(context.id)}>{t('重新选择片段', 'Reselect passage')}</Button> : null}
-      </div> : null}
-    </li>;
-  })}</ul>;
-}

@@ -133,15 +133,16 @@
 .om-composer { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: min(390px, 60%); margin: 0 var(--om-chat-gutter) var(--om-chat-gutter); border: 1px solid var(--control-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-soft); }
 .om-composer:has(textarea:focus) { border-color: var(--accent); box-shadow: var(--om-focus-ring); }
 .om-composer-body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 11px 0; scroll-padding-block: 5px; }
-.om-composer-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; min-width: 0; max-width: 100%; }
+.om-composer-controls, .om-composer-actions { display: flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; }
+.om-composer-controls { flex-wrap: wrap; }
+.om-composer-actions { margin-inline-start: auto; }
 .om-composer-controls .om-select-trigger { width: auto; min-width: 0; min-height: 30px; gap: 5px; padding: 5px 7px; font-size: var(--om-type-caption); color: var(--foreground); background: var(--surface-inset); border-color: transparent; }
 .om-composer-controls .om-select-trigger:hover { background: var(--om-hover); color: var(--foreground); }
 .om-composer-settings { width: 28px; height: 30px; min-height: 30px; border-radius: var(--radius-control); }
-.om-composer-body > textarea { display: block; width: 100%; field-sizing: content; padding: 7px 1px 5px; min-height: 66px; max-height: 144px; background: transparent; color: var(--foreground); font-size: var(--om-type-input); border: 0; resize: none; scrollbar-width: thin; }
+.om-composer-body > textarea { display: block; width: 100%; field-sizing: content; padding: 7px 1px 5px; min-height: calc(2lh + 12px); max-height: 144px; background: transparent; color: var(--foreground); font-size: var(--om-type-input); border: 0; resize: none; scrollbar-width: thin; }
 .om-composer-body > textarea:focus-visible { outline: none; }
 .om-composer > footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding: 5px 7px 7px; }
 .om-composer > footer .ui-button { font-size: var(--om-type-caption); }
-.om-composer > footer > .ui-button { margin-inline-start: auto; }
 .om-chat-heading-actions { display: flex; align-items: center; gap: 3px; }
 @container music-chat (max-width: 300px) {
   .om-chat-heading > h2 { gap: 6px; font-size: var(--om-type-body); }
@@ -153,9 +154,12 @@
   .om-chat-heading-actions .ui-button[data-size="sm"] > svg:first-child { display: none; }
   .om-chat-heading, .om-chat-heading > h2 { gap: 4px; }
 }
-.om-composer-scope { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; column-gap: 6px; padding-inline: 4px; }
-.om-composer-scope .om-context-help { margin: 0 auto 0 0; }
-.om-composer-scope > .ui-button { min-height: 26px; padding: 2px 5px; }
+.om-composer-controls .om-composer-scope { min-height: 30px; padding: 4px 6px; gap: 4px; border-radius: var(--radius-control); }
+.om-composer-scope .om-context-help { margin: 0; color: inherit; }
+@container music-chat (max-width: 308px) {
+  .om-composer-controls .om-select-trigger, .om-composer-controls .om-composer-scope { padding-inline: 4px; gap: 3px; }
+  .om-composer-controls .om-composer-scope { font-size: 11px; }
+}
 .om-composer-send:disabled { color: var(--muted); background: var(--surface-inset); opacity: 1; }
 .om-generation-profile { display: flex; flex-direction: column; gap: 7px; font-size: var(--om-type-label); }
 .om-generation-manage { margin: 4px 0 6px; font-size: var(--om-type-caption); }
@@ -211,7 +215,7 @@
   .om-chat-welcome > .ui-button { min-height: 36px; padding-block: 6px; }
   .om-chat-scroll { padding-block-start: 13px; }
   .om-composer { margin-block-end: 10px; }
-  .om-composer-body > textarea { min-height: 54px; max-height: 118px; }
+  .om-composer-body > textarea { max-height: 118px; }
   .om-composer:has(.om-generation-preferences) { max-height: 68%; }
   .om-composer-body:has(.om-generation-preferences) > textarea { max-height: 82px; }
 }
@@ -228,6 +232,20 @@
 .om-workspace-brief p, .om-run-request p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; margin-top: 6px; }
 .om-run-request { margin: 8px 0; color: var(--muted); font-size: var(--om-type-caption); }
 .om-run-request .ui-button { min-height: 28px; font-size: inherit; margin-top: 7px; }
+.om-run-card[data-complete] { padding: 0; background: transparent; border-color: transparent; }
+.om-run-card[data-complete]:has(.om-run-request[open]) { border-color: var(--divider); }
+.om-run-card[data-complete] .om-run-request { margin: 0; padding: 0 9px; }
+.om-run-card[data-complete] .om-run-request[open] { padding-bottom: 10px; }
+.om-run-card[data-complete] .om-run-request > summary {
+  display: flex; align-items: center; gap: 6px; margin-inline: -9px; min-height: 32px; padding: 4px 8px;
+  border-radius: var(--radius-panel);
+}
+.om-run-card[data-complete] .om-run-request > summary:hover { color: var(--foreground); background: var(--accent-soft); }
+.om-run-card[data-complete] .om-run-request > summary svg { flex: none; }
+.om-run-card[data-complete] .om-run-request > summary svg:first-child { color: var(--accent); }
+.om-run-card[data-complete] .om-run-request > summary span:last-of-type { margin-inline-start: auto; }
+.om-run-card[data-complete] .om-run-request[open] > summary svg:last-child { transform: rotate(90deg); }
+.om-run-request > small { font-size: inherit; font-variant-numeric: tabular-nums; }
 .om-composer-context { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted); font-size: var(--om-type-caption); line-height: 1.5; }
 .om-composer-validation > .ui-button { min-height: 26px; margin-left: 4px; padding: 3px 5px; font-size: inherit; }
 .om-artifact-filters { display: flex; gap: 8px; align-items: center; margin: 10px 0 14px; }
@@ -259,18 +277,32 @@
 .om-context-chip-row { display: flex; align-items: center; min-width: 0; }
 .om-context-chip-actions { display: flex; flex-wrap: wrap; align-items: center; padding-inline: 2px; }
 .om-context-chip .ui-button { min-width: 0; min-height: 28px; padding: 4px 6px; font-size: var(--om-type-caption); border-radius: inherit; }
-.om-context-chip .om-context-locate { flex: 0 1 auto; gap: 4px; }
+.om-context-chip .om-context-locate { flex: 1 1 auto; gap: 4px; min-width: 0; overflow: hidden; }
+.om-context-chip-row > .ui-button:not(.om-context-locate) { flex: 0 0 26px; padding-inline: 0; }
 .om-context-chip .ui-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.om-context-locate > span:last-child { flex: none; }
+.om-context-locate > span:first-of-type { min-width: 0; }
+.om-context-locate > span:last-child { flex: 0 0 auto; max-width: 100%; }
+.om-context-chip-actions > span { min-width: 0; overflow-wrap: anywhere; padding: 3px 5px; }
+@container music-chat (max-width: 344px) {
+  .om-composer .om-context-locate > svg { display: none; }
+  .om-composer .om-context-chip .om-context-locate { flex-wrap: wrap; justify-content: start; row-gap: 0; }
+  .om-composer .om-context-locate > span:last-child { flex-shrink: 1; min-width: 0; }
+}
 .om-context-chip:not(.is-stale) { background: var(--accent-soft); border-color: var(--accent-border); }
 .om-context-chip:not(.is-stale) .om-context-locate { color: var(--accent); }
+.om-context-chip .om-context-audition { color: var(--accent); }
+.om-context-audition + .om-context-locate { padding-inline-start: 2px; }
+.om-context-chip .om-context-audition:is([data-playing], [aria-busy]) { background: var(--accent-soft); }
 .om-context-chip.is-stale { border-color: var(--danger); }
 .om-context-chip.is-stale .om-context-chip-row .ui-button { color: var(--danger); }
 .om-context-help { margin: 4px 0 1px; color: var(--muted); font-size: var(--om-type-caption); line-height: 1.55; }
 .om-composer .om-context-attachments { margin-block: 6px 3px; }
+.om-composer .om-context-disclosure { min-height: 26px; margin-block-start: 2px; padding: 2px 5px; color: var(--muted); font-size: var(--om-type-caption); }
+.om-context-disclosure + .om-context-attachments { margin-block-start: 2px; }
 .om-context-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .om-context-preview { margin-block: 4px 2px; padding: 2px 6px; border-radius: var(--radius-control); background: var(--surface-inset); color: var(--muted); font-size: var(--om-type-caption); }
 .om-context-preview > .ui-button { min-height: 28px; padding: 3px 6px; font-size: var(--om-type-caption); }
 .om-passage-picker { display: grid; gap: 10px; }
 .om-passage-picker > label { font-size: var(--om-type-caption); font-weight: 600; }
+.om-passage-picker .om-context-help { overflow-wrap: anywhere; }
 .om-passage-picker .om-form-actions { justify-content: flex-end; margin-top: 4px; }

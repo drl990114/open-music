@@ -29,6 +29,8 @@ export function KeyboardShortcuts({ mac, t, onClose }: { mac: boolean; t: Transl
     {
       title: t('谱面选区（焦点在谱面时）', 'Selected passage when the score has focus'),
       entries: [
+        [t('添加到对话', 'Add to conversation'), 'A'],
+        [t('循环试听或暂停选区', 'Loop or pause selection'), 'L'],
         [t('收藏选区', 'Bookmark selection'), 'B'],
         [t('上一组小节', 'Previous passage'), ','],
         [t('下一组小节', 'Next passage'), '.'],
@@ -46,6 +48,7 @@ export function KeyboardShortcuts({ mac, t, onClose }: { mac: boolean; t: Transl
       title: t('通用', 'General'),
       entries: [
         [t('发送聊天消息', 'Send a chat message'), mod, 'Enter'],
+        [t('在聊天框添加曲谱片段', 'Add a passage from the chat input'), mod, 'Shift', 'G'],
         [t('打开设置', 'Open settings'), mod, ','],
         [title, mod, '/'],
       ],

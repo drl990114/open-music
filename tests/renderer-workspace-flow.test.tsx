@@ -29,7 +29,11 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
       playContextSelectionLoop: playerContext.playContextSelectionLoop,
       switchPreview: playerContext.switchPreview,
     }), [initial, onContextSelection]);
-    return preview ? <p>Read-only score</p> : <button onClick={() => onContextSelection?.({ partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: 1 })}>Select measures 1–2</button>;
+    return preview ? <p>Read-only score</p> : <>
+      <button onClick={() => onContextSelection?.({ partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: 1 })}>Select measures 1–2</button>
+      {initial.song.parts[0]!.measures.length >= 1025 && [1024, 1025].map(count =>
+        <button key={count} onClick={() => onContextSelection?.({ partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: count - 1 })}>Select {count}</button>)}
+    </>;
   }) };
 });
 import { Workspace, type WorkspaceHandle } from '../apps/desktop/src/renderer/Workspace';
@@ -838,6 +842,37 @@ describe('continued creation, review and export flow', () => {
     expect(readScoreBookmarks('p1')).toEqual([{ ...original, name: 'Verse', speed: 75 }]);
   });
 
+  it('explains attachment limits before adding a long selection while preserving loop playback', async () => {
+    const score = detail.revisions[0]!;
+    const part = score.song.parts[0]!;
+    part.measures = Array.from({ length: 1025 }, () => structuredClone(part.measures[0]!));
+    const { song: _song, ...identity } = createDocument(score.song, 'long-selection');
+    score.identity = identity;
+    await mount();
+    const add = () => container.querySelector<HTMLButtonElement>('.om-context-add')!;
+    await click(button('Select 1025'));
+    expect(add().getAttribute('aria-disabled')).toBe('true');
+    expect(add().getAttribute('aria-description')).toContain('1,024');
+    expect(button('Loop selection').disabled).toBe(false);
+    await click(add());
+    expect(container.querySelector('.om-composer .om-context-chip')).toBeNull();
+    await click(button('Select 1024'));
+    expect(add().getAttribute('aria-disabled')).not.toBe('true');
+    await click(add());
+    expect(container.querySelector('.om-composer .om-context-chip')).toBeTruthy();
+  });
+
+  it('reports a failed bookmark storage read without blaming another window and allows a retry', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('read blocked'); });
+    try { await click(button('Bookmark selection')); } finally { read.mockRestore(); }
+    expect(readScoreBookmarks('p1')).toEqual([]);
+    expect(container.textContent).toContain('Check local storage');
+    await click(button('Bookmark selection'));
+    expect(readScoreBookmarks('p1')).toHaveLength(1);
+  });
+
   it('refuses a stale bookmark write before another window’s storage event is delivered', async () => {
     await mount();
     await click(button('Select measures 1–2'));
@@ -1187,7 +1222,7 @@ describe('continued creation, review and export flow', () => {
     expect(invoke).toHaveBeenCalledWith('drafts.save', expect.objectContaining({ draft: expect.objectContaining({ context: [expect.objectContaining({ revisionId: 'current', label: 'Bass', startMeasure: 1, endMeasure: 2 })] }) }));
   });
 
-  it('starts one playback loop from the current selection without writing to the project', async () => {
+  it('can cancel a pending selection loop from the same button without writing to the project', async () => {
     let finish!: () => void;
     playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
     await mount();
@@ -1196,8 +1231,10 @@ describe('continued creation, review and export flow', () => {
 
     const loop = button('Loop selection');
     await click(loop);
-    expect(loop.disabled).toBe(true);
+    expect(loop.disabled).toBe(false);
+    expect(loop).toBe(button('Cancel audition'));
     await click(loop);
+    expect(loop).toBe(button('Loop selection'));
     expect(playerContext.playContextSelectionLoop).toHaveBeenCalledOnce();
     await act(async () => finish());
     expect(loop.disabled).toBe(false);
@@ -1424,6 +1461,28 @@ describe('continued creation, review and export flow', () => {
     expect(button('Send').disabled).toBe(true);
     await click(button('Undo replacement'));
     expect(composer().value).toBe('A new draft');
+  });
+
+  it('keeps edits made during an older request lookup and allows an explicit retry', async () => {
+    const previous = { ...run('failed'), kind: 'edit' as const, prompt: 'Old request' };
+    detail.runs.push(previous);
+    detail.composerDraft = { id: 'mine', kind: 'edit', prompt: 'New draft' };
+    await mount();
+    const result = { run: previous, message: { id: 'request', projectId: 'p1', role: 'user', runId: 'run', text: previous.prompt, context: [] } };
+    let finish!: () => void;
+    invoke.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(result); }));
+    await click(button('Reuse this request'));
+    await change(composer(), 'Latest draft');
+    await act(async () => finish());
+    expect(composer().value).toBe('Latest draft');
+    expect(container.querySelector('.om-draft-replaced')).toBeNull();
+    await act(async () => workspace.current!.flush());
+    expect(invoke).toHaveBeenCalledWith('drafts.save', expect.objectContaining({ draft: expect.objectContaining({ prompt: 'Latest draft' }) }));
+    invoke.mockResolvedValueOnce(result);
+    await click(button('Reuse this request'));
+    expect(composer().value).toBe('Old request');
+    await click(button('Undo replacement'));
+    expect(composer().value).toBe('Latest draft');
   });
 
   it('opens the next empty draft in edit mode after adopting a composition', async () => {

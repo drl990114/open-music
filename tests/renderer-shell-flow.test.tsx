@@ -233,6 +233,8 @@ it.each(['MacIntel', 'Linux x86_64'])('shows platform shortcuts on %s and keeps 
     expect(binding('Back')).toBe(mac ? '⌘[' : 'Alt←');
     expect(binding('Forward')).toBe(mac ? '⌘]' : 'Alt→');
     expect(binding('Go to a measure or range')).toBe(mac ? '⌘G' : 'CtrlG');
+    expect(binding('Add to conversation')).toBe('A');
+    expect(binding('Loop or pause selection')).toBe('L');
     expect(binding('Bookmark selection')).toBe('B');
     expect(binding('Previous passage')).toBe(',');
     expect(binding('Next passage')).toBe('.');

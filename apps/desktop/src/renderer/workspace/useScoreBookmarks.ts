@@ -18,7 +18,9 @@ export function useScoreBookmarks(projectId: string) {
   const save = (next: ScoreBookmark[]) => {
     // Another window may have saved a change before its storage event arrived.
     if (!items) return 'unavailable';
-    if (storedBookmarks(projectId) !== raw) {
+    const current = storedBookmarks(projectId);
+    if (current === undefined) return 'unavailable';
+    if (current !== raw) {
       window.dispatchEvent(new Event(bookmarkKey(projectId)));
       return 'changed';
     }

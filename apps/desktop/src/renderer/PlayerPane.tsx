@@ -8,6 +8,7 @@ import { errorMessage, snapshotOf } from './state';
 import { CircleAlert, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import { Button } from './ui';
 import { playerExportMix } from './player-export-mix';
+import { sameScoreSelection } from './score-context';
 
 export type PracticeState = Pick<PlayerState, 'trackId' | 'speed' | 'scoreSpeed'>;
 
@@ -32,6 +33,8 @@ interface Props {
   onSnapshot?: (snapshot: ScoreSnapshot) => void;
   onImport?: () => void; onExport?: () => void;
   onPlaybackStart?: () => void;
+  onPlaybackCancel?: () => void;
+  onPlayingPassage?: (selection?: ScoreContextSelection) => void;
   onScoreShortcut?: (key: string) => boolean;
   onContextSelection?: (selection?: ScoreContextSelection) => void;
 }
@@ -41,6 +44,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
   const player = useRef<ScorePlayer | undefined>(undefined);
   const latest = useRef(props); latest.current = props;
   const loaded = useRef(false);
+  const requestedLoop = useRef<{ selection?: ScoreContextSelection } | undefined>(undefined);
   const translatePlayerError = useRef((message: string) => message);
   const revision = useRef(-1);
   const [error, setError] = useState('');
@@ -74,10 +78,14 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
         if (!selection) return;
         throw new Error(latest.current.language === 'en' ? 'The score is still loading. Try again when it is ready.' : '曲谱正在载入，请载入后重试。');
       }
+      const request = { selection: selection ?? instance.getState().contextSelection };
+      requestedLoop.current = request;
       try {
         await instance.playContextSelectionLoop(selection, ...args);
       } catch (cause) {
         throw new Error(translatePlayerError.current(errorMessage(cause)), { cause });
+      } finally {
+        if (requestedLoop.current === request) requestedLoop.current = undefined;
       }
     },
     switchPreview: async (snapshot, selection) => {
@@ -128,6 +136,8 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
     let disposed = false;
     let ready = false;
     let playing = false;
+    let loop: { song: PlayerState['song']; start: number; end: number; selection: ScoreContextSelection } | undefined;
+    let reported: ScoreContextSelection | undefined;
     loaded.current = false;
     revision.current = -1;
     let mount: { destroy(): void } | undefined;
@@ -148,6 +158,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
           trackPreferences: latest.current.projectId ? new TrackPreferences(latest.current.projectId, latest.current.preview) : undefined,
           mountRecordingView: latest.current.recording ? setRecordingViewport : undefined,
           onScoreShortcut: key => latest.current.onScoreShortcut?.(key) ?? false,
+          onPlaybackCancel: () => latest.current.onPlaybackCancel?.(),
           pickFile: async () => { latest.current.onImport?.(); return undefined; },
           exportSong: async () => { latest.current.onExport?.(); },
           onError: cause => { if (!disposed) { setError(errorMessage(cause)); if (!ready) setLoadState('failed'); } },
@@ -162,6 +173,27 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
               const started = state.playing && !playing;
               playing = state.playing;
               if (started) latest.current.onPlaybackStart?.();
+              if (latest.current.onPlayingPassage) {
+                // Attaching a selection clears its overlay, but the loop keeps
+                // playing. Match its actual timeline bounds, even after pause.
+                const { loopStart, loopEnd } = state.position;
+                if (loop && (loop.song !== state.song || loop.start !== loopStart || loop.end !== loopEnd))
+                  loop = undefined;
+                const selection = state.contextSelection;
+                // Locating the same bars on another track should not transfer
+                // the pause action. Only a new audition can take ownership.
+                if (playing && loopEnd > loopStart && selection && !sameScoreSelection(loop?.selection, selection)
+                  && (!loop || sameScoreSelection(requestedLoop.current?.selection, selection))) {
+                  const bounds = instance.getContextSelectionLoop();
+                  if (bounds && bounds[0] === loopStart && bounds[1] === loopEnd)
+                    loop = { song: state.song, start: loopStart, end: loopEnd, selection };
+                }
+                const active = playing ? loop?.selection : undefined;
+                if (active !== reported) {
+                  reported = active;
+                  latest.current.onPlayingPassage(active);
+                }
+              }
               if (!state.editor || !state.song || state.editor.revision === revision.current) return;
               revision.current = state.editor.revision;
               const snapshot = snapshotOf(state);
@@ -187,7 +219,12 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
     }).catch(cause => { if (!disposed) { setError(errorMessage(cause)); setLoadState('failed'); } });
     const localeListener = () => i18n?.setLocale(latest.current.language);
     window.addEventListener('openmusic-language', localeListener);
-    return () => { disposed = true; loaded.current = false; subscriptions.forEach(off => off()); mount?.destroy(); player.current = undefined; window.removeEventListener('openmusic-language', localeListener); };
+    return () => {
+      disposed = true; loaded.current = false;
+      if (reported) latest.current.onPlayingPassage?.(undefined);
+      subscriptions.forEach(off => off()); mount?.destroy(); player.current = undefined;
+      window.removeEventListener('openmusic-language', localeListener);
+    };
   }, [attempt, props.projectId, props.preview]);
   useEffect(() => { if (loaded.current) player.current?.setContextSelection(props.initialContext); }, [props.initialContext?.partId, props.initialContext?.startMeasure, props.initialContext?.endMeasure]);
   useEffect(() => { void player.current?.configure({ theme: props.theme }).catch(cause => setError(errorMessage(cause))); }, [props.theme]);

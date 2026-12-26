@@ -58,6 +58,7 @@ export class RecordingPlayback implements PlayerRecordingPlayback {
       available: !!this.source || this.waitingForSource,
       mode: this.mode,
       playing: !!this.media && !this.media.paused && !this.media.ended,
+      starting: this.loading,
       loading: this.loading || this.waitingForSource,
       position: this.position,
       duration: (typeof duration === 'number' && Number.isFinite(duration) ? duration : this.source?.durationSeconds ?? 0) * 1000,
