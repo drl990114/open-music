@@ -7,9 +7,11 @@ import { Button } from '@openmusic/ui';
 import { cueRange, demo, demoCues, formatDemoTime, secondsPerBar } from '../lib/demo';
 import score from '../lib/demo-score.json';
 import { preloadVisibleRecording } from '../lib/media-preload';
+import { playback } from '../lib/media-coordinator';
 import { sitePath, type SiteLocale } from '../lib/locale';
 import { homeCopy } from '../lib/home-copy';
 import { isRecordingActivation } from './use-recording-link';
+import { useRecordingSeek } from './use-recording-seek';
 import { HeroRecording } from './hero-recording';
 import './sample-player-motion.css';
 
@@ -46,8 +48,6 @@ const copy = {
     replay: '重新播放示范曲',
     pause: '暂停示范曲',
     release: '松开即可跳转',
-    progress: '试听进度',
-    elapsed: (current: string, total: string) => `${current}，共 ${total}`,
     unavailable: '试听暂时不可用',
     loading: '正在加载音频…',
     playing: '正在播放',
@@ -90,8 +90,6 @@ const copy = {
     replay: 'Replay demo',
     pause: 'Pause demo',
     release: 'Release to seek',
-    progress: 'Playback position',
-    elapsed: (current: string, total: string) => `${current} of ${total}`,
     unavailable: 'Demo unavailable',
     loading: 'Loading audio…',
     playing: 'Playing',
@@ -131,9 +129,6 @@ function scoreBarAt(time: number) {
   return Math.min(score.bars.length - 1, Math.floor((time + .0005) / secondsPerBar));
 }
 
-const seekSeconds: Record<string, number> = {
-  ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -10, PageUp: 10,
-};
 const playbackSpeeds = [0.75, 1, 1.25, 1.5];
 
 function usePlayback(locale: SiteLocale) {
@@ -142,8 +137,8 @@ function usePlayback(locale: SiteLocale) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const deckRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
-  const scrubPointer = useRef<number | null>(null);
   const requestRef = useRef(0);
+  const ownership = useRef<(() => void) | undefined>(undefined);
   const pendingRef = useRef(false);
   const pendingCue = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -151,14 +146,15 @@ function usePlayback(locale: SiteLocale) {
   const [pending, setPending] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const displayedTime = useRef(0);
-  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [duration, setDuration] = useState(demo.duration);
   const [canSeek, setCanSeek] = useState(false);
   const [loop, setLoop] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState<'playbackError' | 'loadError' | null>(null);
   const buffering = pending || (playing && !playbackActive);
-  const position = scrubTime ?? currentTime;
+  const { input, isDragging, preview: scrubTime, position, cancel, updateDuration: checkDrag, seekError } = useRecordingSeek({
+    audio: () => audioRef.current, currentTime, duration, enabled: canSeek, locale, onTime: setCurrentTime,
+  });
   const atEnd = currentTime >= duration;
   const playbackStatus = error ? text.unavailable
     : scrubTime !== null ? text.release
@@ -171,7 +167,7 @@ function usePlayback(locale: SiteLocale) {
   // Render the timestamp and score only when their displayed values change.
   // Native timeupdate also covers hidden tabs and reduced motion without a frame loop.
   const sampleClock = useCallback((audio: HTMLAudioElement) => {
-    if (scrubPointer.current !== null) return;
+    if (isDragging()) return;
     const { currentTime: time, duration } = audio;
     paintProgress(timelineRef.current, time, duration);
     const previous = displayedTime.current;
@@ -181,7 +177,7 @@ function usePlayback(locale: SiteLocale) {
     if (playing && previous > 0 && sameSecond && scoreBarAt(time) === scoreBarAt(previous)) return;
     displayedTime.current = time;
     setCurrentTime(time);
-  }, []);
+  }, [isDragging]);
 
   useLayoutEffect(() => {
     displayedTime.current = currentTime;
@@ -189,17 +185,24 @@ function usePlayback(locale: SiteLocale) {
     paintProgress(timelineRef.current, scrubTime ?? audioRef.current?.currentTime ?? currentTime, duration);
   }, [currentTime, duration, scrubTime]);
 
+  const release = useCallback(() => {
+    requestRef.current += 1;
+    pendingRef.current = false;
+    pendingCue.current = null;
+    ownership.current?.();
+    ownership.current = undefined;
+  }, []);
+
   useEffect(() => {
     const audio = audioRef.current;
     const timeline = timelineRef.current;
     const stopPreload = audio && timeline && preloadVisibleRecording(audio, timeline);
     return () => {
       stopPreload?.();
-      requestRef.current += 1;
-      pendingRef.current = false;
+      release();
       audio?.pause();
     };
-  }, []);
+  }, [release]);
 
   useEffect(() => {
     const deck = deckRef.current;
@@ -226,7 +229,9 @@ function usePlayback(locale: SiteLocale) {
 
     document.addEventListener('visibilitychange', updateVisibility);
     reduced?.addEventListener('change', updateVisibility);
+    let disposed = false;
     const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      if (disposed) return;
       for (const entry of entries) {
         if (entry.target instanceof HTMLElement) entry.target.dataset.inView = String(entry.isIntersecting);
       }
@@ -239,6 +244,7 @@ function usePlayback(locale: SiteLocale) {
     updateVisibility();
 
     return () => {
+      disposed = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', updateVisibility);
       reduced?.removeEventListener('change', updateVisibility);
@@ -251,6 +257,27 @@ function usePlayback(locale: SiteLocale) {
     setPending(false);
   }
 
+  const stopRequest = useCallback(() => {
+    release();
+    setPending(false);
+    setPlaying(false);
+    setPlaybackActive(false);
+  }, [release]);
+
+  const seekCue = useCallback((audio: HTMLAudioElement, seconds: number) => {
+    pendingCue.current = null;
+    try {
+      audio.currentTime = seconds;
+      setCurrentTime(audio.currentTime);
+      return true;
+    } catch {
+      stopRequest();
+      audio.pause();
+      setError('playbackError');
+      return false;
+    }
+  }, [stopRequest]);
+
   async function playFrom(cueTime?: number) {
     const audio = audioRef.current;
     if (!audio) return;
@@ -258,9 +285,7 @@ function usePlayback(locale: SiteLocale) {
     // WebKit can report ended before it marks the element paused or emits ended.
     const alreadyPlaying = (!audio.error && !audio.paused && !audio.ended) || pendingRef.current;
     if (cueTime === undefined && alreadyPlaying) {
-      requestRef.current += 1;
-      pendingCue.current = null;
-      settlePlayback();
+      stopRequest();
       audio.pause();
       return;
     }
@@ -269,17 +294,15 @@ function usePlayback(locale: SiteLocale) {
     if (reloading) audio.load();
     if (cueTime !== undefined) {
       if (!reloading && canSeek) {
-        audio.currentTime = cueTime;
-        setCurrentTime(cueTime);
+        if (!seekCue(audio, Math.min(cueTime, duration))) return;
       } else {
         // Keep play() inside the user gesture even if the recording has no metadata yet.
         pendingCue.current = cueTime;
       }
       if (alreadyPlaying) return;
-    } else if (audio.ended) {
-      audio.currentTime = 0;
-      setCurrentTime(0);
-    }
+    } else if (audio.ended && !seekCue(audio, 0)) return;
+    ownership.current?.();
+    ownership.current = playback.beginRecording(audio, stopRequest);
     const request = ++requestRef.current;
     setError(null);
     pendingRef.current = true;
@@ -291,26 +314,23 @@ function usePlayback(locale: SiteLocale) {
       settlePlayback();
     } catch (cause) {
       if (request !== requestRef.current) return;
-      pendingCue.current = null;
-      settlePlayback();
+      stopRequest();
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError('playbackError');
     }
   }
 
   const updateDuration = useCallback((audio: HTMLAudioElement) => {
     const audioDuration = audio.duration;
+    checkDrag(audioDuration);
     const valid = audioDuration > 0 && Number.isFinite(audioDuration);
     setCanSeek(valid);
     if (valid) {
       setDuration(audioDuration);
       if (pendingCue.current !== null) {
-        const target = Math.min(audioDuration, pendingCue.current);
-        pendingCue.current = null;
-        audio.currentTime = target;
-        setCurrentTime(target);
+        seekCue(audio, Math.min(audioDuration, pendingCue.current));
       }
     }
-  }, []);
+  }, [checkDrag, seekCue]);
   const registerAudio = useCallback((audio: HTMLAudioElement | null) => {
     audioRef.current = audio;
     if (!audio) return;
@@ -318,21 +338,6 @@ function usePlayback(locale: SiteLocale) {
     // Preloaded audio can have metadata before React attaches event handlers.
     if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) updateDuration(audio);
   }, [updateDuration]);
-
-  function seek(seconds: number) {
-    const audio = audioRef.current;
-    if (!audio || !canSeek) return;
-    const nextTime = Math.min(duration, Math.max(0, seconds));
-    audio.currentTime = nextTime;
-    setCurrentTime(nextTime);
-  }
-
-  function cancelScrub(pointerId: number) {
-    if (scrubPointer.current !== pointerId) return;
-    scrubPointer.current = null;
-    setScrubTime(null);
-    setCurrentTime(audioRef.current?.currentTime ?? 0);
-  }
 
   const timeline = (
     <div
@@ -350,47 +355,7 @@ function usePlayback(locale: SiteLocale) {
       onPointerLeave={event => { delete event.currentTarget.dataset.previewTime; }}
     >
       <Waveform />
-      <input
-        className="sample-progress"
-        aria-label={text.progress}
-        aria-valuetext={text.elapsed(formatDemoTime(position), formatDemoTime(duration))}
-        type="range"
-        min={0}
-        max={duration}
-        step="any"
-        value={Math.min(position, duration)}
-        disabled={!canSeek}
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return;
-          // Let the native range capture its thumb. Capturing the input
-          // itself prevents WebKit from tracking subsequent drag moves.
-          scrubPointer.current = event.pointerId;
-          setScrubTime(audioRef.current?.currentTime ?? event.currentTarget.valueAsNumber);
-        }}
-        onPointerUp={event => {
-          if (scrubPointer.current !== event.pointerId) return;
-          scrubPointer.current = null;
-          setScrubTime(null);
-          seek(event.currentTarget.valueAsNumber);
-        }}
-        onPointerCancel={event => cancelScrub(event.pointerId)}
-        onLostPointerCapture={event => cancelScrub(event.pointerId)}
-        onKeyDown={(event) => {
-          if (event.key === 'Home' || event.key === 'End') {
-            event.preventDefault();
-            seek(event.key === 'Home' ? 0 : duration);
-            return;
-          }
-          const seconds = seekSeconds[event.key];
-          if (seconds === undefined) return;
-          event.preventDefault();
-          seek((audioRef.current?.currentTime ?? currentTime) + seconds);
-        }}
-        onChange={event => {
-          if (scrubPointer.current === null) seek(event.currentTarget.valueAsNumber);
-          else setScrubTime(event.currentTarget.valueAsNumber);
-        }}
-      />
+      <input className="sample-progress" {...input} />
     </div>
   );
 
@@ -402,10 +367,10 @@ function usePlayback(locale: SiteLocale) {
     </span>
   );
 
-  const failure = error && <div className="sample-error">
+  const failure = error ? <div className="sample-error">
     <p>{text[error]} {text.retry}</p>
     <a className="sample-audio-download" href={demo.audioUrl} download={`${text.title}.mp3`}>{text.downloadAudio}</a>
-  </div>;
+  </div> : seekError;
 
   function changeSpeed(rate: number) {
     const audio = audioRef.current;
@@ -429,11 +394,11 @@ function usePlayback(locale: SiteLocale) {
       onRateChange={event => setSpeed(event.currentTarget.playbackRate)}
       onLoadedMetadata={event => updateDuration(event.currentTarget)}
       onDurationChange={event => updateDuration(event.currentTarget)}
-      onEmptied={() => setCanSeek(false)}
+      onEmptied={() => { cancel(); setCanSeek(false); }}
       onTimeUpdate={event => sampleClock(event.currentTarget)}
       onSeeked={event => setCurrentTime(event.currentTarget.currentTime)}
-      onPlay={() => setPlaying(true)}
-      onPlaying={() => setPlaybackActive(true)}
+      onPlay={event => { if (!event.currentTarget.paused) setPlaying(true); }}
+      onPlaying={event => { if (!event.currentTarget.paused) setPlaybackActive(true); }}
       onWaiting={() => setPlaybackActive(false)}
       onStalled={(event) => {
         // Fetching can stall while already-buffered audio keeps playing.
@@ -442,26 +407,17 @@ function usePlayback(locale: SiteLocale) {
         }
       }}
       onPause={event => {
-        if (event.currentTarget.paused) pendingCue.current = null;
+        if (!event.currentTarget.paused) return;
+        stopRequest();
         setCurrentTime(event.currentTarget.currentTime);
-        setPlaying(false);
-        setPlaybackActive(false);
       }}
       onEnded={(event) => {
-        requestRef.current += 1;
-        settlePlayback();
-        setPlaying(false);
-        setPlaybackActive(false);
+        stopRequest();
         setCurrentTime(event.currentTarget.currentTime);
       }}
       onError={() => {
-        requestRef.current += 1;
-        pendingCue.current = null;
-        settlePlayback();
-        scrubPointer.current = null;
-        setScrubTime(null);
-        setPlaying(false);
-        setPlaybackActive(false);
+        stopRequest();
+        cancel();
         setCanSeek(false);
         setError('loadError');
       }}

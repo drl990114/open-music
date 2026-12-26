@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HeroRecording } from '../apps/website/src/components/hero-recording';
+import { playback } from '../apps/website/src/lib/media-coordinator';
+import { preloadVisibleRecording } from '../apps/website/src/lib/media-preload';
 import { SamplePlayer } from '../apps/website/src/components/sample-player';
 import { cueRange, demo, demoCues, formatDemoTime } from '../apps/website/src/lib/demo';
 import { WELCOME_SCORE_ARRANGEMENT } from '../apps/desktop/src/backend/welcome-score';
@@ -69,6 +71,51 @@ function cueLink(id: typeof demoCues[number]['id']) {
 }
 
 describe('website sample playback', () => {
+  it('ignores a queued visibility callback after the recording has been detached', () => {
+    let notify!: (entries: { isIntersecting: boolean }[]) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    preloadVisibleRecording(audio)?.();
+    notify([{ isIntersecting: true }]);
+    expect(audio.preload).toBe('none');
+  });
+
+  it('cancels a pending homepage cue when another audition takes over before play', async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(audio.play).mockReturnValueOnce(new Promise<void>((_, fail) => { reject = fail; }));
+    await act(async () => cueLink('bridge').click());
+    const stop = vi.fn();
+    let release!: () => void;
+    await act(async () => { release = playback.beginAudition(stop); });
+    try {
+      await mediaEvent('loadedmetadata');
+      await mediaEvent('play');
+      await mediaEvent('playing');
+      await act(async () => reject(new Error('late')));
+      expect(audio.pause).toHaveBeenCalled();
+      expect(button().dataset.samplePlaying).toBe('false');
+      expect(audio.currentTime).toBe(0);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(stop).not.toHaveBeenCalled();
+    } finally { release(); }
+  });
+
+  it.each([true, false])('lets the listener retry a rejected cue with metadata ready=%s', async ready => {
+    if (ready) await mediaEvent('loadedmetadata');
+    vi.spyOn(audio, 'currentTime', 'set').mockImplementationOnce(() => { throw new DOMException('seek'); });
+    await act(async () => cueLink('bridge').click());
+    if (!ready) await mediaEvent('loadedmetadata');
+    expect(audio.paused).toBe(true);
+    expect(container.querySelector('[role="alert"]')).toBeTruthy();
+    await act(async () => cueLink('bass').click());
+    expect(audio.currentTime).toBeCloseTo(32 * 4 * 60 / WELCOME_SCORE_ARRANGEMENT.tempo);
+    expect(audio.paused).toBe(false);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('tracks only the last fine pointer position per frame and clears the tilt when motion is reduced', async () => {
     const preference = Object.assign(new EventTarget(), { matches: true });
     vi.stubGlobal('matchMedia', () => preference);
@@ -516,6 +563,36 @@ describe('website sample playback', () => {
     expect(Number(deck.style.getPropertyValue('--groove'))).toBeCloseTo(30.5 / demo.duration);
     expect(input.valueAsNumber).toBe(30.5);
     expect(audio.currentTime).toBe(30.5);
+  });
+
+  it.each(['blur', 'emptied', 'invalid metadata', 'Escape'])('drops a stale waveform preview after %s', async reason => {
+    const input = container.querySelector<HTMLInputElement>('.sample-progress')!;
+    const pointer = (type: string) => act(async () => {
+      input.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId: 3, isPrimary: true }));
+    });
+    await mediaEvent('loadedmetadata');
+    audio.currentTime = 5;
+    await pointer('pointerdown');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '65');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.valueAsNumber).toBe(65);
+    if (reason === 'blur') await act(async () => { window.dispatchEvent(new Event('blur')); });
+    if (reason === 'emptied') await mediaEvent('emptied');
+    if (reason === 'invalid metadata') {
+      Object.defineProperty(audio, 'duration', { configurable: true, value: Infinity });
+      await mediaEvent('durationchange');
+    }
+    if (reason === 'Escape') await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(container.querySelector('.hero-art')?.getAttribute('data-scrubbing')).toBe('false');
+    Object.defineProperty(audio, 'duration', { configurable: true, value: demo.duration });
+    await mediaEvent('loadedmetadata');
+    await pointer('pointerup');
+    expect(audio.currentTime).toBe(5);
+    expect(input.valueAsNumber).toBe(5);
   });
 
   it('only samples the media clock per frame while the timeline is visible and motion is enabled', async () => {

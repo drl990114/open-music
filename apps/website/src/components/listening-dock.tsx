@@ -1,12 +1,13 @@
 'use client';
 
 import Image from 'next/image';
-import { ArrowUpRight, Pause, Play, X } from 'lucide-react';
+import { ArrowUpRight, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
-import { demo, formatDemoTime } from '../lib/demo';
+import { demo } from '../lib/demo';
 import { playback } from '../lib/media-coordinator';
 import type { SiteLocale } from '../lib/locale';
+import { useRecordingSeek } from './use-recording-seek';
 import styles from './listening-dock.module.css';
 
 interface Recording {
@@ -17,18 +18,24 @@ interface Recording {
 }
 
 const words = {
-  'zh-CN': { label: '试听控制', back: '返回播放器', pause: '暂停', resume: '继续播放', close: '关闭并停止试听' },
-  en: { label: 'Listening controls', back: 'Return to player', pause: 'Pause', resume: 'Resume playback', close: 'Close and stop playback' },
+  'zh-CN': { label: '试听控制', back: '返回播放器', pause: '暂停', resume: '继续播放', retry: '重试播放', close: '关闭并停止试听' },
+  en: { label: 'Listening controls', back: 'Return to player', pause: 'Pause', resume: 'Resume playback', retry: 'Retry playback', close: 'Close and stop playback' },
 };
 
 type RestoreFocus = (destination: 'previous' | HTMLElement) => void;
 
-function DockControls({ track, locale, onToggle, onClose, focusRef }: {
-  track: Recording; locale: SiteLocale; onToggle: () => void; onClose: () => void;
+function DockControls({ track, locale, onPause, onClose, focusRef }: {
+  track: Recording; locale: SiteLocale; onPause: () => void; onClose: () => void;
   focusRef: RefObject<RestoreFocus | null>;
 }) {
-  const [position, setPosition] = useState(track.audio.currentTime);
+  const [currentTime, setCurrentTime] = useState(track.audio.currentTime);
+  const [duration, setDuration] = useState(track.audio.duration);
+  const [retry, setRetry] = useState(false);
+  const request = useRef(0);
   const [paused, setPaused] = useState(track.audio.paused);
+  const { input, elapsed, total, updateDuration, seekError } = useRecordingSeek({
+    audio: () => track.audio, currentTime, duration, locale, title: track.title, onTime: setCurrentTime,
+  });
   const text = words[locale];
   const shell = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -45,19 +52,27 @@ function DockControls({ track, locale, onToggle, onClose, focusRef }: {
   useEffect(() => {
     const { audio } = track;
     function update() {
-      setPosition(audio.currentTime);
+      setCurrentTime(audio.currentTime);
+      if (!audio.paused) setRetry(false);
       setPaused(audio.paused);
+      updateDuration(audio.duration);
+      setDuration(audio.duration);
     }
-    audio.addEventListener('timeupdate', update);
-    audio.addEventListener('play', update);
-    audio.addEventListener('pause', update);
-    return () => {
-      audio.removeEventListener('timeupdate', update);
-      audio.removeEventListener('play', update);
-      audio.removeEventListener('pause', update);
-    };
-  }, [track]);
+    const events = ['timeupdate', 'seeked', 'loadedmetadata', 'durationchange', 'play', 'pause'];
+    events.forEach(event => audio.addEventListener(event, update));
+    return () => events.forEach(event => audio.removeEventListener(event, update));
+  }, [track, updateDuration]);
 
+  async function toggle() {
+    const ticket = ++request.current;
+    setRetry(false);
+    if (!track.audio.paused) return onPause();
+    try {
+      await track.audio.play();
+    } catch {
+      if (ticket === request.current && track.audio.paused) setRetry(true);
+    }
+  }
   function returnToPlayer() {
     track.control.scrollIntoView({ behavior: 'instant', block: 'center' });
     track.control.focus({ preventScroll: true });
@@ -74,7 +89,8 @@ function DockControls({ track, locale, onToggle, onClose, focusRef }: {
         else if (!event.currentTarget.contains(from)) previousFocus.current = from;
       }}
       onKeyDown={event => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !event.repeat && !event.defaultPrevented && !event.nativeEvent.isComposing &&
+          event.keyCode !== 229 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
           event.stopPropagation();
           close(true);
         }
@@ -86,10 +102,15 @@ function DockControls({ track, locale, onToggle, onClose, focusRef }: {
         <button type="button" aria-label={`${track.title} · ${text.back}`} onClick={returnToPlayer}>
           <strong>{track.title} <ArrowUpRight size={13} aria-hidden="true" /></strong>
         </button>
-        <small><time>{formatDemoTime(position)}</time> / <time>{formatDemoTime(track.audio.duration || 0)}</time></small>
+        <small>
+          {retry ? <span role="status">{text.retry}</span>
+            : seekError ? <span role="status">{seekError}</span>
+            : <span><time>{elapsed}</time><span className={styles.total}> / <time>{total}</time></span></span>}
+          <input {...input} />
+        </small>
       </div>
-      <button type="button" className={styles.toggle} onClick={onToggle} aria-label={`${paused ? text.resume : text.pause} · ${track.title}`}>
-        {paused ? <Play size={17} fill="currentColor" /> : <Pause size={17} fill="currentColor" />}
+      <button type="button" className={styles.toggle} onClick={toggle} aria-label={`${retry ? text.retry : paused ? text.resume : text.pause} · ${track.title}`}>
+        {retry ? <RotateCcw size={17} /> : paused ? <Play size={17} fill="currentColor" /> : <Pause size={17} fill="currentColor" />}
       </button>
       <button type="button" className={styles.close} onClick={event => close(event.detail === 0)} aria-label={text.close}><X size={17} /></button>
     </aside>
@@ -101,7 +122,7 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
   const [dock, setDock] = useState<Recording | null>(null);
   const pausedInDock = useRef<HTMLAudioElement | null>(null);
   const focusRef = useRef<RestoreFocus | null>(null);
-  const dismiss = useRef<(track: Recording, restore?: boolean) => void>(() => {});
+  const dismiss = useRef<(track: Recording) => void>(() => {});
 
   useEffect(() => {
     let active: Recording | null = null;
@@ -118,9 +139,8 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
       if (active) focusRef.current?.('previous');
       clear();
     }
-    dismiss.current = (track, restore) => {
+    dismiss.current = track => {
       if (active !== track) return;
-      if (restore) focusRef.current?.('previous');
       clear();
     };
 
@@ -183,16 +203,10 @@ export function ListeningDock({ locale }: { locale: SiteLocale }) {
   }, [path]);
 
   if (!dock) return null;
-  function toggle(track: Recording) {
-    if (track.audio.paused) {
-      pausedInDock.current = null;
-      void track.audio.play().catch(() => dismiss.current(track, true));
-    } else {
-      pausedInDock.current = track.audio;
-      track.audio.pause();
-    }
-  }
-  return <DockControls key={dock.audio.src} track={dock} locale={locale} focusRef={focusRef} onToggle={() => toggle(dock)} onClose={() => {
+  return <DockControls key={dock.audio.src} track={dock} locale={locale} focusRef={focusRef} onPause={() => {
+    pausedInDock.current = dock.audio;
+    dock.audio.pause();
+  }} onClose={() => {
     dismiss.current(dock);
     dock.audio.pause();
   }} />;

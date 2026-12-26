@@ -8,8 +8,8 @@ import { useRecordingLink } from './use-recording-link';
 import styles from './works-page.module.css';
 
 const copy = {
-  'zh-CN': { idle: '播放', loading: '取消加载', playing: '暂停', failed: '重试播放', error: '未能播放这段录音。', direct: '打开 MP3' },
-  en: { idle: 'Play', loading: 'Cancel loading', playing: 'Pause', failed: 'Try again', error: 'Couldn’t play this recording.', direct: 'Open the MP3' },
+  'zh-CN': { idle: '播放', resume: '继续播放', loading: '取消加载', playing: '暂停', failed: '重试播放', error: '未能播放这段录音。', direct: '打开 MP3' },
+  en: { idle: 'Play', resume: 'Resume', loading: 'Cancel loading', playing: 'Pause', failed: 'Try again', error: 'Couldn’t play this recording.', direct: 'Open the MP3' },
 };
 
 export function WorkRecording({ title, source, cueSeconds, cue, cover, locale, duration, artwork }: {
@@ -19,11 +19,12 @@ export function WorkRecording({ title, source, cueSeconds, cue, cover, locale, d
   const length = measured ? formatDemoTime(measured) : duration;
   const text = copy[locale];
   const controlId = useId();
+  const action = playback === 'idle' && position > 0 ? text.resume : text[playback];
   const Icon = playback === 'loading' ? LoaderCircle : playback === 'playing' ? Pause : Play;
   return (
     <>
       <a className={styles.cover} href={source} onClick={event => void listen(event)}
-        data-recording-for={controlId} aria-label={`${text[playback]} · ${title} · ${length}`}>
+        data-recording-for={controlId} aria-label={`${action} · ${title} · ${length}`}>
         {cover}
         <span className={styles.duration}>{position > 0 && `${formatDemoTime(position)} / `}{length}</span>
         <span className={styles.playDisc}><Icon size={23} fill={playback === 'loading' ? 'none' : 'currentColor'} aria-hidden="true" /></span>

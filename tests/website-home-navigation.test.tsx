@@ -63,6 +63,7 @@ describe('homepage navigation', () => {
 
   it('keeps the same audio playing after the menu closes and pauses it when reopened', async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      Object.defineProperty(this, 'paused', { configurable: true, value: false });
       this.dispatchEvent(new Event('play'));
       return Promise.resolve();
     });
@@ -78,7 +79,7 @@ describe('homepage navigation', () => {
     await act(async () => container.querySelector<HTMLButtonElement>('.nav-listen')!.click());
     expect(container.querySelector('.nav-viewport')).toBeNull();
     expect(control.dataset.samplePlaying).toBe('true');
-    Object.defineProperty(audio, 'paused', { value: false });
+    expect(audio.paused).toBe(false);
     const reopened = await openMenu(1);
     await act(async () => reopened.querySelector<HTMLButtonElement>('.nav-play')!.click());
     expect(audio.pause).toHaveBeenCalled();

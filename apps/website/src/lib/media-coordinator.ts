@@ -1,14 +1,14 @@
 import { auditionStarted, publishRecording } from './media-events';
 
 type Listener = (media: HTMLMediaElement | null) => void;
-type Audition = { stop(): void };
+type Owner = { media?: HTMLMediaElement; stop(): void };
 
 // One transport per page. A loop claims playback before decoding, so a
 // subsequent recording can cancel it even while its buffers are loading.
 class MediaCoordinator {
   private readonly observers = new Set<Listener>();
   private media: HTMLMediaElement | null = null;
-  private audition?: Audition;
+  private owner?: Owner;
   private clearMetadata?: () => void;
   private listening = false;
 
@@ -24,19 +24,29 @@ class MediaCoordinator {
   }
 
   beginAudition(stop: () => void) {
+    return this.claim({ stop });
+  }
+
+  // HTMLMediaElement.play() queues its native event. Reserve the transport
+  // during the gesture so a newer sound can also cancel a pending seek.
+  beginRecording(media: HTMLMediaElement, stop: () => void) {
+    return this.claim({ media, stop });
+  }
+
+  private claim(owner: Owner) {
     this.listen();
-    const owner = { stop };
-    this.activate(null, owner);
+    this.activate(owner.media === this.media ? this.media : null, owner);
     return () => {
-      if (this.audition !== owner) return;
-      this.audition = undefined;
+      if (this.owner !== owner) return;
+      this.owner = undefined;
       this.detachIfIdle();
     };
   }
 
   private readonly onPlay = (event: Event) => {
     const target = event.target;
-    if (target instanceof HTMLMediaElement && !target.paused) this.activate(target);
+    if (target instanceof HTMLMediaElement && !target.paused)
+      this.activate(target, this.owner?.media === target ? this.owner : undefined);
   };
   private readonly reset = () => this.activate(null);
 
@@ -53,7 +63,7 @@ class MediaCoordinator {
   }
 
   private detachIfIdle() {
-    if (this.observers.size || this.audition || !this.listening) return;
+    if (this.observers.size || this.owner || !this.listening) return;
     this.listening = false;
     document.removeEventListener('play', this.onPlay, true);
     document.removeEventListener(auditionStarted, this.reset);
@@ -63,15 +73,17 @@ class MediaCoordinator {
     this.media = null;
   }
 
-  private activate(media: HTMLMediaElement | null, audition?: Audition) {
+  private activate(media: HTMLMediaElement | null, owner?: Owner) {
     const previous = this.media;
-    const previousLoop = this.audition;
+    const previousOwner = this.owner;
     this.media = media;
-    this.audition = audition;
-    previousLoop?.stop();
+    this.owner = owner;
+    if (previousOwner !== owner) previousOwner?.stop();
     // Let the dock restore focus before a synchronous pause can unmount it.
     for (const observer of this.observers) observer(media);
-    if (previous && previous !== media && !previous.paused) previous.pause();
+    const pending = previousOwner?.media;
+    if (pending && pending !== media && pending !== owner?.media) pending.pause();
+    if (previous && previous !== media && previous !== pending && !previous.paused) previous.pause();
     this.clearMetadata?.();
     this.clearMetadata = undefined;
     if (media instanceof HTMLAudioElement && media.dataset.recordingTitle && media.dataset.recordingArtwork)
