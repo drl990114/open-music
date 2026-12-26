@@ -213,6 +213,52 @@ it('restores the previous selection if the bookmarked range cannot loop, then al
   expect(player.getState().contextSelection).toEqual(bookmarked);
 });
 
+it.each(['track', 'full'] as const)('reveals a hidden bookmark in %s view only after playback starts', async scoreView => {
+  const { player, ref, audio, onContextSelection } = await renderRealPlayer(bandSnapshot());
+  await act(async () => player.configure({ scoreView, visibleTrackIds: [3, 21] }));
+  const before = player.getState();
+  const hidden = { partId: 8, startMeasure: 1, endMeasure: 1 };
+  audio.selectTrack.mockClear();
+  onContextSelection.mockClear();
+  audio.playMeasureLoop.mockRejectedValueOnce(new Error('Playback failed'));
+  await act(async () => {
+    await expect(ref.current!.playContextSelectionLoop(hidden, 75)).rejects.toThrow('Playback failed');
+  });
+  expect(player.getState()).toMatchObject({ trackId: before.trackId, visibleTrackIds: before.visibleTrackIds,
+    scoreView, contextSelection: undefined, editor: { selection: before.editor!.selection } });
+  expect(onContextSelection).not.toHaveBeenCalled();
+  await act(async () => ref.current!.playContextSelectionLoop(hidden, 75));
+  expect(audio.playMeasureLoop).toHaveBeenLastCalledWith(1, 1, 75);
+  expect(player.getState().contextSelection).toEqual(hidden);
+  expect(player.getState().visibleTrackIds).toContain(8);
+  expect(audio.selectTrack).not.toHaveBeenCalled();
+});
+
+it('keeps a newer selection while waiting for a successful hidden bookmark loop', async () => {
+  const { player, ref, audio } = await renderRealPlayer(bandSnapshot());
+  await act(async () => player.configure({ scoreView: 'full', visibleTrackIds: [3, 21] }));
+  const pending = deferred();
+  audio.playMeasureLoop.mockReturnValueOnce(pending.promise);
+  const attempt = ref.current!.playContextSelectionLoop({ partId: 8, startMeasure: 0, endMeasure: 1 }, 90);
+  const newer = { partId: 21, startMeasure: 1, endMeasure: 1 };
+  ref.current!.selectContext(newer);
+  pending.resolve();
+  await attempt;
+  expect(player.getState()).toMatchObject({ visibleTrackIds: [3, 21], contextSelection: newer });
+});
+
+it('keeps a newer selection when a pending range loop fails after leaving the picker', async () => {
+  const { player, ref, audio } = await renderRealPlayer(bandSnapshot());
+  const pending = deferred();
+  audio.playMeasureLoop.mockReturnValueOnce(pending.promise);
+  const attempt = ref.current!.playContextSelectionLoop({ partId: 8, startMeasure: 0, endMeasure: 1 });
+  const newer = { partId: 21, startMeasure: 1, endMeasure: 1 };
+  ref.current!.selectContext(newer);
+  pending.reject(new Error('Playback failed'));
+  await expect(attempt).rejects.toThrow('Playback failed');
+  expect(player.getState().contextSelection).toEqual(newer);
+});
+
 it('retries an initial load failure, cleans up the failed instance, and preserves score identity', async () => {
   mocks.load.mockRejectedValueOnce(new Error('Soundfont unavailable')).mockResolvedValueOnce(undefined);
   await render();
@@ -281,7 +327,7 @@ it('refuses to restore into an engine whose initial document has not loaded', as
   await act(async () => { root.render(<PlayerPane ref={ref} initial={initial} language="en" theme="light" />); await new Promise(resolve => setTimeout(resolve, 0)); });
   expect(ref.current?.snapshot()).toBeUndefined();
   const selection = { partId: initial.song.parts[0]!.partId, startMeasure: 0, endMeasure: 0 };
-  expect(ref.current!.currentTrack()).toBeUndefined();
+  expect(ref.current!.currentPractice()).toBeUndefined();
   expect(ref.current!.selectContext(selection)).toBe(false);
   expect(mocks.selectContext).not.toHaveBeenCalled();
   await expect(ref.current!.restore(initial)).rejects.toThrow('The player is not ready');

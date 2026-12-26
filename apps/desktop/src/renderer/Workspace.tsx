@@ -5,7 +5,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Clock3, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Pencil, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { AppSettings, ComposerDraft, Message, ProjectDetail, ProviderProfile, Run, ScoreRevisionSummary, ScoreSnapshot, ScoreContextAttachment } from '../shared/contracts';
 import { MAX_PASSAGE_MEASURES } from '../shared/contracts';
-import { PlayerPane, type PlayerHandle } from './PlayerPane';
+import { PlayerPane, type PlayerHandle, type PracticeState } from './PlayerPane';
 import { CandidateChanges } from './CandidateChanges';
 import { PassagePicker } from './PassagePicker';
 import { SkillPicker, type BuiltinSkillId } from './SkillPicker';
@@ -29,6 +29,9 @@ import { useRevisionPreview } from './workspace/useRevisionPreview';
 import { useWorkspaceExport } from './workspace/useWorkspaceExport';
 import { FirstScoreProgress, FirstScoreStage, type PendingComposition } from './workspace/FirstScoreStage';
 import { MeasureNavigator } from './workspace/MeasureNavigator';
+import { practiceTrackLabels } from './workspace/measure-navigation';
+import { PassageNavigation } from './workspace/PassageNavigation';
+import { BookmarkSelectionButton } from './workspace/ScoreBookmarks';
 import { isBlankTemplate, isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
 
 export interface WorkspaceHandle { flush(): Promise<void> }
@@ -50,9 +53,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const [currentId, setCurrentId] = useState(initial.project.currentRevisionId);
   const currentIdRef = useRef(currentId);
   const player = useRef<PlayerHandle>(null);
+  const passageToolbar = useRef<HTMLDivElement>(null);
   const [contextSelection, setContextSelection] = useState<ScoreContextSelection>();
   const [passagePicker, setPassagePicker] = useState<{ replacingId?: string; selection?: ScoreContextSelection }>();
   const [startingSelectionLoop, setStartingSelectionLoop] = useState(false);
+  const [passageError, setPassageError] = useState('');
   const selectionLoopPending = useRef(false);
   const preview = useRef<PlayerHandle>(null);
   const musicDialog = useRef<MusicDialogHandle>(null);
@@ -76,7 +81,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     if (!initial.project.builtinDemo) return false;
     try { return localStorage.getItem(`openmusic.demo-help.${initial.project.id}`) !== 'dismissed'; } catch { return true; }
   });
-  const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | { measureTrack?: number } | null>(null);
+  const [dialog, setDialog] = useState<'history' | 'export' | 'project' | 'generation' | 'music' | { practice?: PracticeState } | null>(null);
   const [notice, setNotice] = useState<{ text: [string, string]; warnings?: string[] }>();
   const localizedNotice = notice && [t(...notice.text), ...(notice.warnings ?? []).map(warning => localizeDiagnostic(warning, t))].join('\n');
   const [replacedDraft, setReplacedDraft] = useState<Pick<ComposerDraft, 'prompt' | 'kind' | 'execution' | 'context'>>();
@@ -195,7 +200,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
 
   const perform = (action: () => Promise<void>) => {
     if (busyRef.current) return operation.current ?? Promise.resolve();
-    busyRef.current = true; setBusy(true); setError(''); setNotice(undefined);
+    busyRef.current = true; setBusy(true); setError(''); setPassageError(''); setNotice(undefined);
     const task = (async () => {
       try { await action(); } catch (cause) { setError(errorMessage(cause)); } finally { busyRef.current = false; setBusy(false); }
     })();
@@ -254,10 +259,23 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     (activeRun ? activeRun.kind === 'compose' : !showTemplate && kind === 'compose'));
   const hasPlayerScore = !!initialSnapshot && !firstScore;
   const canLocate = hasPlayerScore && !selectedPreview && recordingMode === 'score' && snapshot?.song.parts.some(part => part.measures.length);
+  const measureDialog = canLocate && dialog && typeof dialog === 'object' ? dialog : undefined;
+  const passageBanner = !measureDialog && passageError;
+  const bannerError = passageBanner || error;
   const openMeasureNavigator = useCallback(() => {
     if (busyRef.current || replacingDocument.current) return;
-    setDialog({ measureTrack: player.current?.currentTrack() });
+    setPassageError('');
+    setDialog({ practice: player.current?.currentPractice() });
   }, []);
+  const passageShortcut = (key: string) => {
+    if (!passageToolbar.current || busyRef.current || selectionLoopPending.current || dialog || loadingPreviewId) return false;
+    const actions = passageToolbar.current.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts]');
+    const button = Array.from(actions).find(item => item.getAttribute('aria-keyshortcuts') === key.toUpperCase());
+    // An unavailable bookmark action explains storage errors without saving.
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  };
   useEffect(() => {
     if (!canLocate || dialog || busy || loadingPreviewId) return;
     const keydown = (event: KeyboardEvent) => {
@@ -274,6 +292,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const compositionRun = latestRun?.kind === 'compose' ? latestRun : undefined;
   const accepted = revisionSummaries.filter(revision => revision.status === 'accepted').slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const selectionPart = snapshot?.song.parts.find(part => part.partId === contextSelection?.partId);
+  const trackLabels = useMemo(() => practiceTrackLabels(snapshot?.song.parts ?? [], t), [snapshot?.song.parts, t]);
   const contextHash = useMemo(() => snapshot ? documentHash(snapshot.song) : undefined, [snapshot]);
   const attachedContext = kind === 'compose' ? [] : draft.context ?? [];
   const compatibleRevisions = useMemo(() => scoreContextLineage(currentId, revisionSummaries), [currentId, revisionSummaries]);
@@ -329,20 +348,32 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     showRevision(firstCandidate);
   }, [firstCandidate, busy, dialog, selectedPreview, showRevision]);
 
-  const loopSelectedContext = async (selection?: ScoreContextSelection) => {
+  const loopSelectedContext = async (selection?: ScoreContextSelection, speed?: number) => {
     const currentPlayer = player.current;
-    if (!currentPlayer || busyRef.current || selectionLoopPending.current) return;
+    if (busyRef.current || selectionLoopPending.current) return false;
+    if (!currentPlayer) {
+      setPassageError(t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.'));
+      return false;
+    }
     selectionLoopPending.current = true;
     setStartingSelectionLoop(true);
-    setError('');
+    setPassageError('');
     try {
       recording.select('score');
-      await currentPlayer.playContextSelectionLoop(selection);
+      if (speed === undefined) await currentPlayer.playContextSelectionLoop(selection);
+      else await currentPlayer.playContextSelectionLoop(selection, speed);
+      return mounted.current && currentPlayer === player.current;
     } catch (cause) {
-      if (mounted.current && currentPlayer === player.current) setError(errorMessage(cause));
+      if (mounted.current && currentPlayer === player.current) setPassageError(errorMessage(cause));
+      return false;
     } finally {
       selectionLoopPending.current = false;
       if (mounted.current) setStartingSelectionLoop(false);
+      if (mounted.current && currentPlayer === player.current) {
+        // The navigator may have been reopened with a speed that just rolled back.
+        const practice = currentPlayer.currentPractice();
+        setDialog(open => open && typeof open === 'object' ? { practice } : open);
+      }
     }
   };
 
@@ -577,7 +608,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           <Button ref={chatToggle} tone="ghost" size="icon" className="om-chat-toggle" aria-controls="openmusic-chat" aria-expanded={chatOpen} aria-label={toggleChatLabel} title={toggleChatLabel} onClick={() => setChatOpen(open => !open)}>{chatOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}</Button>
         </div>
       </header>
-      {error ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(error, t)}</span><Button tone="ghost" onClick={() => setError('')} aria-label={t('关闭错误', 'Dismiss error')}><X size={15} /></Button></div> : null}
+      {bannerError ? <div className="om-banner om-error" role="alert"><span>{localizeDiagnostic(bannerError, t)}</span>
+        <Button tone="ghost" onClick={() => passageBanner ? setPassageError('') : setError('')} aria-label={t('关闭错误', 'Dismiss error')}><X size={15} /></Button></div> : null}
       {localizedNotice ? <div className="om-banner om-success" role="status"><span>{localizedNotice}</span><Button tone="ghost" onClick={() => setNotice(undefined)} aria-label={t('关闭提示', 'Dismiss message')}><X size={15} /></Button></div> : null}
       {showDemoHelp ? <aside className="om-demo-banner" aria-label={t('示范曲创作提示', 'Example score tips')}><FileMusic size={17} aria-hidden="true" /><p>{t('播放示范曲，拖选几小节添加到对话，试听改谱后再决定是否采用。', 'Play the example, select a few bars and add them to the chat. Listen to edits before applying them.')}</p><Button tone="ghost" aria-label={t('收起示范曲说明', 'Dismiss example tips')} onClick={() => { setShowDemoHelp(false); try { localStorage.setItem(`openmusic.demo-help.${initial.project.id}`, 'dismissed'); } catch { /* Tips can still be dismissed for this visit. */ } }}><X size={15} /></Button></aside> : null}
       {!firstScore && (candidateToReview || activeRun) ? <div className="om-workspace-next">
@@ -599,16 +631,23 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           title={t('定位小节（⌘ / Ctrl + G）', 'Go to measure (⌘ / Ctrl + G)')} onClick={openMeasureNavigator}>
           <Crosshair size={15} /><span>{t('定位小节', 'Go to measure')}</span>
         </Button>}
-        {hasPlayerScore && contextSelection && !selectedPreview && recordingMode === 'score' ? <div className="om-context-toolbar" role="group" aria-label={t('所选曲谱片段', 'Selected score passage')}>
-          <span className="om-context-range" aria-live="polite">
-            <span title={selectionPart?.name}>{selectionPart?.name ?? t('当前音轨', 'Current track')}</span>
-            <span aria-hidden="true">{' · '}</span>
-            <span>{measureRangeLabel(contextSelection.startMeasure + 1, contextSelection.endMeasure + 1, t)}</span>
-          </span>
+        {hasPlayerScore && contextSelection && !selectedPreview && recordingMode === 'score' ? <div ref={passageToolbar} className="om-context-toolbar" role="group" aria-label={t('所选曲谱片段', 'Selected score passage')}>
+          <PassageNavigation selection={contextSelection} trackName={trackLabels.get(contextSelection.partId)} count={selectionPart?.measures.length ?? 0}
+            disabled={busy || startingSelectionLoop} t={t} onMove={(selection, focusScore) => {
+              if (!player.current?.selectContext(selection)) {
+                setPassageError(t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.'));
+                return;
+              }
+              setPassageError('');
+              if (focusScore) player.current.focusScore();
+            }} />
           <Button size="sm" className="om-context-action" aria-label={t('循环试听', 'Loop selection')} title={t('循环试听', 'Loop selection')} disabled={busy || startingSelectionLoop} aria-busy={startingSelectionLoop} onClick={() => void loopSelectedContext()}>
             {startingSelectionLoop ? <LoaderCircle className="om-spin" size={14} aria-hidden="true" /> : <Repeat size={14} aria-hidden="true" />}
             <span>{t('循环试听', 'Loop selection')}</span>
           </Button>
+          {snapshot && <BookmarkSelectionButton projectId={projectId} revisionId={currentId} hash={contextHash}
+            score={snapshot} range={contextSelection} disabled={busy || startingSelectionLoop} t={t}
+            onError={setPassageError} onFocusScore={() => player.current?.focusScore()} />}
           <Button tone={currentPassage ? 'secondary' : 'primary'} size="sm" className="om-context-add"
             aria-label={currentPassage ? t('已添加，查看草稿', 'Attached, go to draft') : kind === 'compose' ? t('添加并改谱', 'Add for editing') : t('添加到对话', 'Add to conversation')}
             title={currentPassage ? t('已添加，查看草稿', 'Attached, go to draft') : kind === 'compose' ? t('添加片段并切换到改谱', 'Add passage and switch to Edit score') : t('添加到对话', 'Add to conversation')}
@@ -665,7 +704,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </div>
       </div> : null}
       <div className="om-player-slot" data-duplicate-score-title={duplicateScoreTitle(snapshot)} hidden={!!selectedPreview} inert={busy}>
-        {hasPlayerScore ? <PlayerPane key={playerEpoch} projectId={projectId} ref={player} initial={initialSnapshot} onContextSelection={setContextSelection} language={settings.language} theme={theme} recording={recording} recordingView={selectedPreview ? undefined : recordingView} onSnapshot={next => { if (playerEpoch === playerEpochRef.current && !replacingDocument.current) setSnapshot(next); }} onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} /> : !selectedPreview && (
+        {hasPlayerScore ? <PlayerPane key={playerEpoch} projectId={projectId} ref={player} initial={initialSnapshot}
+          onScoreShortcut={passageShortcut} onContextSelection={setContextSelection} language={settings.language} theme={theme}
+          recording={recording} recordingView={selectedPreview ? undefined : recordingView}
+          onSnapshot={next => { if (playerEpoch === playerEpochRef.current && !replacingDocument.current) setSnapshot(next); }}
+          onImport={onImport} onExport={() => setDialog('export')} onPlaybackStart={onScorePlaybackStart} /> : !selectedPreview && (
           firstScoreLoading ?? <FirstScoreStage t={t} run={compositionRun} starting={startingComposition} hasPrompt={promptLength > 0}
             onStart={chatOpen && kind === 'compose' && canSend ? run : undefined}
             onFocus={focusComposer} onImport={onImport} onOpenBlank={initialSnapshot ? () => setShowTemplate(true) : undefined}
@@ -800,10 +843,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </footer>
       </form>
     </aside></div>
-    {dialog && typeof dialog === 'object' && canLocate && snapshot && <MeasureNavigator score={snapshot} track={dialog.measureTrack}
+    {measureDialog && snapshot && <MeasureNavigator score={snapshot} trackLabels={trackLabels} practice={measureDialog.practice}
       projectId={projectId} revisionId={currentId} hash={contextHash} compatibleRevisions={compatibleRevisions}
-      onLoop={startingSelectionLoop ? undefined : loopSelectedContext}
-      initial={contextSelection} t={t} onClose={() => setDialog(null)} onFocusScore={() => player.current?.focusScore() ?? false}
+      startingLoop={startingSelectionLoop} onLoop={loopSelectedContext}
+      error={passageError} onError={setPassageError}
+      initial={contextSelection} t={t} onClose={() => { setPassageError(''); setDialog(null); }} onFocusScore={() => player.current?.focusScore() ?? false}
       onLocate={selection => player.current?.selectContext(selection) ?? false} />}
     {passagePicker && snapshot ? <PassagePicker score={snapshot} initial={passagePicker.selection} replacing={!!passagePicker.replacingId} t={t}
       onClose={() => setPassagePicker(undefined)} onSelect={savePassage} onSavedFocus={focusComposer} /> : null}

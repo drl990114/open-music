@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { measureRangeInput, parseMeasureRange, scoreSections } from '../apps/desktop/src/renderer/workspace/measure-navigation';
+import { adjacentMeasureRange, measureRangeInput, parseMeasureRange, practiceTrackLabels, scoreSections } from '../apps/desktop/src/renderer/workspace/measure-navigation';
 import { scoreFixture } from './score-fixture';
 
 describe('displayed measure numbers', () => {
+  it('numbers unnamed or duplicate tracks by display order while keeping their stable IDs', () => {
+    const part = scoreFixture().parts[0]!;
+    const parts = ['Bass', 'Guitar', ' ', ' Bass '].map((name, i) => ({ ...part, partId: [7, 1, 8, 0][i], name }));
+    expect([...practiceTrackLabels(parts, zh => zh)]).toEqual([
+      [7, '音轨 1 · Bass'], [1, 'Guitar'], [8, '音轨 3'], [0, '音轨 4 · Bass'],
+    ]);
+    expect(parts[3].name).toBe(' Bass ');
+  });
+
   it('maps the first, last and full-width ranges to the specified track', () => {
     expect(parseMeasureRange('1', 0, 60)).toEqual({ partId: 0, startMeasure: 0, endMeasure: 0 });
     expect(parseMeasureRange('60', 7, 60)).toEqual({ partId: 7, startMeasure: 59, endMeasure: 59 });
@@ -22,6 +31,31 @@ describe('displayed measure numbers', () => {
     expect(parseMeasureRange('1', 1, 0)).toBeUndefined();
     expect(parseMeasureRange('101-1124', 1, 1200)).toBeDefined();
     expect(parseMeasureRange('101-1125', 1, 1200)).toBeUndefined();
+  });
+});
+
+describe('equal-length passage navigation', () => {
+  it('moves by a whole selection and round-trips without drifting at partial edges', () => {
+    const range = { partId: 17, startMeasure: 1, endMeasure: 4 };
+    const next = adjacentMeasureRange(range, 12, 1)!;
+    expect(next).toEqual({ partId: 17, startMeasure: 5, endMeasure: 8 });
+    expect(adjacentMeasureRange(next, 12, -1)).toEqual(range);
+    expect(adjacentMeasureRange(range, 12, -1)).toBeUndefined();
+    expect(adjacentMeasureRange(next, 12, 1)).toBeUndefined();
+    expect(adjacentMeasureRange(next, 13, 1)).toEqual({ partId: 17, startMeasure: 9, endMeasure: 12 });
+  });
+
+  it('supports the first and last single bar and ignores selections from a shorter or invalid track', () => {
+    const first = { partId: 0, startMeasure: 0, endMeasure: 0 };
+    const last = { partId: 0, startMeasure: 1, endMeasure: 1 };
+    expect(adjacentMeasureRange(first, 2, 1)).toEqual(last);
+    expect(adjacentMeasureRange(last, 2, -1)).toEqual(first);
+    expect(adjacentMeasureRange(last, 1, -1)).toBeUndefined();
+    for (const [startMeasure, endMeasure] of [[-1, 0], [2, 1], [0.5, 1], [0, NaN], [4, 6]]) {
+      for (const step of [-1, 1] as const) {
+        expect(adjacentMeasureRange({ partId: 0, startMeasure, endMeasure }, 6, step)).toBeUndefined();
+      }
+    }
   });
 });
 

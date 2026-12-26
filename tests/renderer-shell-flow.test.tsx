@@ -233,6 +233,13 @@ it.each(['MacIntel', 'Linux x86_64'])('shows platform shortcuts on %s and keeps 
     expect(binding('Back')).toBe(mac ? '⌘[' : 'Alt←');
     expect(binding('Forward')).toBe(mac ? '⌘]' : 'Alt→');
     expect(binding('Go to a measure or range')).toBe(mac ? '⌘G' : 'CtrlG');
+    expect(binding('Bookmark selection')).toBe('B');
+    expect(binding('Previous passage')).toBe(',');
+    expect(binding('Next passage')).toBe('.');
+    expect(guide.textContent).toContain('Practice speed when the score has focus');
+    expect(binding('Decrease speed')).toBe('[');
+    expect(binding('Increase speed')).toBe(']');
+    expect(binding('Reset to 100%')).toBe('0');
     expect(binding('Keyboard shortcuts')).toBe(mac ? '⌘/' : 'Ctrl/');
     await key('k', { ctrlKey: true });
     await command('new-project');

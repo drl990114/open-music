@@ -9,7 +9,7 @@ import { createDocument } from '../packages/engine/src/core/identity';
 const playerContext = vi.hoisted(() => ({
   select: vi.fn(),
   focusScore: vi.fn(),
-  playContextSelectionLoop: vi.fn<(selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<void>>(),
+  playContextSelectionLoop: vi.fn<(selection?: { partId: number; startMeasure: number; endMeasure: number }, speed?: number) => Promise<void>>(),
   switchPreview: vi.fn<(snapshot: ScoreSnapshot, selection?: { partId: number; startMeasure: number; endMeasure: number }) => Promise<boolean>>(),
 }));
 vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
@@ -19,7 +19,7 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
     onContextSelection?: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => void;
   }, ref) {
     React.useImperativeHandle(ref, () => ({ snapshot: () => initial, restore: vi.fn(), pause: vi.fn(), mix: () => undefined,
-      currentTrack: () => initial.song.parts[0]!.partId,
+      currentPractice: () => ({ trackId: initial.song.parts[0]!.partId, speed: 100, scoreSpeed: 100 }),
       focusScore: playerContext.focusScore,
       selectContext: (selection?: { partId: number; startMeasure: number; endMeasure: number }) => {
         if (playerContext.select(selection) === false) return false;
@@ -34,7 +34,7 @@ vi.mock('../apps/desktop/src/renderer/PlayerPane', async () => {
 });
 import { Workspace, type WorkspaceHandle } from '../apps/desktop/src/renderer/Workspace';
 import { summaryOf } from '../apps/desktop/src/renderer/workspace/workspace-data';
-import { bookmarkKey, readScoreBookmarks } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
+import { BOOKMARK_LIMIT, bookmarkKey, readScoreBookmarks } from '../apps/desktop/src/renderer/workspace/score-bookmarks';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -118,6 +118,24 @@ async function select(label: string, choice: string) {
   });
   const option = [...document.querySelectorAll('[role="option"]')].find(item => item.textContent?.trim() === choice)!;
   await act(async () => { option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await vi.advanceTimersByTimeAsync(0); });
+}
+async function setBookmarkSpeed(label: string, speed: string) {
+  await act(async () => {
+    button('Bookmark speed ' + label).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === speed)!;
+  await click(option);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+}
+async function externalBookmarks(items: ReturnType<typeof readScoreBookmarks>, projectId = 'p1') {
+  const key = bookmarkKey(projectId);
+  const newValue = items?.length ? JSON.stringify(items) : null;
+  await act(async () => {
+    if (newValue) localStorage.setItem(key, newValue);
+    else localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+  });
 }
 
 describe('first composition', () => {
@@ -347,6 +365,95 @@ describe('continued creation, review and export flow', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('loops only the typed range on the chosen track and returns focus to the score', async () => {
+    const { parts } = detail.revisions[0]!.song;
+    parts.push({ ...structuredClone(parts[0]!), partId: 22, name: 'Other' });
+    let finish!: () => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    const loop = button('Loop range');
+    expect(loop.type).toBe('button');
+    expect(loop.disabled).toBe(true);
+    await change(field, '2–3');
+    await click(loop);
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    await select('Track', 'Other');
+    await change(field, '１ 至 ２');
+    await act(async () => { loop.click(); loop.click(); });
+    expect(loop.disabled).toBe(true);
+    expect(loop.getAttribute('aria-busy')).toBe('true');
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledExactlyOnceWith({ partId: 22, startMeasure: 0, endMeasure: 1 });
+    await act(async () => finish());
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(document.querySelector('.om-measure-navigator')).toBeNull();
+    expect(playerContext.focusScore).toHaveBeenCalledOnce();
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(readScoreBookmarks('p1')).toEqual([]);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps the typed measure for retry after a loop fails without changing the previous selection', async () => {
+    playerContext.playContextSelectionLoop.mockRejectedValueOnce(new Error('The score is still loading.'));
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    await change(field, '2');
+    await click(button('Loop range'));
+    expect(document.querySelector('.om-measure-navigator [role="alert"]')?.textContent).toContain('still loading');
+    expect(field.value).toBe('2');
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
+    await click(button('Loop range'));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledTimes(2);
+    expect(playerContext.playContextSelectionLoop).toHaveBeenLastCalledWith({ partId: 3, startMeasure: 1, endMeasure: 1 });
+    expect(document.querySelector('.om-measure-navigator, [role="alert"]')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps ordinary range submission for selection without playback', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    await change(field, '1-2');
+    expect(field.form!.querySelector('button[type="submit"]')).toBe(button('Go and select'));
+    await act(async () => field.form!.requestSubmit());
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+  });
+
+  it('does not close a reopened picker when an earlier loop finishes starting', async () => {
+    let finish!: () => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    await mount();
+    await click(button('Go to measure'));
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '2');
+    await click(button('Loop range'));
+    await click(button('Close', document.querySelector('.om-measure-navigator')!));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    await click(button('Go to measure'));
+    const field = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    await act(async () => finish());
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(document.activeElement).toBe(field);
+    expect(playerContext.focusScore).not.toHaveBeenCalled();
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledOnce();
+  });
+
+  it('still reports a playback failure after the range picker was dismissed', async () => {
+    let fail!: (error: Error) => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+    await mount();
+    await click(button('Go to measure'));
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '2');
+    await click(button('Loop range'));
+    await click(button('Close', document.querySelector('.om-measure-navigator')!));
+    await act(async () => fail(new Error('Playback failed')));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Playback failed');
+    expect(document.querySelector('.om-measure-navigator')).toBeNull();
+  });
+
   it('selects a named section directly on the chosen track without submitting the typed range', async () => {
     const score = detail.revisions[0]!.song;
     const part = score.parts[0]!;
@@ -368,6 +475,183 @@ describe('continued creation, review and export flow', () => {
     expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 22, startMeasure: 0, endMeasure: 1 });
     expect(playerContext.focusScore).toHaveBeenCalledOnce();
     expect(container.querySelector('.om-context-range')?.textContent).toContain('Other · 1–2 measures');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('bookmarks the score selection once from the toolbar and stays in sync with the navigator', async () => {
+    await mount();
+    expect(container.querySelector('[aria-label="Bookmark selection"]')).toBeNull();
+    await click(button('Select measures 1–2'));
+    const add = button('Bookmark selection');
+    await act(async () => { add.click(); add.click(); });
+    expect(readScoreBookmarks('p1')).toEqual([expect.objectContaining({
+      revisionId: 'current', startMeasure: 1, endMeasure: 2, label: 'Bass',
+      measureIds: detail.revisions[0]!.identity!.entities[3]!.measures.map(measure => measure.id),
+    })]);
+    expect(button('Selection bookmarked').getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector('.om-measure-navigator')).toBeNull();
+    expect(playerContext.select).not.toHaveBeenCalled();
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(invoke.mock.calls).toEqual([['settings.flushLocalStorage', undefined]]);
+    await click(button('Go to measure'));
+    expect(button('Bookmarked').getAttribute('aria-disabled')).toBe('true');
+    await click(button('Remove bookmark Bass · 1–2 measures'));
+    expect(button('Bookmark selection').getAttribute('aria-disabled')).not.toBe('true');
+    await click(button('Undo removal'));
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    expect(button('Selection bookmarked').getAttribute('aria-disabled')).toBe('true');
+    expect(readScoreBookmarks('p1')).toHaveLength(1);
+    await click(button('Candidate 1'));
+    expect(container.querySelector('.om-context-toolbar')).toBeNull();
+  });
+
+  it('keeps a score selection and lets the user retry after a toolbar bookmark write fails', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    const add = button('Bookmark selection');
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('Quota exceeded'); });
+    try { await click(add); } finally { write.mockRestore(); }
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Could not save');
+    expect(readScoreBookmarks('p1')).toEqual([]);
+    expect(playerContext.select).not.toHaveBeenCalled();
+    await click(add);
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(readScoreBookmarks('p1')).toHaveLength(1);
+  });
+
+  it('keeps a project error visible after bookmarking, moving and retrying a passage loop', async () => {
+    const part = detail.revisions[0]!.song.parts[0]!;
+    part.measures.push(...structuredClone(part.measures));
+    await mount();
+    await click(button('Project settings'));
+    invoke.mockRejectedValueOnce(new Error('Project folder unavailable'));
+    await click(button('Save'));
+    await click(button('Cancel', document.querySelector('[role=dialog]')!));
+    const banner = () => container.querySelector('.om-banner[role=alert]')?.textContent;
+    expect(banner()).toContain('Project folder unavailable');
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    expect(banner()).toContain('Project folder unavailable');
+    await click(button('Next passage'));
+    expect(banner()).toContain('Project folder unavailable');
+    playerContext.playContextSelectionLoop.mockRejectedValueOnce(new Error('Loop unavailable'));
+    await click(button('Loop selection'));
+    expect(banner()).toContain('Loop unavailable');
+    await click(button('Loop selection'));
+    expect(banner()).toContain('Project folder unavailable');
+    await click(button('Dismiss error'));
+    expect(banner()).toBeUndefined();
+  });
+
+  it('protects unreadable and full bookmark collections in the selection toolbar', async () => {
+    const key = bookmarkKey('p1');
+    localStorage.setItem(key, 'damaged');
+    await mount();
+    await click(button('Select measures 1–2'));
+    const add = button('Bookmark selection');
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    expect(add.title).toContain('Could not read');
+    await click(add);
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Could not read');
+    expect(localStorage.getItem(key)).toBe('damaged');
+    const full = JSON.stringify(Array.from({ length: BOOKMARK_LIMIT }, (_, index) => ({
+      id: String(index), revisionId: 'old', documentHash: 'old', partId: 'old',
+      label: 'Bass', startMeasure: 1, endMeasure: 1, measureIds: ['first'],
+    })));
+    await act(async () => {
+      localStorage.setItem(key, full);
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: full }));
+    });
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    expect(add.title).toContain('limit');
+    await click(add);
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Bookmark limit reached');
+    expect(localStorage.getItem(key)).toBe(full);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('steps to adjacent passages on the selected track without playing, editing or writing bookmarks', async () => {
+    const parts = detail.revisions[0]!.song.parts;
+    const longer = { ...structuredClone(parts[0]!), partId: 22, name: 'Second guitar' };
+    longer.measures = Array.from({ length: 5 }, () => structuredClone(longer.measures[0]!));
+    parts.push(longer);
+    await mount();
+    await click(button('Select measures 1–2'));
+    expect(button('Previous passage').disabled).toBe(true);
+    expect(button('Next passage').disabled).toBe(true);
+    await click(button('Go to measure'));
+    await select('Track', 'Second guitar');
+    await click(button('Go and select'));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(button('Next passage').title).toContain('3–4');
+    await click(button('Next passage'));
+    expect(playerContext.select).toHaveBeenLastCalledWith({ partId: 22, startMeasure: 2, endMeasure: 3 });
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('Second guitar · 3–4 measures');
+    expect(button('Next passage').disabled).toBe(true);
+    expect(button('Next passage').getAttribute('aria-description')).toContain('Only 1 of 2 measures available');
+    await click(button('Next passage'));
+    await click(button('Previous passage'));
+    expect(playerContext.select).toHaveBeenLastCalledWith({ partId: 22, startMeasure: 0, endMeasure: 1 });
+    expect(playerContext.select).toHaveBeenCalledTimes(3);
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    expect(readScoreBookmarks('p1')).toEqual([]);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes two tracks with the same name, range and separate bookmark speeds', async () => {
+    const source = scoreFixture();
+    const bass = source.parts[0]!;
+    bass.measures.push(...structuredClone(bass.measures));
+    source.parts.push({ ...structuredClone(bass), partId: 0 });
+    const { song, ...identity } = createDocument(source, 'same-name');
+    Object.assign(detail.revisions[0]!, { song, identity });
+    await mount();
+    await click(button('Select measures 1–2'));
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('Track 1 · Bass');
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await setBookmarkSpeed('Track 1 · Bass · 1–2 measures', '75%');
+    await select('Track', 'Track 2 · Bass');
+    await click(button('Go and select'));
+    await click(button('Bookmark selection'));
+    await click(button('Next passage'));
+    expect(playerContext.select).toHaveBeenLastCalledWith({ partId: 0, startMeasure: 2, endMeasure: 3 });
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('Track 2 · Bass · 3–4 measures');
+    await click(button('Go to measure'));
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'track 2');
+    expect(document.querySelectorAll('.om-bookmark-locate')).toHaveLength(1);
+    expect(button('Track 2 · Bass · 1–2 measures').disabled).toBe(false);
+    await change(input('Find bookmarks'), 'Bass');
+    await setBookmarkSpeed('Track 2 · Bass · 1–2 measures', '125%');
+    expect(button('Bookmark speed Track 1 · Bass · 1–2 measures').textContent).toBe('75%');
+    await click(button('Loop bookmark Track 2 · Bass · 1–2 measures'));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenLastCalledWith({ partId: 0, startMeasure: 0, endMeasure: 1 }, 125);
+    await click(button('Go to measure'));
+    await click(button('Loop bookmark Track 1 · Bass · 1–2 measures'));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenLastCalledWith({ partId: 3, startMeasure: 0, endMeasure: 1 }, 75);
+    expect(readScoreBookmarks('p1')!.map(item => [item.label, item.speed])).toEqual([['Bass', 125], ['Bass', 75]]);
+  });
+
+  it('keeps the selection when the player is unavailable and blocks passage changes during loop startup', async () => {
+    const part = detail.revisions[0]!.song.parts[0]!;
+    part.measures = [...part.measures, ...structuredClone(part.measures)];
+    await mount();
+    await click(button('Select measures 1–2'));
+    playerContext.select.mockReturnValueOnce(false);
+    await click(button('Next passage'));
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('not ready');
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
+    let finish!: () => void;
+    playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    await click(button('Loop selection'));
+    expect(button('Next passage').disabled).toBe(true);
+    await click(button('Next passage'));
+    expect(playerContext.select).toHaveBeenCalledOnce();
+    await act(async () => finish());
+    await click(button('Next passage'));
+    expect(container.querySelector('.om-context-range')?.textContent).toContain('3–4 measures');
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledOnce();
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -500,6 +784,93 @@ describe('continued creation, review and export flow', () => {
     expect(readScoreBookmarks('p1')).toEqual([]);
   });
 
+  it('expires stale undo when another window saves a new bookmark speed, but ignores unrelated projects', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const range = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    for (const value of ['1', '2']) {
+      await change(range, value);
+      await click(button('Bookmark range'));
+    }
+    await click(button('Remove bookmark Bass · Measure 2'));
+    const remaining = readScoreBookmarks('p1')![0]!;
+    const undo = button('Undo removal');
+    await externalBookmarks([remaining], 'p2');
+    expect(undo.isConnected).toBe(true);
+    await externalBookmarks([{ ...remaining, speed: 80 }]);
+    expect(document.querySelector('.om-bookmark-undo')).toBeNull();
+    expect(button('Bookmark speed Bass · Measure 1').textContent).toBe('80%');
+    expect(readScoreBookmarks('p1')).toEqual([{ ...remaining, speed: 80 }]);
+  });
+
+  it('protects another window’s rename while retaining the typed name for review', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await externalBookmarks([{ ...readScoreBookmarks('p1')![0]!, name: 'Intro theme' }]);
+    await click(button('Go to measure'));
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Intro theme');
+    await click(button('Rename bookmark Intro theme · Bass · 1–2 measures'));
+    await change(input('Bookmark name'), 'Local draft');
+    const other = { ...readScoreBookmarks('p1')![0]!, name: 'From another window', speed: 90 };
+    await externalBookmarks([other]);
+    await click(button('Save bookmark name'));
+    expect(readScoreBookmarks('p1')).toEqual([other]);
+    expect(input('Bookmark name').value).toBe('Local draft');
+    expect(document.querySelector('.om-score-bookmarks [role=alert]')?.textContent).toContain('changed');
+    await click(button('Cancel rename'));
+    expect(input('Find bookmarks').readOnly).toBe(false);
+    await change(input('Find bookmarks'), '');
+    expect(button('Bookmark speed From another window · Bass · 1–2 measures').textContent).toBe('90%');
+  });
+
+  it('keeps a speed saved by another window while renaming a bookmark without a name conflict', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await click(button('Rename bookmark Bass · 1–2 measures'));
+    await change(input('Bookmark name'), 'Verse');
+    const original = readScoreBookmarks('p1')![0]!;
+    await externalBookmarks([{ ...original, speed: 75 }]);
+    await click(button('Save bookmark name'));
+    expect(readScoreBookmarks('p1')).toEqual([{ ...original, name: 'Verse', speed: 75 }]);
+  });
+
+  it('refuses a stale bookmark write before another window’s storage event is delivered', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    const oldButton = button('Remove bookmark Bass · 1–2 measures');
+    const other = [{ ...readScoreBookmarks('p1')![0]!, name: 'Saved elsewhere', speed: 90 }];
+    localStorage.setItem(bookmarkKey('p1'), JSON.stringify(other));
+    invoke.mockClear();
+    await click(oldButton);
+    expect(readScoreBookmarks('p1')).toEqual(other);
+    expect(document.querySelector('.om-score-bookmarks [role=alert]')?.textContent).toContain('changed in another window');
+    expect(button('Bookmark speed Saved elsewhere · Bass · 1–2 measures').textContent).toBe('90%');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('unlocks bookmark search after another window removes the item being renamed', async () => {
+    await mount();
+    await click(button('Go to measure'));
+    const range = document.querySelector<HTMLInputElement>('.om-measure-navigator input')!;
+    for (const value of ['1', '2']) {
+      await change(range, value);
+      await click(button('Bookmark range'));
+    }
+    await click(button('Find bookmarks'));
+    await click(button('Rename bookmark Bass · Measure 2'));
+    expect(input('Find bookmarks').readOnly).toBe(true);
+    await externalBookmarks(readScoreBookmarks('p1')!.slice(1));
+    expect(input('Find bookmarks').readOnly).toBe(false);
+    expect(document.querySelector('.om-bookmark-edit')).toBeNull();
+    expect(readScoreBookmarks('p1')).toHaveLength(1);
+  });
+
   it('marks stale bookmarks unavailable and permits their removal without using their old numbers', async () => {
     await mount();
     await click(button('Select measures 1–2'));
@@ -519,13 +890,62 @@ describe('continued creation, review and export flow', () => {
     expect(container.querySelector('.om-context-range')?.textContent).toContain('1–2 measures');
   });
 
-  it('offers a moved bookmark only on confirmation and preserves the saved entry and selection on write failure', async () => {
+  function movePassageInCandidate() {
     const candidate = structuredClone(detail.revisions[1]!);
     detail.revisions[1] = candidate;
     const track = candidate.song.parts[0]!;
     track.name = 'New bass';
     track.measures.unshift(structuredClone(track.measures[0]!));
     candidate.identity!.entities[3]!.measures.unshift({ id: 'intro', voices: [] });
+  }
+
+  it('keeps both versions when a moved passage is already bookmarked at a different speed', async () => {
+    movePassageInCandidate();
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await setBookmarkSpeed('Bass · 1–2 measures', '75%');
+    await click(button('Rename bookmark Bass · 1–2 measures'));
+    await change(input('Bookmark name'), 'Phrase');
+    await click(button('Save bookmark name'));
+    await click(button('Cancel', document.querySelector('.om-measure-navigator')!));
+    const [old] = readScoreBookmarks('p1')!;
+    await click(button('Candidate 1'));
+    await click(button('Apply'));
+    await click(button('Go to measure'));
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '2-3');
+    await click(button('Go and select'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await setBookmarkSpeed('New bass · 2–3 measures', '90%');
+    const [current] = readScoreBookmarks('p1')!;
+    expect(current).toMatchObject({ revisionId: 'candidate', speed: 90 });
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Phrase');
+    const locate = document.querySelector<HTMLButtonElement>('.om-bookmark-update')!;
+    invoke.mockClear();
+    playerContext.select.mockClear();
+    await click(locate);
+    expect(readScoreBookmarks('p1')).toEqual([current, old]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(locate.getAttribute('aria-label')).toBe('Go to existing bookmark New bass · 2–3 measures');
+    expect(playerContext.select).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 2 });
+    expect(button('Previous passage').disabled).toBe(true);
+    expect(button('Next passage').disabled).toBe(true);
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    await click(button('Go to measure'));
+    await click(button('Loop bookmark New bass · 2–3 measures'));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 1, endMeasure: 2 }, 90);
+    await click(button('Go to measure'));
+    await click(button('Remove bookmark New bass · 2–3 measures'));
+    await click(button('Update and go to Phrase · New bass · 2–3 measures'));
+    expect(readScoreBookmarks('p1')).toEqual([{ ...old, documentHash: current.documentHash, revisionId: 'candidate',
+      speed: 75, name: 'Phrase', label: 'New bass', startMeasure: 2, endMeasure: 3 }]);
+  });
+
+  it('offers a moved bookmark only on confirmation and preserves the saved entry and selection on write failure', async () => {
+    movePassageInCandidate();
     await mount();
     await click(button('Go to measure'));
     await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '1-2');
@@ -564,6 +984,137 @@ describe('continued creation, review and export flow', () => {
     expect(document.querySelector('.om-bookmark-update')).toBeNull();
   });
 
+  it('saves and updates speed for a single bookmark, applying it only to explicit loop playback', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, '2');
+    await click(button('Bookmark range'));
+    const label = 'Bass · 1–2 measures';
+    await setBookmarkSpeed(label, '85%');
+    expect(button('Bookmark speed ' + label).textContent).toBe('85%');
+    expect(readScoreBookmarks('p1')!.map(item => item.speed)).toEqual([undefined, 85]);
+    await click(button(label));
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+    await click(button('Go to measure'));
+    await setBookmarkSpeed(label, '90%');
+    await click(button('Loop bookmark ' + label));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenCalledExactlyOnceWith({ partId: 3, startMeasure: 0, endMeasure: 1 }, 90);
+    await click(button('Go to measure'));
+    await setBookmarkSpeed(label, 'Use score speed · 100%');
+    expect(readScoreBookmarks('p1')!.map(item => item.speed)).toEqual([undefined, undefined]);
+    await click(button('Loop bookmark ' + label));
+    expect(playerContext.playContextSelectionLoop).toHaveBeenLastCalledWith({ partId: 3, startMeasure: 0, endMeasure: 1 });
+    expect(invoke.mock.calls.every(([method]) => method === 'settings.flushLocalStorage')).toBe(true);
+  });
+
+  it.each(['removed', 'renamed'] as const)('returns to search when the bookmark with an open speed menu is %s elsewhere', async action => {
+    await mount();
+    await click(button('Go to measure'));
+    for (const range of ['1', '2']) {
+      await change(document.querySelector<HTMLInputElement>('.om-measure-navigator input')!, range);
+      await click(button('Bookmark range'));
+    }
+    const [second, first] = readScoreBookmarks('p1')!;
+    const other = { ...first, speed: 95 };
+    await externalBookmarks([{ ...second, name: 'Intro', speed: 75 }, other]);
+    await click(button('Find bookmarks'));
+    const query = input('Find bookmarks');
+    await change(query, 'Intro');
+    const trigger = button('Bookmark speed Intro · Bass · Measure 2');
+    await act(async () => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const item = document.querySelector<HTMLElement>('[role=menuitem]')!;
+    await act(async () => item.focus());
+    expect(document.activeElement).toBe(item);
+    invoke.mockClear();
+    const updated = action === 'removed' ? [other] : [{ ...second, name: 'Outro', speed: 80 }, other];
+    await externalBookmarks(updated);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(document.querySelector('[role=menu]')).toBeNull();
+    expect(document.activeElement === query).toBe(true);
+    expect(query.value).toBe('Intro');
+    await change(query, '1');
+    expect(button('Bookmark speed Bass · Measure 1').textContent).toBe('95%');
+    expect(readScoreBookmarks('p1')).toEqual(updated);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(playerContext.playContextSelectionLoop).not.toHaveBeenCalled();
+  });
+
+  it('retains the search focus when the highlighted result disappears before opening its menu', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    const original = readScoreBookmarks('p1')!;
+    await click(button('Go to measure'));
+    await click(button('Find bookmarks'));
+    const query = input('Find bookmarks');
+    await change(query, 'Bass');
+    await act(async () => {
+      query.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement === button('Bass · 1–2 measures')).toBe(true);
+    await externalBookmarks([]);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(document.activeElement === query).toBe(true);
+    expect(query.value).toBe('Bass');
+    expect(document.querySelector('.om-score-bookmarks')?.textContent).toContain('No matching bookmarks');
+    await externalBookmarks(original);
+    const range = document.querySelector<HTMLInputElement>('.om-measure-navigator form input')!;
+    await act(async () => {
+      button('Bass · 1–2 measures').focus();
+      range.focus();
+    });
+    await externalBookmarks([]);
+    expect(document.activeElement === range).toBe(true);
+  });
+
+  it('dismisses the speed menu before the active bookmark search or navigator on Escape', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    await click(button('Find bookmarks'));
+    await change(input('Find bookmarks'), 'Bass');
+    const trigger = button('Bookmark speed Bass · 1–2 measures');
+    const key = async (element: Element, value: string) => {
+      await act(async () => {
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+    };
+    await key(trigger, 'Enter');
+    await key(document.querySelector('[role=menuitem]')!, 'Escape');
+    expect(document.querySelector('[role=menu]')).toBeNull();
+    expect(input('Find bookmarks').value).toBe('Bass');
+    expect(document.activeElement).toBe(trigger);
+    expect(readScoreBookmarks('p1')![0].speed).toBeUndefined();
+    await key(trigger, 'Escape');
+    expect(document.querySelector('.om-score-bookmarks input')).toBeNull();
+    expect(button('Find bookmarks').isConnected).toBe(true);
+    await key(button('Find bookmarks'), 'Escape');
+    expect(document.querySelector('.om-measure-navigator')).toBeNull();
+  });
+
+  it('keeps the saved bookmark speed visible after failing to update it', async () => {
+    await mount();
+    await click(button('Select measures 1–2'));
+    await click(button('Bookmark selection'));
+    await click(button('Go to measure'));
+    const label = 'Bass · 1–2 measures';
+    await setBookmarkSpeed(label, '80%');
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('full'); });
+    try { await setBookmarkSpeed(label, '100%'); } finally { write.mockRestore(); }
+    expect(document.querySelector('.om-score-bookmarks [role=alert]')?.textContent).toContain('Could not save');
+    expect(button('Bookmark speed ' + label).textContent).toBe('80%');
+    expect(readScoreBookmarks('p1')?.[0]?.speed).toBe(80);
+  });
+
   it('loops the bookmarked range instead of the typed range, without starting twice or saving project changes', async () => {
     let finish!: () => void;
     playerContext.playContextSelectionLoop.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
@@ -582,8 +1133,14 @@ describe('continued creation, review and export flow', () => {
     expect(document.querySelector('.om-measure-navigator')).toBeNull();
     await click(button('Go to measure'));
     expect(button('Loop bookmark Bass · Measure 2').disabled).toBe(true);
+    expect(button('Bass · Measure 2').disabled).toBe(true);
+    await act(async () => {
+      document.querySelector('.om-measure-navigator input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    });
+    expect(document.querySelector('.om-score-bookmarks[data-searching]')).toBeNull();
     await act(async () => finish());
     expect(button('Loop bookmark Bass · Measure 2').disabled).toBe(false);
+    expect(button('Bass · Measure 2').disabled).toBe(false);
     expect(invoke).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,17 @@
 import type { ScoreContextSelection, SongDocument } from '@local-score/engine';
 import { MAX_PASSAGE_MEASURES } from '../../shared/contracts';
+import type { Translate } from '../ui';
+
+/** Disambiguate the display only. Bookmarks continue to follow stable part IDs. */
+export function practiceTrackLabels(parts: SongDocument['parts'], t: Translate) {
+  const counts = new Map<string, number>();
+  for (const { name } of parts) counts.set(name.trim(), (counts.get(name.trim()) ?? 0) + 1);
+  return new Map(parts.map((part, index) => {
+    const name = part.name.trim();
+    const track = t(`音轨 ${index + 1}`, `Track ${index + 1}`);
+    return [part.partId, !name ? track : counts.get(name) === 1 ? name : track + ' · ' + name];
+  }));
+}
 
 // Displayed measure numbers are one-based, independent of playback repeats.
 export function parseMeasureRange(value: string, partId: number, count: number): ScoreContextSelection | undefined {
@@ -30,4 +42,14 @@ export function measureRangeInput(selection?: ScoreContextSelection) {
   if (!selection) return '';
   const { startMeasure, endMeasure } = selection;
   return startMeasure === endMeasure ? String(startMeasure + 1) : `${startMeasure + 1}-${endMeasure + 1}`;
+}
+
+/** Moving back must recover the original passage, even near a partial final group. */
+export function adjacentMeasureRange(selection: ScoreContextSelection, count: number, direction: -1 | 1): ScoreContextSelection | undefined {
+  const { partId, startMeasure, endMeasure } = selection;
+  if (!Number.isInteger(startMeasure) || !Number.isInteger(endMeasure)
+    || startMeasure < 0 || endMeasure < startMeasure || endMeasure >= count) return;
+  const offset = direction * (endMeasure - startMeasure + 1);
+  if (startMeasure + offset < 0 || endMeasure + offset >= count) return;
+  return { partId, startMeasure: startMeasure + offset, endMeasure: endMeasure + offset };
 }

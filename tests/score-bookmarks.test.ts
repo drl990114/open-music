@@ -58,6 +58,19 @@ describe('score bookmarks', () => {
     expect(localStorage.getItem(bookmarkKey('a'))).toBeNull();
   });
 
+  it('preserves valid loop speeds through a compatible update and tolerates older or invalid settings', () => {
+    const { item, score } = fixture();
+    const key = bookmarkKey('practice');
+    const speeds = [undefined, 25, 85, 100, 200, 201, -5, 87, '95', null];
+    localStorage.setItem(key, JSON.stringify(speeds.map((speed, i) => ({ ...item, id: String(i), speed }))));
+    const saved = readScoreBookmarks('practice')!;
+    expect(saved.map(row => row.speed)).toEqual([undefined, 25, 85, 100, 200, undefined, undefined, undefined, undefined, undefined]);
+    const revised = bookmarkUpdate(score, 'edit', item.documentHash, saved[2]!, new Set(['current', 'edit']));
+    expect(revised).toMatchObject({ speed: 85, revisionId: 'edit' });
+    expect(writeScoreBookmarks('practice', [revised!])).toBe(true);
+    expect(readScoreBookmarks('practice')?.[0]?.speed).toBe(85);
+  });
+
   it('requires the revision, content, contiguous identities and displayed positions to agree', () => {
     const { score, selection, item } = fixture();
     expect(bookmarkSelection(score, 'current', undefined, item)).toEqual(selection);

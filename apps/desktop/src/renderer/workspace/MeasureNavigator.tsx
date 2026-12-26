@@ -1,9 +1,10 @@
-import { ChevronDown, ListMusic } from 'lucide-react';
+import { ChevronDown, ListMusic, LoaderCircle, Repeat } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { ScoreContextSelection } from '@local-score/engine';
 import { MAX_PASSAGE_MEASURES, type ScoreSnapshot } from '../../shared/contracts';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { Input } from '../components/ui/input';
+import type { PracticeState } from '../PlayerPane';
 import { Button, Dialog, SelectField, type Translate } from '../ui';
 import { measureRangeLabel } from '../workspace-utils';
 import { measureRangeInput, parseMeasureRange, scoreSections } from './measure-navigation';
@@ -15,23 +16,27 @@ interface Props {
   hash?: string;
   compatibleRevisions: ReadonlySet<string>;
   score: ScoreSnapshot;
-  track?: number;
+  trackLabels: ReadonlyMap<number, string>;
+  practice?: PracticeState;
   initial?: ScoreContextSelection;
   t: Translate;
   onLocate(selection: ScoreContextSelection): boolean;
-  onLoop?(selection: ScoreContextSelection): void;
+  startingLoop: boolean;
+  onLoop(selection: ScoreContextSelection, speed?: number): Promise<boolean>;
+  error: string;
+  onError(message: string): void;
   onFocusScore(): boolean;
   onClose(): void;
 }
 
-export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisions, score, track, initial, t, onLocate, onLoop, onFocusScore, onClose }: Props) {
+export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisions, score, trackLabels, practice, initial, t,
+  onLocate, startingLoop, onLoop, error, onError: setError, onFocusScore, onClose }: Props) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const located = useRef(false);
   const tracks = score.song.parts.filter(part => part.measures.length);
-  const [partId, setPartId] = useState(initial?.partId ?? track);
+  const [partId, setPartId] = useState(initial?.partId ?? practice?.trackId);
   const [value, setValue] = useState(() => measureRangeInput(initial));
-  const [unavailable, setUnavailable] = useState(false);
   const part = tracks.find(item => item.partId === partId) ?? tracks[0];
   const count = part?.measures.length ?? 0;
   const sections = useMemo(() => part ? scoreSections(score.song, part.partId) : [], [score.song, part]);
@@ -45,8 +50,17 @@ export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisi
     onClose();
   };
   const locate = (selection: ScoreContextSelection) => {
-    if (!onLocate(selection)) { setUnavailable(true); return; }
+    if (startingLoop) return;
+    if (!onLocate(selection)) { setError(t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.')); return; }
     closeToScore();
+  };
+  const loopRange = async () => {
+    if (!range || startingLoop) return;
+    const started = await onLoop(range);
+    // A dismissed picker must not close another dialog when audio becomes ready.
+    if (!field.current?.isConnected) return;
+    if (started) closeToScore();
+    else field.current.focus();
   };
   return <Dialog title={t('定位小节', 'Go to measure')} closeLabel={t('关闭', 'Close')} onClose={onClose}
     className="om-measure-navigator"
@@ -61,23 +75,31 @@ export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisi
       if (range) locate(range);
     }}>
       <label htmlFor={id + '-track'}>{trackLabel}</label>
-      <SelectField id={id + '-track'} aria-label={trackLabel} value={part ? String(part.partId) : ''}
-        onValueChange={next => setPartId(Number(next))}
-        options={tracks.map(item => ({ value: String(item.partId), label: item.name }))} />
+      <SelectField id={id + '-track'} aria-label={trackLabel} value={part ? String(part.partId) : ''} disabled={startingLoop}
+        onValueChange={next => { setPartId(Number(next)); setError(''); }}
+        options={tracks.map(item => ({ value: String(item.partId), label: trackLabels.get(item.partId) ?? item.name }))} />
       <label htmlFor={id + '-measures'}>{measureLabel}</label>
-      <Input id={id + '-measures'} ref={field} placeholder={count === 1 ? '1' : t(`例如 1 或 ${example}`, `e.g. 1 or ${example}`)} autoComplete="off" maxLength={32}
-        aria-invalid={invalid || undefined} aria-describedby={id + '-hint'} value={value}
-        onChange={event => { setValue(event.target.value); setUnavailable(false); }} />
-      <p id={id + '-hint'} className={invalid ? 'om-error' : 'om-context-help'} role="status">
-        {invalid ? t(`请输入 1–${count} 内的小节号或连续范围，例如 ${example}。`, `Enter a measure or range within 1–${count}, e.g. ${example}.`)
-          : t(`此音轨共 ${count} 小节。定位后会选中对应片段。`, `This track has ${count} measures. The passage will be selected.`)}
-        {count > MAX_PASSAGE_MEASURES && t(' 每次最多选择 1,024 小节。', ' Select up to 1,024 measures at a time.')}
+      <div className="flex min-w-0 items-center gap-2">
+        <Input id={id + '-measures'} ref={field} className="min-w-0 flex-1" readOnly={startingLoop}
+          placeholder={count === 1 ? '1' : t(`例如 1 或 ${example}`, `e.g. 1 or ${example}`)} autoComplete="off" maxLength={32}
+          aria-invalid={invalid || undefined} aria-describedby={id + '-hint'} value={value}
+          onChange={event => { setValue(event.target.value); setError(''); }} />
+        <Button type="button" disabled={!range || startingLoop} aria-busy={startingLoop} onClick={() => void loopRange()}>
+          {startingLoop ? <LoaderCircle className="om-spin" size={14} aria-hidden="true" /> : <Repeat size={14} aria-hidden="true" />}
+          {t('循环试听', 'Loop range')}
+        </Button>
+      </div>
+      <p id={id + '-hint'} className={invalid && !startingLoop ? 'om-error' : 'om-context-help'} role="status">
+        {startingLoop ? t('正在准备循环试听…', 'Preparing the loop…')
+          : invalid ? t(`请输入 1–${count} 内的小节号或连续范围，例如 ${example}。`, `Enter a measure or range within 1–${count}, e.g. ${example}.`)
+          : t(`此音轨共 ${count} 小节。按 Enter 定位并选中。`, `This track has ${count} ${count === 1 ? 'measure' : 'measures'}. Press Enter to go and select.`)}
+        {!startingLoop && count > MAX_PASSAGE_MEASURES && t(' 每次最多选择 1,024 小节。', ' Select up to 1,024 measures at a time.')}
       </p>
-      {unavailable && <p className="om-error" role="alert">{t('曲谱尚未就绪，请稍后重试。', 'The score is not ready. Try again shortly.')}</p>}
+      {error && <p className="om-error" role="alert">{error}</p>}
       <div className="om-form-actions">
         {sections.length > 0 && <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button tone="ghost" size="sm" className="mr-auto">
+            <Button tone="ghost" size="sm" className="mr-auto" disabled={startingLoop}>
               <ListMusic size={15} />{t('按段落定位', 'Sections')}<ChevronDown size={14} />
             </Button>
           </DropdownMenuTrigger>
@@ -95,12 +117,12 @@ export function MeasureNavigator({ projectId, revisionId, hash, compatibleRevisi
             })}
           </DropdownMenuContent>
         </DropdownMenu>}
-        <Button tone="ghost" onClick={onClose}>{t('取消', 'Cancel')}</Button>
-        <Button tone="primary" type="submit" disabled={!range}>{t('定位并选中', 'Go and select')}</Button>
+        <Button tone="ghost" onClick={onClose}>{startingLoop ? t('关闭', 'Close') : t('取消', 'Cancel')}</Button>
+        <Button tone="primary" type="submit" disabled={!range || startingLoop}>{t('定位并选中', 'Go and select')}</Button>
       </div>
     </form>
     <ScoreBookmarks projectId={projectId} revisionId={revisionId} hash={hash} compatibleRevisions={compatibleRevisions}
-      score={score} range={range} t={t} onLocate={locate}
-      onLoop={onLoop && (selection => { onLoop(selection); closeToScore(); })} />
+      score={score} trackLabels={trackLabels} range={range} practice={practice} startingLoop={startingLoop} t={t} onLocate={locate}
+      onLoop={(selection, speed) => { void onLoop(selection, speed); closeToScore(); }} />
   </Dialog>;
 }

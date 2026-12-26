@@ -9,15 +9,17 @@ import { CircleAlert, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import { Button } from './ui';
 import { playerExportMix } from './player-export-mix';
 
+export type PracticeState = Pick<PlayerState, 'trackId' | 'speed' | 'scoreSpeed'>;
+
 export interface PlayerHandle {
   snapshot(): ScoreSnapshot | undefined;
   restore(snapshot: ScoreSnapshot): Promise<void>;
   pause(): void;
   mix(): MixSettings | undefined;
-  currentTrack(): number | undefined;
+  currentPractice(): PracticeState | undefined;
   focusScore(): boolean;
   selectContext(selection?: ScoreContextSelection): boolean;
-  playContextSelectionLoop(selection?: ScoreContextSelection): Promise<void>;
+  playContextSelectionLoop(selection?: ScoreContextSelection, speed?: number): Promise<void>;
   switchPreview(snapshot: ScoreSnapshot, selection?: ScoreContextSelection): Promise<boolean>;
 }
 interface Props {
@@ -30,6 +32,7 @@ interface Props {
   onSnapshot?: (snapshot: ScoreSnapshot) => void;
   onImport?: () => void; onExport?: () => void;
   onPlaybackStart?: () => void;
+  onScoreShortcut?: (key: string) => boolean;
   onContextSelection?: (selection?: ScoreContextSelection) => void;
 }
 
@@ -48,7 +51,11 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
   useImperativeHandle(ref, () => ({
     snapshot: () => player.current && loaded.current ? snapshotOf(player.current.getState()) : undefined,
     pause: () => player.current?.pause(),
-    currentTrack: () => loaded.current ? player.current?.getState().trackId : undefined,
+    currentPractice: () => {
+      if (!loaded.current || !player.current) return;
+      const { trackId, speed, scoreSpeed } = player.current.getState();
+      return { trackId, speed, scoreSpeed };
+    },
     focusScore: () => {
       // The notation keyboard handler lives inside the score's shadow root.
       const notation = root.current?.querySelector('.score')?.shadowRoot;
@@ -61,18 +68,15 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
       player.current.setContextSelection(selection);
       return true;
     },
-    playContextSelectionLoop: async selection => {
+    playContextSelectionLoop: async (selection, ...args) => {
       const instance = player.current;
       if (!instance || !loaded.current) {
         if (!selection) return;
         throw new Error(latest.current.language === 'en' ? 'The score is still loading. Try again when it is ready.' : '曲谱正在载入，请载入后重试。');
       }
-      const previous = selection ? instance.getState().contextSelection : undefined;
       try {
-        if (selection) instance.setContextSelection(selection);
-        await instance.playContextSelectionLoop();
+        await instance.playContextSelectionLoop(selection, ...args);
       } catch (cause) {
-        if (selection && player.current === instance) instance.setContextSelection(previous);
         throw new Error(translatePlayerError.current(errorMessage(cause)), { cause });
       }
     },
@@ -143,6 +147,7 @@ export const PlayerPane = forwardRef<PlayerHandle, Props>(function PlayerPane(pr
         host: { managesPersistence: true, deferInitialLoad: true, recording: latest.current.recording,
           trackPreferences: latest.current.projectId ? new TrackPreferences(latest.current.projectId, latest.current.preview) : undefined,
           mountRecordingView: latest.current.recording ? setRecordingViewport : undefined,
+          onScoreShortcut: key => latest.current.onScoreShortcut?.(key) ?? false,
           pickFile: async () => { latest.current.onImport?.(); return undefined; },
           exportSong: async () => { latest.current.onExport?.(); },
           onError: cause => { if (!disposed) { setError(errorMessage(cause)); if (!ready) setLoadState('failed'); } },

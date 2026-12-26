@@ -27,6 +27,22 @@ export function KeyboardShortcuts({ mac, t, onClose }: { mac: boolean; t: Transl
       ],
     },
     {
+      title: t('谱面选区（焦点在谱面时）', 'Selected passage when the score has focus'),
+      entries: [
+        [t('收藏选区', 'Bookmark selection'), 'B'],
+        [t('上一组小节', 'Previous passage'), ','],
+        [t('下一组小节', 'Next passage'), '.'],
+      ],
+    },
+    {
+      title: t('练习速度（焦点在谱面时）', 'Practice speed when the score has focus'),
+      entries: [
+        [t('减速一档', 'Decrease speed'), '['],
+        [t('加速一档', 'Increase speed'), ']'],
+        [t('恢复原速', 'Reset to 100%'), '0'],
+      ],
+    },
+    {
       title: t('通用', 'General'),
       entries: [
         [t('发送聊天消息', 'Send a chat message'), mod, 'Enter'],
