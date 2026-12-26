@@ -35,6 +35,8 @@ export interface PlayerHost {
   deferInitialLoad?: boolean;
   managesPersistence?: boolean;
   trackPreferences?: TrackPreferences;
+  /** Unmodified character keys on a focused score with a selected passage. */
+  onScoreShortcut?(key: string): boolean;
   recording?: PlayerRecordingPlayback;
   mountRecordingView?(container: HTMLElement): void;
   beforeLoad?(): Promise<void>;

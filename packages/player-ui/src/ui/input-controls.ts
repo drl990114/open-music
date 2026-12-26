@@ -91,6 +91,7 @@ export function bindInput(
       const state = player.getState();
       const mix = preferences?.mix(state);
       await player.configure({
+        ...preferences?.practice(),
         ...(mix && { mix }),
         trackSoundfonts: loadTrackSoundfontPreferences(
           song,

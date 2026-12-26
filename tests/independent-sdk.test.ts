@@ -322,6 +322,49 @@ it("starts a loop for the selected score passage on demand and clears the availa
   expect(audio.playMeasureLoop).toHaveBeenCalledTimes(1);
 });
 
+it("validates a requested bookmark before playing and retains the requested range during preparation", async () => {
+  const { player, audio } = setup();
+  const song = ensemble();
+  await player.load(song);
+  const saved = { partId: 8, startMeasure: 0, endMeasure: 1 };
+  for (const target of [{ ...saved, partId: -1 }, { ...saved, endMeasure: 999 }, { ...saved, startMeasure: 0.5 }]) {
+    await expect(player.playContextSelectionLoop(target, 75)).rejects.toThrow("请选择有效的小节范围");
+  }
+  expect(audio.playMeasureLoop).not.toHaveBeenCalled();
+  const pending = player.playContextSelectionLoop(saved, 75);
+  saved.startMeasure = 1;
+  await pending;
+  expect(player.getState().contextSelection).toEqual({ partId: 8, startMeasure: 0, endMeasure: 1 });
+  expect(audio.playMeasureLoop).toHaveBeenCalledExactlyOnceWith(0, 1, 75);
+});
+
+it.each(["selection", "view", "document", "pause", "release", "clear", "another loop"] as const)(
+  "does not reveal an older bookmark after a newer %s", async action => {
+    const { player, audio } = setup();
+    const song = ensemble();
+    await player.load(song);
+    const original = { partId: song.defaultTrack, startMeasure: 0, endMeasure: 0 };
+    const target = { partId: 8, startMeasure: 1, endMeasure: 2 };
+    player.setContextSelection(original);
+    let resolve!: () => void;
+    audio.playMeasureLoop.mockReturnValueOnce(new Promise<void>(done => { resolve = done; }));
+    const pending = player.playContextSelectionLoop(target, 85);
+    expect(player.getState().contextSelection).toEqual(original);
+    if (action === "selection") player.setContextSelection(undefined);
+    if (action === "view") await player.configure({ visibleTrackIds: [song.defaultTrack] });
+    if (action === "document") await player.replaceDocument(ensemble());
+    if (action === "pause") player.pause();
+    if (action === "release") await player.releaseAudio();
+    if (action === "clear") await player.configure({ loop: null });
+    if (action === "another loop") await player.playContextSelectionLoop({ ...original, endMeasure: 1 }, 100);
+    const before = player.getState();
+    resolve();
+    await pending;
+    expect(player.getState().contextSelection).toEqual(before.contextSelection);
+    expect(player.getState().visibleTrackIds).toEqual(before.visibleTrackIds);
+  },
+);
+
 it("locates a hidden passage in isolated-track view after layout without changing playback or the saved multi-track subset", async () => {
   const { player, audio, view } = setup();
   await player.load(ensemble());

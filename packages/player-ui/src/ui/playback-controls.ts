@@ -3,7 +3,8 @@ import type {
   PlayerState,
   ScorePlayer,
 } from "@local-score/engine";
-import type { PlayerRecordingPlayback } from "../host";
+import type { PlayerHost } from "../host";
+import { nextPracticeSpeed, practiceSpeedStep, type PracticeSettings } from "../practice";
 import { paintRange, updateButton } from "./components";
 import { time, type PlayerShell } from "./shell";
 import { setSelectValue } from "./select";
@@ -12,10 +13,10 @@ import { translateDiagnostic } from "../i18n";
 export function bindPlayback(
   shell: PlayerShell,
   player: ScorePlayer,
-  recording?: PlayerRecordingPlayback,
-  hasRecordingView = false,
+  host?: PlayerHost,
 ) {
   const { element, listen, fail, signal, i18n } = shell;
+  const { recording, trackPreferences } = host ?? {};
   const { t } = i18n;
   let loopA: number | null = null;
   let scrubbing = false;
@@ -28,7 +29,7 @@ export function bindPlayback(
   let meterLabelKey = "";
   let timeLabelKey = "";
   const sourceSelect = recording && element<HTMLSelectElement>("recording-source");
-  const recordingPane = hasRecordingView ? element("recording-pane") : undefined;
+  const recordingPane = host?.mountRecordingView ? element("recording-pane") : undefined;
   const activeRecording = () => {
     const state = recording?.getState();
     return state?.available && state.mode === "recording" ? state : undefined;
@@ -183,6 +184,13 @@ export function bindPlayback(
     ])
       element<HTMLButtonElement>(id).disabled = !state.song;
     refreshLoop(state);
+    // The select observes label changes and rebuilds its listbox. Keep an open
+    // menu intact when only the passage or transport state changes.
+    const speed = element("speed");
+    const speedLabel = t(state.speedIsLoopOnly ? "本次循环速度" : "播放速度");
+    if (speed.getAttribute("aria-label") !== speedLabel)
+      speed.setAttribute("aria-label", speedLabel);
+    element("speed-field").toggleAttribute("data-loop-speed", !!state.speedIsLoopOnly);
     for (const [id, value] of [
       ["speed", state.speed],
       ["zoom", state.scale],
@@ -257,23 +265,26 @@ export function bindPlayback(
     },
     { signal },
   );
+  // Like the mixer, the SDK applies these choices before awaiting audio startup.
+  const changePractice = (change: PracticeSettings) => {
+    const localSpeed = change.speed !== undefined && player.getState().speedIsLoopOnly;
+    void player.configure(change).catch(fail);
+    if (!localSpeed) trackPreferences?.rememberPractice(change);
+  };
+  element("speed-trigger").setAttribute("aria-keyshortcuts", "[ ] 0");
   listen("speed", "change", () => {
-    void player
-      .configure({
-        speed: Number(element<HTMLSelectElement>("speed").value),
-      })
-      .catch(fail);
+    changePractice({ speed: Number(element<HTMLSelectElement>("speed").value) });
   });
   for (const [id, option] of [
     ["metronome", "metronome"],
     ["count-in", "countIn"],
-    ["follow", "follow"],
   ] as const)
     listen(id, "change", () => {
-      void player
-        .configure({ [option]: element<HTMLInputElement>(id).checked })
-        .catch(fail);
+      changePractice({ [option]: element<HTMLInputElement>(id).checked });
     });
+  listen("follow", "change", () => {
+    void player.configure({ follow: element<HTMLInputElement>("follow").checked }).catch(fail);
+  });
   listen("notation", "change", () => {
     if (player.getState().scoreView === "full") {
       refreshState(player.getState());
@@ -326,6 +337,16 @@ export function bindPlayback(
     canPlay,
     canSeek,
     toggle: playPause,
+    scoreShortcut: key => {
+      const state = player.getState();
+      if (activeRecording() || !state.song || (state.phase !== "ready" && state.phase !== "playing")) return false;
+      const step = practiceSpeedStep(key);
+      if (step === undefined) return !!state.contextSelection && !!host?.onScoreShortcut?.(key);
+      const speed = nextPracticeSpeed(state.speed, step);
+      if (speed === undefined || speed === state.speed) return false;
+      changePractice({ speed });
+      return true;
+    },
     seek: (delta) => {
       const cursor = activeRecording()?.position ?? player.getState().cursor;
       void seekPlayback(cursor + delta).catch(fail);

@@ -46,6 +46,12 @@ export interface IndependentAudioOptions {
   soundfont?: Soundfont;
   trackSoundfonts?: TrackSoundfonts;
 }
+
+function validateSpeed(speed: number | undefined) {
+  if (speed !== undefined && (!Number.isFinite(speed) || speed < 25 || speed > 200))
+    throw new Error("播放速度须为 25–200%");
+}
+
 class AudioClient {
   private sequence = 0;
   private failure?: Error;
@@ -121,7 +127,10 @@ export class IndependentAudioPlayer extends EventTarget {
   song?: SongDocument;
   mix: IndependentMix[] = [];
   position = { cursor: 0, loopStart: 0, loopEnd: 0 };
-  speed = 100;
+  private defaultSpeed = 100;
+  get speed() { return this.contextLoop?.speed ?? this.defaultSpeed; }
+  get scoreSpeed() { return this.defaultSpeed; }
+  get speedIsLoopOnly() { return this.contextLoop?.speed !== undefined; }
   metronome = false;
   countIn = false;
   playing = false;
@@ -159,7 +168,8 @@ export class IndependentAudioPlayer extends EventTarget {
   private credits = 0;
   private pumpingEpoch?: number;
   private finished = false;
-  private contextLoop = false;
+  // A saved passage may override the speed without replacing the score's setting.
+  private contextLoop?: { speed?: number };
   // Remains true while a live configuration change is preparing its next output.
   private playbackRequested = false;
   constructor(private assets: IndependentAudioAssets) {
@@ -222,7 +232,7 @@ export class IndependentAudioPlayer extends EventTarget {
     );
     this.fonts = {};
     this.position = { cursor: 0, loopStart: 0, loopEnd: 0 };
-    this.contextLoop = false;
+    this.contextLoop = undefined;
     this.revision++;
     this.preparedKey = "";
     this.released = false;
@@ -266,7 +276,7 @@ export class IndependentAudioPlayer extends EventTarget {
     if (change.playback === false) return;
     if (this.contextLoop) {
       this.position.loopStart = this.position.loopEnd = 0;
-      this.contextLoop = false;
+      this.contextLoop = undefined;
     }
     this.pause();
     this.revision++;
@@ -369,8 +379,10 @@ export class IndependentAudioPlayer extends EventTarget {
         this.compiledRevision = revision;
         this.duration = result.duration;
         this.position.cursor = Math.min(this.position.cursor, this.duration);
-        if (this.position.loopEnd > this.duration)
+        if (this.position.loopEnd > this.duration) {
           this.position.loopStart = this.position.loopEnd = 0;
+          this.contextLoop = undefined;
+        }
       }
     };
     const pending = work();
@@ -480,32 +492,33 @@ export class IndependentAudioPlayer extends EventTarget {
   measureLoop(startMeasure: number, endMeasure: number) {
     return this.plan && performanceMeasureLoop(this.plan, startMeasure, endMeasure);
   }
-  async playMeasureLoop(startMeasure: number, endMeasure: number) {
-    await this.restoreMeasureLoop(startMeasure, endMeasure, 0, true, this.countIn);
+  async playMeasureLoop(startMeasure: number, endMeasure: number, speed?: number) {
+    await this.restoreMeasureLoop(startMeasure, endMeasure, 0, true, { countIn: this.countIn, speed });
   }
-  async restoreMeasureLoop(startMeasure: number, endMeasure: number, progress: number, resume: boolean, countIn = false) {
+  async restoreMeasureLoop(startMeasure: number, endMeasure: number, progress: number, resume: boolean,
+    { countIn = false, speed }: { countIn?: boolean; speed?: number } = {}) {
     this.assertAlive();
+    validateSpeed(speed);
     const loop = this.measureLoop(startMeasure, endMeasure);
     if (!loop) throw new Error("选中的小节在演奏顺序中无法连续播放");
+    const previousPosition = { ...this.position };
+    const previousContextLoop = this.contextLoop;
     this.pause();
-    this.contextLoop = true;
+    this.contextLoop = { speed };
     this.position.loopStart = loop[0];
     this.position.loopEnd = loop[1];
     const fraction = Number.isFinite(progress) ? Math.max(0, Math.min(progress, 1)) : 0;
     this.position.cursor = loop[0] + fraction * (loop[1] - loop[0]);
     this.constrainCursor();
     this.change();
-    if (resume) await this.start(countIn);
+    if (resume) await this.start(countIn, () => {
+      this.position = previousPosition;
+      this.contextLoop = previousContextLoop;
+    });
   }
   async configure(options: IndependentAudioOptions) {
     this.assertAlive();
-    if (
-      options.speed !== undefined &&
-      (!Number.isFinite(options.speed) ||
-        options.speed < 25 ||
-        options.speed > 200)
-    )
-      throw new Error("播放速度须为 25–200%");
+    validateSpeed(options.speed);
     if (
       options.loop &&
       (!options.loop.every(Number.isFinite) ||
@@ -531,15 +544,18 @@ export class IndependentAudioPlayer extends EventTarget {
     }
     const restart = this.playbackRequested;
     this.pause();
-    if (options.speed !== undefined) this.speed = options.speed;
     if (options.metronome !== undefined) this.metronome = options.metronome;
     if (options.countIn !== undefined) this.countIn = options.countIn;
     if (options.loop !== undefined) {
       const [start, end] = options.loop ?? [0, 0];
-      this.contextLoop = false;
+      this.contextLoop = undefined;
       this.position.loopStart = start;
       this.position.loopEnd = end;
       this.constrainCursor();
+    }
+    if (options.speed !== undefined) {
+      if (this.contextLoop?.speed !== undefined) this.contextLoop.speed = options.speed;
+      else this.defaultSpeed = options.speed;
     }
     if (options.mix) {
       this.autoVolumes = this.autoVolumes.map(
@@ -570,7 +586,7 @@ export class IndependentAudioPlayer extends EventTarget {
   async play() {
     await this.start(this.countIn);
   }
-  private async start(countIn: boolean) {
+  private async start(countIn: boolean, rollback?: () => void) {
     this.assertAlive();
     if (!this.song || this.playing) return;
     this.playbackRequested = true;
@@ -581,9 +597,11 @@ export class IndependentAudioPlayer extends EventTarget {
       this.context ??= new AudioContext({ latencyHint: "interactive" });
       const context = this.context;
       const resumed = context.resume();
-      this.contextReady ??= context.audioWorklet.addModule(
-        this.assets.playbackWorklet,
-      );
+      this.contextReady ??= context.audioWorklet.addModule(this.assets.playbackWorklet).catch(error => {
+        // A transient module failure must not poison every retry on this context.
+        if (context === this.context) this.contextReady = undefined;
+        throw error;
+      });
       await Promise.all([resumed, this.contextReady, this.prepareAudio()]);
       if (epoch !== this.epoch || this.disposed) return;
       const loop: [number, number] | null =
@@ -670,6 +688,8 @@ export class IndependentAudioPlayer extends EventTarget {
       this.change("正在播放");
     } catch (error) {
       if (epoch !== this.epoch || this.disposed) return;
+      // Restore only the failed request's state, before pause notifies the UI.
+      rollback?.();
       this.pause();
       throw error;
     }

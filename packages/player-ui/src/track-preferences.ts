@@ -1,4 +1,5 @@
 import type { PlayerState, ScoreLoadRecovery, TrackMix } from "@local-score/engine";
+import { practiceSpeeds, type PracticeSettings } from "./practice";
 
 type Song = NonNullable<PlayerState["song"]>;
 type View = NonNullable<ScoreLoadRecovery["trackView"]>;
@@ -7,6 +8,7 @@ interface Saved {
   single?: string;
   multiple?: string[];
   mix?: Record<string, Partial<TrackMix>>;
+  practice?: PracticeSettings;
 }
 
 const storageKey = (projectId: string) => "openmusic.track-preferences.v1." + projectId;
@@ -21,22 +23,52 @@ export function clearTrackPreferences(projectId: string) {
   } catch { /* Optional local preference. */ }
 }
 
-/** One instance per player. Only explicit track-menu actions update preferences. */
+function readPreferences(projectId: string): Saved | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "{}");
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch { /* Keep an unreadable cache intact. */ }
+}
+
+function practiceSettings({ speed, countIn, metronome }: PracticeSettings): PracticeSettings {
+  const settings: PracticeSettings = {};
+  if (typeof speed === "number" && practiceSpeeds.includes(speed)) settings.speed = speed;
+  if (typeof countIn === "boolean") settings.countIn = countIn;
+  if (typeof metronome === "boolean") settings.metronome = metronome;
+  return settings;
+}
+
+function applyChange(saved: Saved, change: Saved): Saved {
+  if (!change.practice) return { ...saved, ...change };
+  return { ...saved, ...change, practice: { ...practiceSettings(saved.practice ?? {}), ...change.practice } };
+}
+
+/** One instance per player. Only explicit controls update project preferences. */
 export class TrackPreferences {
-  private saved: Saved = {};
+  private saved: Saved;
 
   constructor(readonly projectId: string, readonly preview = false) {
-    try {
-      const value = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "null");
-      if (value && typeof value === "object" && !Array.isArray(value)) this.saved = value;
-    } catch { /* An unreadable cache must never prevent opening a score. */ }
+    this.saved = readPreferences(projectId) ?? {};
   }
 
-  private save() {
+  private save(change: Saved) {
+    this.saved = applyChange(this.saved, change);
     if (this.preview) return;
+    // A different window may have updated the score speed during this loop.
+    // Do not replay this player's entire snapshot over those newer settings.
+    const latest = readPreferences(this.projectId);
+    if (!latest) return;
     try {
-      localStorage.setItem(storageKey(this.projectId), JSON.stringify(this.saved));
+      localStorage.setItem(storageKey(this.projectId), JSON.stringify(applyChange(latest, change)));
     } catch { /* Keep this session's choices even with storage disabled. */ }
+  }
+
+  practice(): PracticeSettings {
+    return practiceSettings(this.saved.practice ?? {});
+  }
+
+  rememberPractice(change: PracticeSettings) {
+    this.save({ practice: practiceSettings(change) });
   }
 
   view(song: Song, mode = this.saved.mode): View | undefined {
@@ -56,13 +88,11 @@ export class TrackPreferences {
     if (scoreView === "track") {
       const part = song.parts.find(part => part.partId === trackId);
       if (!part) return;
-      this.saved.single = partKey(part);
+      this.save({ mode: scoreView, single: partKey(part) });
     } else if (scoreView === "full" && visibleTrackIds?.length) {
       const visible = new Set(visibleTrackIds);
-      this.saved.multiple = song.parts.filter(part => visible.has(part.partId)).map(partKey);
-    } else return;
-    this.saved.mode = scoreView;
-    this.save();
+      this.save({ mode: scoreView, multiple: song.parts.filter(part => visible.has(part.partId)).map(partKey) });
+    }
   }
 
   mix({ song, mix }: PlayerState): TrackMix[] | undefined {
@@ -88,7 +118,6 @@ export class TrackPreferences {
       const manual = volume !== mix[index]?.volume ? volume : this.saved.mix?.[key]?.volume;
       if (muted || solo || manual !== undefined) overrides[key] = { muted, solo, volume: manual };
     });
-    this.saved.mix = overrides;
-    this.save();
+    this.save({ mix: overrides });
   }
 }

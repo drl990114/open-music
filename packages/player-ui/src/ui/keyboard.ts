@@ -5,6 +5,7 @@ type PlaybackKeys = {
   canSeek: () => boolean;
   toggle: () => void;
   seek: (delta: number) => void;
+  scoreShortcut: (key: string) => boolean;
 };
 type Owner = { root: HTMLElement };
 const available = ({ root }: Owner) => !root.closest("[hidden], [inert]");
@@ -31,6 +32,7 @@ const consume = (event: KeyboardEvent) => {
  */
 export function createPlayerKeyboard(
   root: HTMLElement,
+  score: HTMLElement,
   signal: AbortSignal,
 ) {
   const doc = root.ownerDocument;
@@ -39,7 +41,9 @@ export function createPlayerKeyboard(
   owners.set(doc, instances);
   instances.add(owner);
   let playback: PlaybackKeys | undefined;
-  const contains = (target: Element) => root.contains(controlOwner(target));
+  // A passage jump focuses the notation inside the score's open shadow root.
+  const contains = (target: Element) =>
+    root.contains(controlOwner(target)) || target.getRootNode() === score.shadowRoot;
   const belongs = (target: Element) => {
     if (!available(owner)) return false;
     if (contains(target)) return true;
@@ -133,6 +137,14 @@ export function createPlayerKeyboard(
         return;
       if (event.defaultPrevented || modified(event))
         return;
+      // The document sees the score host for keys originating inside its notation.
+      if (event.target === score && doc.activeElement === score && event.key.length === 1) {
+        if (event.repeat || doc.querySelector(
+          'dialog[open], :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([hidden])',
+        )) return;
+        if (playback.scoreShortcut(event.key)) event.preventDefault();
+        return;
+      }
       if (
         event.key === "ArrowLeft" ||
         event.key === "ArrowRight" ||

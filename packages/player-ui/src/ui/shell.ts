@@ -20,6 +20,7 @@ import {
 } from "../i18n";
 import { bindTemplateTranslations } from "../i18n/dom";
 import type { PlayerHost } from "../host";
+import { practiceSpeeds } from "../practice";
 import { createPlayerFocus } from "./interaction";
 import { createPlayerKeyboard } from "./keyboard";
 import type { SelectOptions } from "./select";
@@ -159,19 +160,7 @@ export function createShell(
         "</label>"
       : "",
     '<label id="speed-field" class="speed-field">',
-    select("speed", "播放速度", [
-      ["25", "25%"],
-      ["50", "50%"],
-      ["75", "75%"],
-      ["80", "80%"],
-      ["85", "85%"],
-      ["90", "90%"],
-      ["95", "95%"],
-      ["100", "100%"],
-      ["125", "125%"],
-      ["150", "150%"],
-      ["200", "200%"],
-    ]),
+    select("speed", "播放速度", practiceSpeeds.map(speed => [String(speed), speed + "%"])),
     "</label>",
     '<div class="transport-shortcuts">',
     button("open-loop", "循环", {
@@ -285,10 +274,11 @@ export function createShell(
     });
   const recordingPane = options.host?.mountRecordingView ? element("recording-pane") : undefined;
   const recordingError = recordingPane && element("recording-error");
-  const focus = createPlayerFocus(root, element("score"), abort.signal, () =>
+  const score = element("score");
+  const focus = createPlayerFocus(root, score, abort.signal, () =>
     recordingPane && !recordingPane.hidden ? element("recording-viewport") : undefined,
   );
-  const keyboard = createPlayerKeyboard(root, abort.signal);
+  const keyboard = createPlayerKeyboard(root, score, abort.signal);
   const selectOptions: SelectOptions = {
     onClose: ({ source, reason }) => {
       if (source === "pointer" && reason !== "programmatic") focus.focusScore();

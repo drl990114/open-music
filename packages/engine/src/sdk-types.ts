@@ -56,6 +56,10 @@ export interface PlayerState {
   duration: number;
   playing: boolean;
   speed: number;
+  /** Playback speed after leaving a passage with its own speed. */
+  scoreSpeed?: number;
+  /** Changes to this passage's speed expire when the loop is cleared or replaced. */
+  speedIsLoopOnly?: boolean;
   metronome: boolean;
   countIn: boolean;
   mix: TrackMix[];
@@ -95,8 +99,8 @@ export interface ScorePlayer {
   setContextSelection(selection?: ScoreContextSelection): void;
   /** Bounds of the first consecutive performance of the selected measures, in milliseconds. */
   getContextSelectionLoop(): [number, number] | undefined;
-  /** Play the selected measures as a loop from their first consecutive performance. */
-  playContextSelectionLoop(): Promise<void>;
+  /** Loop a passage at an optional temporary speed. Reveal an explicit target only once playback starts. */
+  playContextSelectionLoop(selection?: ScoreContextSelection, speed?: number): Promise<void>;
   /** Restore a previously selected loop at a relative position, optionally resuming without a count-in. */
   restoreContextSelectionLoop(progress: number, resume: boolean): Promise<void>;
   load(song: SongDocument, recovery?: ScoreLoadRecovery): Promise<void>;

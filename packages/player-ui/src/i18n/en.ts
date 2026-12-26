@@ -185,6 +185,7 @@ export const en = {
   播放位置: "Playback position",
   速度: "Speed",
   播放速度: "Playback speed",
+  本次循环速度: "Speed for this loop",
   练习设置: "Practice settings",
   "准备曲谱…": "Preparing score…",
   节拍器: "Metronome",

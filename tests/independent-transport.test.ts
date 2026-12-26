@@ -561,6 +561,84 @@ describe("independent host transport", () => {
     expect(h.player.cursor).toBe(500);
   });
 
+  it("keeps the selected loop and cursor at each practice speed without repeating the count-in", async () => {
+    const h = harness();
+    const song = score();
+    const measures = song.parts[0].measures;
+    measures.push(structuredClone(measures[0]), structuredClone(measures[0]));
+    await h.player.setSong(song);
+    await h.player.configure({ speed: 85, countIn: true, metronome: true });
+    await h.player.playMeasureLoop(1, 2);
+    expect(h.starts().at(-1)!.playback).toMatchObject({
+      speed: 85, position: 2000, loop: [2000, 6000], countIn: true, metronome: true,
+    });
+    h.position(144000);
+    const cursor = h.player.cursor;
+    expect(cursor).toBeGreaterThan(2000);
+    for (const speed of [90, 95, 100, 95, 100]) {
+      await h.player.configure({ speed });
+      expect(h.player.playing).toBe(true);
+      expect(h.starts().at(-1)!.playback).toMatchObject({
+        speed, position: cursor, loop: [2000, 6000], countIn: false, metronome: true,
+      });
+    }
+  });
+
+  it("applies a saved passage speed on the first start and keeps changes local until the loop is cleared", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({ speed: 95, metronome: true, countIn: true });
+    await h.player.playMeasureLoop(0, 0, 75);
+    expect(h.starts()).toHaveLength(1);
+    expect(h.starts()[0]!.playback).toMatchObject({ speed: 75, loop: [0, 2000], countIn: true, metronome: true });
+    expect(h.player.speedIsLoopOnly).toBe(true);
+    await h.player.configure({ speed: 80 });
+    expect(h.player.speed).toBe(80);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ speed: 80, countIn: false, loop: [0, 2000] });
+    h.player.pause();
+    await h.player.play();
+    expect(h.starts().at(-1)!.playback.speed).toBe(80);
+    await h.player.configure({ loop: null });
+    expect(h.player.speedIsLoopOnly).toBe(false);
+    expect(h.player.speed).toBe(95);
+    expect(h.starts().at(-1)!.playback).toMatchObject({ speed: 95, loop: null, countIn: false });
+  });
+
+  it("returns to the project speed on an ordinary loop, a manual loop or document replacement", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({ speed: 90 });
+    await h.player.playMeasureLoop(0, 0, 125);
+    await h.player.playMeasureLoop(0, 0);
+    expect(h.starts().at(-1)!.playback.speed).toBe(90);
+    expect(h.player.speedIsLoopOnly).toBe(false);
+    await h.player.playMeasureLoop(0, 0, 100);
+    await h.player.configure({ loop: [0, 500] });
+    expect(h.player.speed).toBe(90);
+    await h.player.playMeasureLoop(0, 0, 50);
+    await h.player.updateSong(score(), { session: 2 });
+    expect(h.player.speed).toBe(90);
+    expect(h.player.speedIsLoopOnly).toBe(false);
+  });
+
+  it("rejects invalid passage speeds before stopping and restores the previous override on failure", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({ speed: 95 });
+    await h.player.playMeasureLoop(0, 0, 85);
+    for (const invalid of [0, 24, 201, NaN, Infinity]) {
+      await expect(h.player.playMeasureLoop(0, 0, invalid)).rejects.toThrow('播放速度');
+      expect(h.player.playing).toBe(true);
+      expect(h.player.speed).toBe(85);
+    }
+    h.failRender();
+    await expect(h.player.playMeasureLoop(0, 0, 150)).rejects.toThrow('render failed');
+    expect(h.player.speed).toBe(85);
+    expect(h.player.speedIsLoopOnly).toBe(true);
+    await h.player.configure({ loop: null });
+    expect(h.player.speed).toBe(95);
+  });
+
   it("uses the first consecutive occurrence of the selected measures in a repeat", async () => {
     const h = harness();
     const song = score();
@@ -615,6 +693,20 @@ describe("independent host transport", () => {
     expect(h.player.position).toMatchObject({ loopStart: 6000, loopEnd: 10000 });
   });
 
+  it("restores the previous cursor and loop if a new measure loop cannot start", async () => {
+    const h = harness();
+    await h.player.setSong(score());
+    await h.player.configure({ loop: [250, 1250] });
+    await h.player.seek(750);
+    h.failRender();
+    await expect(h.player.playMeasureLoop(0, 0)).rejects.toThrow("render failed");
+    expect(h.player.playing).toBe(false);
+    expect(h.player.position).toEqual({ cursor: 750, loopStart: 250, loopEnd: 1250 });
+    await h.player.updateSong(score(), { session: 2 });
+    await h.player.synchronizeTimeline();
+    expect(h.player.position).toMatchObject({ loopStart: 250, loopEnd: 1250 });
+  });
+
   it("clears the selected-measure loop when the score is replaced while retaining manual loop behavior", async () => {
     const h = harness();
     await h.player.setSong(score());
@@ -629,6 +721,34 @@ describe("independent host transport", () => {
     await h.player.synchronizeTimeline();
     expect(h.player.position).toMatchObject({ loopStart: 250, loopEnd: 1000 });
   });
+
+  it.each(["another bookmark", "score speed", "clear loop"] as const)(
+    "starts only the latest playback after replacing a pending bookmark with %s", async action => {
+      const h = harness();
+      const song = score();
+      song.parts[0].measures.push(structuredClone(song.parts[0].measures[0]));
+      await h.player.setSong(song);
+      await h.player.configure({ speed: 95, countIn: true });
+      h.holdPreparation();
+      const first = h.player.playMeasureLoop(0, 0, 75);
+      await flushMicrotasks();
+      expect(h.pending).toHaveLength(1);
+      const clear = action === "clear loop";
+      const speed = action === "another bookmark" ? 125 : undefined;
+      const next = clear ? h.player.configure({ loop: null }) : h.player.playMeasureLoop(1, 1, speed);
+      await flushMicrotasks();
+      h.cancelPreparation();
+      await flushMicrotasks();
+      h.flushPreparation();
+      await Promise.all([first, next]);
+      expect(h.starts()).toHaveLength(1);
+      expect(h.starts()[0].playback).toMatchObject({
+        loop: clear ? null : [2000, 4000], speed: speed ?? 95, countIn: !clear,
+      });
+      expect(h.player.speedIsLoopOnly).toBe(speed !== undefined);
+      expect(h.player.scoreSpeed).toBe(95);
+    },
+  );
 
   it("does not resume the selected passage if paused during audio preparation", async () => {
     const h = harness();

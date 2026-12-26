@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerOptions, SongDocument } from "@local-score/engine";
-import { TrackPreferences } from "@local-score/player-ui/track-preferences";
+import { clearTrackPreferences, TrackPreferences } from "@local-score/player-ui/track-preferences";
 import { createIndependentScorePlayer } from "../packages/engine/src/independent/player.ts";
 import type { IndependentAudioPlayer } from "../packages/engine/src/independent/audio.ts";
 import type { IndependentNotationView } from "../packages/engine/src/independent/notation.ts";
@@ -104,9 +104,12 @@ async function fixture({ load = true, withInput = false, withPlayback = false, h
     });
     updateSong = vi.fn(async (_song: SongDocument, _changes: unknown) => {});
     synchronizeTimeline = vi.fn(async () => {});
-    configure = vi.fn(async ({ mix }: PlayerOptions) => {
-      if (mix) {
-        this.mix = structuredClone(mix);
+    configure = vi.fn(async ({ mix, speed, metronome, countIn }: PlayerOptions) => {
+      if (mix) this.mix = structuredClone(mix);
+      if (speed !== undefined) this.speed = speed;
+      if (metronome !== undefined) this.metronome = metronome;
+      if (countIn !== undefined) this.countIn = countIn;
+      if (mix || speed !== undefined || metronome !== undefined || countIn !== undefined) {
         this.dispatchEvent(new dom.window.Event("change"));
       }
     });
@@ -153,7 +156,7 @@ async function fixture({ load = true, withInput = false, withPlayback = false, h
     },
   );
   const input = withInput ? bindInput(shell, player, vi.fn(), { host }) : undefined;
-  const playback = withPlayback ? bindPlayback(shell, player, host?.recording, !!host?.mountRecordingView) : undefined;
+  const playback = withPlayback ? bindPlayback(shell, player, host) : undefined;
   let disposed = false;
   const destroy = async () => {
     if (disposed) return;
@@ -194,14 +197,156 @@ describe("project playback preferences", () => {
 
   async function open(song: SongDocument, projectId = "original", preview = false) {
     const trackPreferences = new TrackPreferences(projectId, preview);
-    const pane = await fixture({ load: false, withInput: true, host: { trackPreferences } });
+    const pane = await fixture({ load: false, withInput: true, withPlayback: true, host: { trackPreferences } });
     cleanup.push(bindTracks(pane.shell, pane.player, trackPreferences));
     await pane.input!.load(song);
     const row = (id: number) => pane.root.querySelector<HTMLElement>(`.track[data-part-id="${id}"]`)!;
     const select = (id: number) => row(id).querySelector<HTMLButtonElement>(".track-select")!.click();
     const toggle = () => pane.shell.element<HTMLInputElement>("full-score").click();
-    return { ...pane, select, toggle, row };
+    const setSpeed = (percent: number) => {
+      const trigger = pane.shell.element("speed-trigger");
+      trigger.click();
+      const options = document.querySelectorAll<HTMLElement>('#speed-listbox:not([hidden]) [role="option"]');
+      Array.from(options).find(option => option.textContent === percent + "%")!.click();
+      expect(trigger.textContent).toBe(percent + "%");
+    };
+    return { ...pane, select, toggle, row, setSpeed };
   }
+
+  it("restores practice controls with the mix after reopening and saves explicit resets", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    first.row(1).querySelector<HTMLButtonElement>('[data-mix="muted"]')!.click();
+    first.setSpeed(85);
+    first.shell.element("metronome").click();
+    first.shell.element("count-in").click();
+    first.shell.element("follow").click();
+    await first.destroy();
+
+    const reopened = await open({ ...song, title: "Renamed" });
+    expect(reopened.player.getState()).toMatchObject({
+      speed: 85, metronome: true, countIn: true, follow: true, playing: false, editor: { revision: 0 },
+    });
+    expect(reopened.player.getState().mix[1].muted).toBe(true);
+    expect(reopened.shell.element("speed-trigger").textContent).toBe("85%");
+    expect(reopened.shell.element<HTMLInputElement>("metronome").checked).toBe(true);
+    expect(reopened.shell.element<HTMLInputElement>("count-in").checked).toBe(true);
+    expect(reopened.shell.element("open-practice").dataset.selected).toBe("true");
+    reopened.setSpeed(100);
+    reopened.shell.element("count-in").click();
+    reopened.shell.element("metronome").click();
+    await reopened.destroy();
+    expect((await open(song)).player.getState()).toMatchObject({ speed: 100, metronome: false, countIn: false });
+    expect(song).toEqual(createPlayerFixtureScore());
+  });
+
+  it("keeps practice settings separate for copies, previews and deleted projects", async () => {
+    const song = createPlayerFixtureScore();
+    const original = await open(song);
+    original.setSpeed(90);
+    original.shell.element("count-in").click();
+    await original.destroy();
+    const preview = await open(song, "original", true);
+    expect(preview.player.getState()).toMatchObject({ speed: 90, countIn: true });
+    preview.setSpeed(125);
+    preview.shell.element("score").focus();
+    key(preview.shell.element("score"), "]");
+    expect(preview.player.getState().speed).toBe(150);
+    preview.shell.element("metronome").click();
+    await preview.destroy();
+    const copy = await open(song, "copy");
+    expect(copy.player.getState()).toMatchObject({ speed: 100, metronome: false, countIn: false });
+    copy.setSpeed(50);
+    await copy.destroy();
+    expect((await open(song)).player.getState()).toMatchObject({ speed: 90, metronome: false, countIn: true });
+    clearTrackPreferences("original");
+    expect((await open(song)).player.getState()).toMatchObject({ speed: 100, countIn: false });
+    expect((await open(song, "copy")).player.getState().speed).toBe(50);
+  });
+
+  it("preserves a newer score speed when a different player practices a bookmark", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    first.setSpeed(90);
+    const other = await open(song);
+    first.setSpeed(95);
+    Object.assign(other.audio, { speedIsLoopOnly: true, speed: 75 });
+    other.setSpeed(80);
+    other.shell.element("metronome").click();
+    other.row(1).querySelector<HTMLButtonElement>('[data-mix="muted"]')!.click();
+    other.toggle();
+    other.select(0);
+    await settle();
+    expect(other.player.getState().scoreView).toBe("track");
+    expect(other.player.getState().speed).toBe(80);
+    expect(new TrackPreferences("original").practice()).toMatchObject({ speed: 95, metronome: true });
+    first.shell.element("count-in").click();
+    const reopened = await open(song);
+    expect(reopened.player.getState()).toMatchObject({ speed: 95, metronome: true, countIn: true, scoreView: "track", trackId: 0 });
+    expect(reopened.player.getState().mix[1].muted).toBe(true);
+  });
+
+  it("does not restore a cleared practice speed from a stale player or replace unreadable preferences", () => {
+    const source = new TrackPreferences("original");
+    source.rememberPractice({ speed: 85 });
+    const other = new TrackPreferences("original");
+    clearTrackPreferences("original");
+    other.rememberPractice({ metronome: true });
+    expect(new TrackPreferences("original").practice()).toEqual({ metronome: true });
+    const key = localStorage.key(0)!;
+    localStorage.setItem(key, "{");
+    other.rememberPractice({ countIn: true });
+    expect(localStorage.getItem(key)).toBe("{");
+    expect(other.practice().countIn).toBe(true);
+  });
+
+  it("saves keyboard speed changes from the focused score, including its notation shadow root", async () => {
+    const song = createPlayerFixtureScore();
+    const first = await open(song);
+    first.setSpeed(90);
+    const score = first.shell.element("score");
+    const notation = document.createElement("div");
+    notation.tabIndex = 0;
+    score.attachShadow({ mode: "open" }).append(notation);
+    notation.focus();
+    first.audio.position = { cursor: 2500, loopStart: 2000, loopEnd: 6000 };
+    expect(key(notation, "[", { composed: true }).defaultPrevented).toBe(true);
+    expect(first.player.getState().speed).toBe(85);
+    expect(first.shell.element("speed-trigger").textContent).toBe("85%");
+    expect(first.shell.element("loop-times").textContent).toBe("0:02 — 0:06");
+    expect(first.audio.configure).toHaveBeenLastCalledWith({ speed: 85 });
+    expect(score.shadowRoot?.activeElement).toBe(notation);
+    await first.destroy();
+
+    const reopened = await open(song);
+    expect(reopened.player.getState().speed).toBe(85);
+    const surface = reopened.shell.element("score");
+    surface.focus();
+    key(surface, "]");
+    expect(reopened.player.getState().speed).toBe(90);
+    key(surface, "0");
+    expect(reopened.shell.element("speed-trigger").textContent).toBe("100%");
+    expect(reopened.audio.play).not.toHaveBeenCalled();
+    expect((await open(song)).player.getState().speed).toBe(100);
+  });
+
+  it("accepts only known speed presets and boolean practice values from saved settings", async () => {
+    const song = createPlayerFixtureScore();
+    const storageKey = "openmusic.track-preferences.v1.original";
+    localStorage.setItem(storageKey, JSON.stringify({
+      mode: "full", multiple: ["0:27"],
+      practice: { speed: 87, metronome: "false", countIn: true, loop: [5, 6], follow: false },
+    }));
+    const pane = await open(song);
+    expect(pane.player.getState()).toMatchObject({
+      speed: 100, metronome: false, countIn: true, follow: true, visibleTrackIds: [0],
+    });
+    expect(pane.audio.configure.mock.lastCall?.[0]).not.toHaveProperty("loop");
+    await pane.player.configure({ speed: 125 });
+    pane.shell.element("metronome").click();
+    await pane.destroy();
+    expect((await open(song)).player.getState()).toMatchObject({ speed: 100, metronome: true, countIn: true });
+  });
 
   it("restores single and multi-track choices on the first render without modifying the song", async () => {
     const song = createPlayerFixtureScore();
@@ -290,6 +435,9 @@ describe("project playback preferences", () => {
     expect(next.player.getState().visibleTrackIds).toEqual([0, 1]);
     vi.stubGlobal("localStorage", { getItem() { throw new Error("Denied"); }, setItem() { throw new Error("Full"); } });
     const blocked = await open(song);
+    blocked.setSpeed(75);
+    blocked.shell.element("metronome").click();
+    expect(blocked.player.getState()).toMatchObject({ speed: 75, metronome: true });
     blocked.select(0);
     blocked.toggle();
     blocked.toggle();
@@ -383,7 +531,8 @@ describe("independent SDK with the selectable player UI", () => {
       pause: vi.fn(() => update({ playing: false })),
       seek: vi.fn(async (position: number) => update({ position })),
     } satisfies PlayerRecordingPlayback;
-    const { shell, audio, destroy } = await fixture({ withPlayback: true, host: { recording, mountRecordingView: vi.fn() } });
+    const onScoreShortcut = vi.fn(() => true);
+    const { shell, audio, player, destroy } = await fixture({ withPlayback: true, host: { recording, mountRecordingView: vi.fn(), onScoreShortcut } });
     const selector = shell.element<HTMLSelectElement>("recording-source");
     const seek = shell.element<HTMLInputElement>("seek");
     const score = shell.element("score");
@@ -395,6 +544,12 @@ describe("independent SDK with the selectable player UI", () => {
     expect(shell.element("recording-source-field").hidden).toBe(false);
     expect(shell.element("speed-field").hidden).toBe(true);
     expect(shell.element("open-practice").hidden).toBe(true);
+    player.setContextSelection({ partId: player.getState().trackId, startMeasure: 0, endMeasure: 0 });
+    score.focus();
+    expect(key(score, "b").defaultPrevented).toBe(false);
+    expect(onScoreShortcut).not.toHaveBeenCalled();
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    expect(audio.speed).toBe(100);
     expect(shell.element("time").textContent).toBe("0:02 / 0:55");
     expect(seek.max).toBe("55000");
     shell.i18n.setLocale("en");
@@ -511,10 +666,6 @@ describe("independent SDK with the selectable player UI", () => {
     ]);
     expect(speed.value).toBe("100");
     audio.position = { cursor: 2000, loopStart: 2000, loopEnd: 6000 };
-    audio.configure.mockImplementation(async options => {
-      if (options.speed !== undefined) audio.speed = options.speed;
-      audio.dispatchEvent(new dom.window.Event("change"));
-    });
     for (const percent of [80, 85, 90, 95, 100]) {
       speed.value = String(percent);
       speed.dispatchEvent(new dom.window.Event("change"));
@@ -524,6 +675,132 @@ describe("independent SDK with the selectable player UI", () => {
       expect(shell.element("speed-trigger").textContent).toBe(percent + "%");
       expect(shell.element("loop-times").textContent).toBe("0:02 — 0:06");
     }
+  });
+
+  it("keeps the open speed menu stable across passage changes and refreshes its scope and language", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    const trigger = shell.element("speed-trigger");
+    await settle();
+    trigger.click();
+    key(trigger, "ArrowUp");
+    const active = () => document.getElementById(trigger.getAttribute("aria-activedescendant")!);
+    const first = active();
+    expect(first?.textContent).toBe("95%");
+    const rebuilds = vi.spyOn(document.getElementById("speed-listbox")!, "replaceChildren");
+    for (let i = 0; i < 12; i++) {
+      player.setContextSelection({ partId: 0, startMeasure: i % 2, endMeasure: i % 2 });
+      await Promise.resolve();
+    }
+    expect(rebuilds).not.toHaveBeenCalled();
+    expect(active()).toBe(first);
+    key(trigger, "Enter");
+    expect(player.getState().speed).toBe(95);
+    Object.assign(audio, { speedIsLoopOnly: true });
+    player.setContextSelection(undefined);
+    shell.i18n.setLocale("en");
+    await settle();
+    expect(trigger.getAttribute("aria-label")).toBe("Speed for this loop");
+    expect(trigger.dataset.tooltip).toBe("Speed for this loop · 95%");
+    Object.assign(audio, { speedIsLoopOnly: false });
+    player.setContextSelection({ partId: 0, startMeasure: 0, endMeasure: 0 });
+    await settle();
+    expect(trigger.getAttribute("aria-label")).toBe("Playback speed");
+  });
+
+  it("steps through the speed menu in both directions without restarting at the limits", async () => {
+    const { audio, player, shell } = await fixture({ withPlayback: true });
+    const score = shell.element("score");
+    score.focus();
+    const speeds = Array.from(shell.element<HTMLSelectElement>("speed").options, option => Number(option.value));
+    await player.configure({ speed: speeds[0] });
+    audio.configure.mockClear();
+    key(score, "[");
+    expect(audio.configure).not.toHaveBeenCalled();
+    for (const next of speeds.slice(1)) {
+      key(score, "]");
+      expect(shell.element("speed-trigger").textContent).toBe(next + "%");
+    }
+    key(score, "]");
+    expect(audio.configure).toHaveBeenCalledTimes(speeds.length - 1);
+    for (const next of speeds.slice(0, -1).reverse()) {
+      key(score, "[");
+      expect(player.getState().speed).toBe(next);
+    }
+    key(score, "0");
+    key(score, "0");
+    expect(audio.configure).toHaveBeenCalledTimes(2 * (speeds.length - 1) + 1);
+    expect(player.getState().speed).toBe(100);
+    for (const [shortcut, expected] of [["[", 85], ["]", 90]] as const) {
+      await player.configure({ speed: 87 });
+      key(score, shortcut);
+      expect(player.getState().speed).toBe(expected);
+    }
+  });
+
+  it("dispatches host passage shortcuts only for the focused player and a live selection", async () => {
+    const onScoreShortcut = vi.fn((name: string) => name === "b");
+    const { shell, player } = await fixture({ withPlayback: true, host: { onScoreShortcut } });
+    const score = shell.element("score");
+    score.focus();
+    expect(key(score, "b").defaultPrevented).toBe(false);
+    player.setContextSelection({ partId: player.getState().trackId, startMeasure: 0, endMeasure: 0 });
+    shell.element("play").focus();
+    expect(key(score, "b").defaultPrevented).toBe(false);
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    score.focus();
+    expect(key(score, "b", { metaKey: true }).defaultPrevented).toBe(false);
+    expect(onScoreShortcut).not.toHaveBeenCalled();
+    expect(key(score, "b").defaultPrevented).toBe(true);
+    expect(onScoreShortcut).toHaveBeenCalledExactlyOnceWith("b");
+    player.setContextSelection(undefined);
+    expect(key(score, "b").defaultPrevented).toBe(false);
+    expect(onScoreShortcut).toHaveBeenCalledOnce();
+  });
+
+  it("leaves speed keys to editors, modifiers, dialogs and hidden players", async () => {
+    const { audio, shell, root, player } = await fixture({ withPlayback: true, load: false });
+    const score = shell.element("score");
+    score.focus();
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    await player.load(createPlayerFixtureScore());
+    audio.configure.mockClear();
+    for (const options of [
+      { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true },
+      { repeat: true }, { isComposing: true }, { keyCode: 229 },
+    ]) expect(key(score, "[", options).defaultPrevented).toBe(false);
+    const editor = document.createElement("textarea");
+    root.append(editor);
+    for (const target of [editor, shell.element("play"), shell.element("seek"), document.body]) {
+      expect(key(target, "]").defaultPrevented).toBe(false);
+    }
+    shell.element("open-practice").click();
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    shell.panels.close();
+    shell.element("speed-trigger").click();
+    expect(key(score, "]").defaultPrevented).toBe(false);
+    key(shell.element("speed-trigger"), "Escape");
+    const dialog = document.createElement("div");
+    document.body.append(dialog);
+    for (const role of ["dialog", "alertdialog", "menu", "listbox"]) {
+      dialog.setAttribute("role", role);
+      expect(key(score, "]").defaultPrevented).toBe(false);
+    }
+    dialog.remove();
+    root.hidden = true;
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    root.hidden = false;
+    root.setAttribute("inert", "");
+    expect(key(score, "[").defaultPrevented).toBe(false);
+    root.removeAttribute("inert");
+    const preview = await fixture({ withPlayback: true, contextSelection: false });
+    preview.shell.element("score").focus();
+    key(preview.shell.element("score"), "]");
+    expect(preview.audio.speed).toBe(125);
+    expect(audio.configure).not.toHaveBeenCalled();
+    await preview.destroy();
+    score.focus();
+    key(score, "[");
+    expect(audio.configure).toHaveBeenCalledExactlyOnceWith({ speed: 95 });
   });
 
   it("clears an active playback loop and accepts manual A/B points through the practice controls", async () => {

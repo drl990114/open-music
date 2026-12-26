@@ -45,6 +45,7 @@ export function createIndependentScorePlayer(
   const audio = adapters.audio(assets);
   let editor: ScoreDocumentSession | undefined;
   let contextSelection: ScoreContextSelection | undefined;
+  let selectionSequence = 0;
   let pendingContextReveal: { selection: ScoreContextSelection; reveal: true | SelectionFocus } | undefined;
   let session = 0;
   let sourceIdentity: PlayerState["sourceIdentity"];
@@ -95,6 +96,8 @@ export function createIndependentScorePlayer(
     duration: audio.duration,
     playing: audio.playing,
     speed: audio.speed,
+    scoreSpeed: audio.scoreSpeed,
+    speedIsLoopOnly: audio.speedIsLoopOnly,
     metronome: audio.metronome,
     countIn: audio.countIn,
     mix: audio.mix.map((track) => ({ ...track })),
@@ -309,14 +312,16 @@ export function createIndependentScorePlayer(
       phase = "ready";
       update();
   };
+  function validateContextSelection(selection: ScoreContextSelection) {
+    const part = editor?.song.parts.find(part => part.partId === selection.partId);
+    if (!part || !Number.isInteger(selection.startMeasure) || !Number.isInteger(selection.endMeasure) ||
+      selection.startMeasure < 0 || selection.endMeasure < selection.startMeasure || selection.endMeasure >= part.measures.length)
+      throw new Error("请选择有效的小节范围");
+  }
   function updateContextSelection(selection?: ScoreContextSelection, reveal: true | SelectionFocus = true) {
     alive();
-    if (selection) {
-      const part = editor?.song.parts.find(part => part.partId === selection.partId);
-      if (!part || !Number.isInteger(selection.startMeasure) || !Number.isInteger(selection.endMeasure) ||
-        selection.startMeasure < 0 || selection.endMeasure < selection.startMeasure || selection.endMeasure >= part.measures.length)
-        throw new Error("请选择有效的小节范围");
-    }
+    if (selection) validateContextSelection(selection);
+    selectionSequence++;
     const changed = contextSelection?.partId !== selection?.partId || contextSelection?.startMeasure !== selection?.startMeasure || contextSelection?.endMeasure !== selection?.endMeasure;
     if (changed) contextSelection = selection && { ...selection };
     const hidden = contextSelection && (scoreView === "track"
@@ -351,16 +356,25 @@ export function createIndependentScorePlayer(
       if (!contextSelection || phase === "loading") return undefined;
       return audio.measureLoop(contextSelection.startMeasure, contextSelection.endMeasure);
     },
-    async playContextSelectionLoop() {
+    async playContextSelectionLoop(selection, ...args) {
       alive();
-      if (!contextSelection || phase === "loading")
+      const target = selection ? { ...selection } : contextSelection;
+      if (!target || phase === "loading")
         throw new Error("请先选择要循环试听的小节");
-      await audio.playMeasureLoop(contextSelection.startMeasure, contextSelection.endMeasure);
+      if (selection) validateContextSelection(target);
+      const current = editor;
+      const request = ++selectionSequence;
+      await audio.playMeasureLoop(target.startMeasure, target.endMeasure, ...args);
+      // Revealing can change the visible tracks. Wait for audio, then respect any
+      // newer selection or document change made while it was preparing.
+      if (selection && !disposed && editor === current && request === selectionSequence)
+        updateContextSelection(target);
     },
     async restoreContextSelectionLoop(progress, resume) {
       alive();
       if (!contextSelection || phase === "loading")
         throw new Error("请先选择要循环试听的小节");
+      selectionSequence++;
       await audio.restoreMeasureLoop(contextSelection.startMeasure, contextSelection.endMeasure, progress, resume);
     },
     load: (song, recovery) => loadDocument(song, recovery),
@@ -369,6 +383,7 @@ export function createIndependentScorePlayer(
       alive();
       if (!editor?.song.parts.some((part) => part.partId === id))
         throw report(new Error("音轨不存在"));
+      selectionSequence++;
       trackId = id;
       scoreView = "track";
       editor.select({ ...editor.selection, partId: id });
@@ -394,6 +409,7 @@ export function createIndependentScorePlayer(
     },
     pause() {
       alive();
+      selectionSequence++;
       audio.pause();
     },
     async prepareAudio() {
@@ -402,6 +418,7 @@ export function createIndependentScorePlayer(
     },
     async releaseAudio() {
       alive();
+      selectionSequence++;
       await audio.releaseAudio();
     },
     async configure(options: PlayerOptions) {
@@ -464,6 +481,7 @@ export function createIndependentScorePlayer(
       // Apply synchronous presentation state before yielding; later calls own
       // their values even when an earlier audio preparation is still running.
       const viewChanged = nextScoreView !== undefined && nextScoreView !== scoreView;
+      if (viewChanged || options.visibleTrackIds !== undefined || playback.loop !== undefined) selectionSequence++;
       fullTrackIds = nextFullTrackIds;
       if (viewChanged && nextScoreView === "track") focusVisibleTrack();
       scoreView = nextScoreView ?? scoreView;
