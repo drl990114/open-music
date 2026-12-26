@@ -154,7 +154,15 @@
 .notation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; margin-block: 14px 0; color: var(--foreground); }
 .measure { display: block; width: 100%; overflow: visible; fill: currentColor; }
 .measure[data-selected] { background: var(--om-selection-soft); box-shadow: inset 0 2px var(--om-selection), inset 0 -1px #84b1a4; }
-.measure[data-selected] + .measure[data-selected] { border-inline-start: 1px dashed #77aa9b; }
+.measure[data-selected] + .measure[data-selected], .loopMeasure + .loopMeasure .measure { border-inline-start: 1px dashed #77aa9b; }
+.loopMeasure { display: block; min-width: 0; cursor: pointer; touch-action: manipulation; }
+@media (hover: hover) {
+  .loopMeasure:hover .measure { outline: 2px solid var(--om-selection); outline-offset: -2px; }
+}
+.paperHeader { --loop-focus-ring: var(--om-selection); }
+.paperHeader [data-playing-bar] { text-decoration: underline 2px; text-underline-offset: 3px; }
+.measure[data-loop-focus] { outline: 2px solid var(--om-selection); outline-offset: -2px; }
+.notation:has([data-loop-focus]) .measure[data-selected]:not([data-loop-focus]) { background: transparent; box-shadow: none; }
 .staff { stroke: #929caa; stroke-width: .85; }
 .barline, .endline { stroke: #475661; stroke-width: 1; }
 .endline { stroke-width: 2.8; }
@@ -166,6 +174,8 @@
 .stem { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .beatMark rect { fill: #176a5919; stroke: var(--om-selection); stroke-width: .7; stroke-dasharray: 2 2; }
 .beatMark text { fill: var(--om-selection); font: 650 10px var(--font-mono); }
+.beatCursor { fill: var(--om-selection); }
+.beatCursor rect { fill-opacity: .16; stroke: var(--om-selection); stroke-width: 1.5; }
 .rest { fill: var(--om-selection); }
 .comparisonNote { margin-block-start: 6px; color: var(--om-selection); font: 550 .75rem/1.55 var(--font-sans); }
 
@@ -193,6 +203,8 @@
 .track[data-part='lead'] .clip i { background: #b7dfd4; }
 .clip[data-selected] { background: var(--om-dark-selection-soft); box-shadow: inset 0 1px var(--om-dark-selection); }
 .clip i[data-rest] { visibility: hidden; }
+.clip i[data-playing-beat] { height: 4px; outline: 1px solid var(--demo-signal); outline-offset: 2px; }
+.clip i[data-playing-beat][data-rest] { visibility: visible; background: transparent; outline-style: dashed; }
 
 .assistant {
   display: grid;
@@ -235,7 +247,8 @@
   .tabs:not(:has(:focus-visible))::after { transition: transform 260ms var(--site-ease); }
   .canvas[data-animate] .paper { animation: content-in 300ms var(--site-ease) both; }
   .canvas[data-animate] .measure[data-selected] { animation: selection-in 240ms ease-out both; }
-  .canvas[data-animate] .measure[data-selected] + .measure[data-selected] { animation-delay: 55ms; }
+  .canvas[data-animate] .measure[data-selected] + .measure[data-selected],
+  .canvas[data-animate] .loopMeasure + .loopMeasure .measure { animation-delay: 55ms; }
   .canvas[data-animate] .assistant > :not(.assistantTitle) { animation: content-in 280ms cubic-bezier(.22, 1, .36, 1) both; }
   .canvas[data-animate] .assistant .result { animation-delay: 65ms; }
   .canvas:has(.revisions button:focus:not(:focus-visible)) .measure[data-selected] .notes { animation: notes-in 180ms ease-out both; }

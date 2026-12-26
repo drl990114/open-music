@@ -2,11 +2,13 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { AudioLines, Check, FileMusic, Guitar, Layers3, Music2, Sparkles } from 'lucide-react';
-import { Button } from '@openmusic/ui';
+import { Button, handleComparisonKey } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
 import { workflowExcerptSource, workflowScore, workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
 import { exampleTitles, scoreModel } from '../lib/works';
 import { ComparisonAudition } from './comparison-audition';
+import { handleLoopKey, LoopBars } from './loop-bars';
+import type { LoopBar } from '../lib/synchronized-loop';
 import styles from './workflow-showcase.module.css';
 
 const steps = [
@@ -111,16 +113,22 @@ type WorkflowCopy = (typeof copy)[SiteLocale];
 type Revision = WorkflowRevision;
 const storyMedia = '(min-width: 1000px) and (min-height: 720px) and (prefers-reduced-motion: no-preference)';
 
-const { bars } = workflowScore;
+const { bars, beatsPerBar, selection } = workflowScore;
+const firstBar = selection.firstBeat / beatsPerBar;
+const selectedBar = (index: number) => index * beatsPerBar >= selection.firstBeat && index * beatsPerBar < selection.firstBeat + selection.beatCount;
 const comparisonFragment = '#workflow-compare';
 const compareStep = steps.findIndex(step => step.id === 'compare');
 
-function ScoreIllustration({ selected, revision, active, compare = false }: { selected: boolean; revision: Revision; active: boolean; compare?: boolean }) {
+function ScoreIllustration({ selected, revision, active, compare = false, playingBeat, loopBar, loopControls }: {
+  selected: boolean; revision: Revision; active: boolean; compare?: boolean; playingBeat?: number; loopBar?: LoopBar;
+  loopControls?: string;
+}) {
   return <div className={styles.notation} data-revision={revision} aria-hidden="true">
     {bars.map(({ chord, before, after }, index) => {
-      const highlighted = selected && (index === 1 || index === 2);
+      const highlighted = selected && selectedBar(index);
       const notes = revision === 'candidate' ? after : before;
-      return <svg key={chord} viewBox="0 0 150 98" className={styles.measure} data-selected={highlighted || undefined}>
+      const measure = <svg key={chord} viewBox="0 0 150 98" className={styles.measure} data-selected={highlighted || undefined}
+        data-loop-focus={loopBar !== undefined && index === firstBar + loopBar || undefined}>
         {active && <>
           <text x="8" y="15" className={styles.barNumber}>{index + 1}</text>
           <text x="24" y="18" className={styles.chord}>{chord}</text>
@@ -137,7 +145,12 @@ function ScoreIllustration({ selected, revision, active, compare = false }: { se
             {notes.map((pitch, beat) => {
               const x = index === 0 ? 53 + beat * 26 : 31 + beat * 32;
               const changed = compare && before[beat] !== after[beat];
-              return <g key={beat} transform={`translate(${x} 0)`} data-changed-beat={changed ? beat + 1 : undefined}>
+              const playing = index * beatsPerBar + beat === playingBeat;
+              return <g key={beat} transform={`translate(${x} 0)`} data-changed-beat={changed ? beat + 1 : undefined} data-playing-beat={playing ? beat + 1 : undefined}>
+                {playing && <g className={styles.beatCursor}>
+                  <rect x="-11" y="21" width="23" height="59" rx="4" />
+                  <path d="M-5 21 H5 L0 26Z" />
+                </g>}
                 {changed && <g className={styles.beatMark}>
                   <rect x="-9" y="23" width="19" height="55" rx="3" />
                   <text x="0" y="92" textAnchor="middle">{beat + 1}</text>
@@ -151,11 +164,15 @@ function ScoreIllustration({ selected, revision, active, compare = false }: { se
           </g>
         </>}
       </svg>;
+      // Extend the numbered button's hit area without adding a second tab stop.
+      return highlighted && loopControls
+        ? <label key={chord} htmlFor={loopControls + (index + 1)} className={styles.loopMeasure}>{measure}</label>
+        : measure;
     })}
   </div>;
 }
 
-function TrackOverview({ text, selected, revision }: { text: WorkflowCopy; selected: boolean; revision: Revision }) {
+function TrackOverview({ text, selected, revision, playingBeat }: { text: WorkflowCopy; selected: boolean; revision: Revision; playingBeat?: number }) {
   return <div className={styles.tracks} role="group" aria-label={text.tracks}>
     <div className={styles.ruler} aria-hidden="true">
       <span>{text.bars}</span>
@@ -166,9 +183,10 @@ function TrackOverview({ text, selected, revision }: { text: WorkflowCopy; selec
       return <div key={part} className={styles.track} data-part={part}>
         <span className={styles.trackName}><Icon size={13} aria-hidden="true" />{text[part]}</span>
         {bars.map((bar, index) => <div key={bar.chord} className={styles.clip} aria-hidden="true"
-          data-selected={selected && part === 'lead' && (index === 1 || index === 2) || undefined}>
+          data-selected={selected && part === 'lead' && selectedBar(index) || undefined}>
           {(part === 'bass' ? bar.bass : revision === 'candidate' ? bar.after : bar.before).map((pitch, beat) =>
-            <i key={beat} style={{ '--pitch': pitch ?? 0 } as CSSProperties} data-rest={pitch === null || undefined} />)}
+            <i key={beat} style={{ '--pitch': pitch ?? 0 } as CSSProperties} data-rest={pitch === null || undefined}
+              data-playing-beat={index * beatsPerBar + beat === playingBeat ? beat + 1 : undefined} />)}
         </div>)}
       </div>;
     })}
@@ -187,7 +205,11 @@ function StudioPanel({ step, text, active, animate, revision, onRevision, locale
   const editing = step === 'edit';
   const comparing = step === 'compare';
   const scoreRevision = comparing ? revision : 'original';
+  const [playingBeat, setPlayingBeat] = useState<number>();
+  const [loopBar, setLoopBar] = useState<LoopBar>();
+  const loopControls = useId() + '-bar-';
   const { prompt, result } = text.steps[step];
+
   return (
     <div className={styles.frame}>
       <div className={styles.windowBar}>
@@ -195,15 +217,18 @@ function StudioPanel({ step, text, active, animate, revision, onRevision, locale
         <span className={styles.demoLabel}>{scoreModel}</span>
       </div>
       <div className={styles.canvas} data-animate={animate || undefined}>
-        <div className={styles.score} data-comparing={comparing || undefined}>
-          {comparing && <div className={styles.compareControls}>
+        <div className={styles.score} data-comparing={comparing || undefined}
+          onKeyDown={event => handleLoopKey(event, loopBar, setLoopBar)}>
+          {comparing && <div className={styles.compareControls} onKeyDown={event => {
+            if (event.target instanceof HTMLButtonElement) handleComparisonKey(event);
+          }}>
             <div className={styles.revisions} role="group" aria-label={text.compare}>
               <Button size="sm" variant="ghost" aria-pressed={revision === 'original'} onClick={() => onRevision('original')}>{text.original}</Button>
               <Button size="sm" variant="ghost" aria-pressed={revision === 'candidate'} onClick={() => onRevision('candidate')}>{text.candidate}</Button>
             </div>
-            {active && <ComparisonAudition locale={locale} revision={revision} />}
+            {active && <ComparisonAudition locale={locale} revision={revision} bar={loopBar} onBeat={setPlayingBeat} />}
           </div>}
-          <TrackOverview text={text} selected={editing || comparing} revision={scoreRevision} />
+          <TrackOverview text={text} selected={editing || comparing} revision={scoreRevision} playingBeat={playingBeat} />
           {!comparing && <div className={styles.toolbar}>
             <span><FileMusic size={16} aria-hidden="true" />{text.part}</span>
             <div className={styles.scoreStatus}><span />{editing ? text.selected : text.current}</div>
@@ -211,10 +236,15 @@ function StudioPanel({ step, text, active, animate, revision, onRevision, locale
           <div className={styles.paper}>
             <span className="sr-only">{text.scoreDescription} {editing || comparing ? text.selected : ''}</span>
             <div className={styles.paperHeader}>
-              <strong>{comparing ? text.attachment : text.project}</strong>
+              <strong>{comparing ? <>
+                {locale === 'en' ? 'Guitar · ' : '吉他 · '}
+                <LoopBars first={firstBar + 1} selected={loopBar} locale={locale} onChange={setLoopBar} idPrefix={loopControls}
+                  playing={playingBeat === undefined ? undefined : Math.floor(playingBeat / beatsPerBar) + 1} />
+              </> : text.project}</strong>
               <span>♩ = {workflowScore.tempo}</span>
             </div>
-            <ScoreIllustration selected={editing || comparing} revision={scoreRevision} active={active} compare={comparing} />
+            <ScoreIllustration selected={editing || comparing} revision={scoreRevision} active={active} compare={comparing}
+              playingBeat={playingBeat} loopBar={loopBar} loopControls={active && comparing ? loopControls : undefined} />
             {comparing && <p className={styles.comparisonNote} role="status">{text.comparison[scoreRevision]}</p>}
           </div>
         </div>

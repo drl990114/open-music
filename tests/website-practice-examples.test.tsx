@@ -106,6 +106,31 @@ it('plays the decoded study, releases it on stop and keeps the direct MP3 fallba
   expect(study!.querySelector('a[href$=".mp3"]')?.textContent).toMatch(/Open MP3/);
 });
 
+it.each(['loading', 'playing'])('releases a %s practice loop when the document is hidden', async status => {
+  vi.stubGlobal('AudioContext', class {});
+  const buffers = [{ length: 1176000, duration: 80 / 3 } as AudioBuffer];
+  let resolve!: (value: AudioBuffer[]) => void;
+  const pending = new Promise<AudioBuffer[]>(done => { resolve = done; });
+  vi.spyOn(SynchronizedLoop.prototype, 'prepare').mockReturnValue(pending);
+  const start = vi.spyOn(SynchronizedLoop.prototype, 'start').mockImplementation(() => {});
+  const dispose = vi.spyOn(SynchronizedLoop.prototype, 'dispose').mockImplementation(() => {});
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  onTestFinished(() => { vi.restoreAllMocks(); });
+  const [study] = await renderStudies('en');
+  const loop = study!.querySelector<HTMLButtonElement>('[data-practice-loop]')!;
+  await act(async () => loop.click());
+  if (status === 'playing') await act(async () => resolve(buffers));
+  expect(loop.dataset.playback).toBe(status);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    resolve(buffers);
+  });
+  expect(loop.dataset.playback).toBe('idle');
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledTimes(status === 'playing' ? 1 : 0);
+});
+
 it('cancels a pending loop without reviving it and stops when the native recording starts', async () => {
   vi.stubGlobal('AudioContext', class {});
   let resolve: (buffers: AudioBuffer[]) => void = () => {};

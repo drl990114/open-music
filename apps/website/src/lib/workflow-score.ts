@@ -28,6 +28,8 @@ export const workflowScore = {
   title: exampleTitles.workflow.en, tempo: score.tempo, beatsPerBar: score.beatsPerBar, beatUnit: score.beatUnit,
   bars, beats, duration: beats * secondsPerBeat, sources: score.sources,
   selection: {
+    firstBeat: Math.min(...editedBars) * score.beatsPerBar,
+    beatCount: (Math.max(...editedBars) - Math.min(...editedBars) + 1) * score.beatsPerBar,
     start: Math.min(...editedBars) * secondsPerBar,
     end: (Math.max(...editedBars) + 1) * secondsPerBar,
   },

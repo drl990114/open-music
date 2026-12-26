@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle, Pause, Play } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import type { SiteLocale } from '../lib/locale';
-import { useAudition } from './use-audition';
-import { SynchronizedLoop } from '../lib/synchronized-loop';
+import { useAuditionVisibility, useLoopAudition } from './use-audition';
+import { SynchronizedLoop, type LoopBar } from '../lib/synchronized-loop';
+import { handleLoopKey, LoopBars } from './loop-bars';
 import { scoreWorks } from '../lib/works';
 import { workPartKinds, workPartLabel, workPartScores, workPartSource, type WorkPartKind, type WorkPartScore } from '../lib/work-parts';
 import styles from './work-part-audition.module.css';
@@ -26,92 +27,51 @@ function Audition({ score, locale, title }: { score: WorkPartScore; locale: Site
   const text = labels[locale];
   const group = useId();
   const panel = useRef<HTMLDivElement>(null);
-  const { begin, release } = useAudition();
-  const player = useRef<SynchronizedLoop<WorkPartKind> | null>(null);
-  const loopRange = useRef({ start: 0, end: 0 });
-  const pending = useRef(false);
   const [part, setPart] = useState<WorkPartKind>('band');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
-
-  const stop = useCallback((dispose = false) => {
-    release();
-    if (!dispose && !player.current) return;
-    if (dispose || pending.current) {
-      player.current?.dispose();
-      player.current = null;
-      pending.current = false;
-    } else {
-      player.current?.pause();
-    }
-    setStatus('idle');
-  }, [release]);
+  const [selectedBar, setSelectedBar] = useState<LoopBar>();
+  const { status, toggle, player, stop } = useLoopAudition({
+    part, bar: selectedBar, create: () => new SynchronizedLoop(workPartKinds, kind => workPartSource(score, kind), 'full', part),
+  });
+  useAuditionVisibility(panel, 'details', stop);
+  const [step, setStep] = useState<number>();
+  const beats = score.groups.reduce((total, value) => total + value, 0);
 
   useEffect(() => {
-    const sheet = panel.current?.closest('details');
-    const region = sheet ?? panel.current;
-    const closeSheet = () => { if (!sheet?.open) stop(true); };
-    const hide = () => { if (document.hidden) stop(); };
-    const visibility = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
-      if (!entries[entries.length - 1]?.isIntersecting) stop();
-    }) : undefined;
-    if (region) visibility?.observe(region);
-    sheet?.addEventListener('toggle', closeSheet);
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      visibility?.disconnect();
-      sheet?.removeEventListener('toggle', closeSheet);
-      document.removeEventListener('visibilitychange', hide);
-      player.current?.dispose();
-      player.current = null;
-    };
-  }, [stop]);
+    if (status !== 'playing') return;
+    return player.current?.watchSteps(beats * 2, setStep);
+  }, [beats, player, status]);
 
-  async function toggle() {
-    if (pending.current || status === 'playing') { stop(); return; }
-    let current: SynchronizedLoop<WorkPartKind> | null = null;
-    try {
-      current = player.current ??= new SynchronizedLoop(workPartKinds, kind => workPartSource(score, kind), loopRange.current, part);
-      current.select(part);
-      begin(stop);
-      pending.current = true;
-      setStatus('loading');
-      const buffers = await current.prepare();
-      if (player.current !== current) return;
-      const first = buffers[0];
-      if (!first?.length || buffers.some(buffer => buffer.length !== first.length)) throw new Error('Mismatched score recordings');
-      // The device can resample the file by a fraction of a frame. Loop the decoded pair of bars.
-      loopRange.current.end = first.duration;
-      current.start(buffers);
-      pending.current = false;
-      setStatus('playing');
-    } catch {
-      if (player.current !== current) return;
-      release();
-      current?.dispose();
-      player.current = null;
-      pending.current = false;
-      setStatus('failed');
-    }
-  }
-
+  const position = status === 'playing' ? step : undefined;
+  const bar = position === undefined ? undefined : score.firstBar + Math.floor(position / beats);
+  const pulse = position === undefined ? undefined : position % beats;
   const Icon = status === 'playing' ? Pause : status === 'loading' ? LoaderCircle : Play;
-  const action = status === 'playing' ? text.pause : status === 'loading' ? text.cancel : text.play;
-  return <div ref={panel} className={styles.audition} data-work-audition={score.slug} role="group" aria-labelledby={group + "-title"}>
+  const play = selectedBar === undefined ? text.play : locale === 'en'
+    ? `Loop bar ${score.firstBar + selectedBar}` : `循环第 ${score.firstBar + selectedBar} 小节`;
+  const action = status === 'playing' ? text.pause : status === 'loading' ? text.cancel : play;
+  return <div ref={panel} className={styles.audition} data-work-audition={score.slug} role="group" aria-labelledby={group + "-title"}
+    onKeyDown={event => handleLoopKey(event, selectedBar, setSelectedBar)}>
     <div className={styles.caption}>
       <strong id={group + '-title'}>{text.listen}<span className="sr-only"> · {title}</span></strong>
-      <span>{locale === 'en' ? `Bars ${score.firstBar}–${score.firstBar + 1}` : `第 ${score.firstBar}–${score.firstBar + 1} 小节`}</span>
+      <LoopBars first={score.firstBar} selected={selectedBar} playing={bar} locale={locale} onChange={setSelectedBar} />
+      <span className={styles.pulse} aria-hidden="true">
+        {score.groups.map((size, groupIndex) => {
+          const offset = score.groups.slice(0, groupIndex).reduce((sum, count) => sum + count, 0);
+          return <span key={groupIndex}>
+            {Array.from({ length: size }, (_, index) =>
+              <i key={index} data-pulse={pulse === offset + index ? offset + index + 1 : undefined} />)}
+          </span>;
+        })}
+      </span>
     </div>
     <div className={styles.controls}>
-      <Button type="button" variant="ghost" size="sm" className={styles.play} data-playback={status} aria-label={`${action} · ${title}`} onClick={() => void toggle()}>
-        <Icon size={15} aria-hidden="true" />{action}
+      <Button type="button" variant="ghost" size="sm" className={styles.play} data-playback={status}
+        aria-label={`${action} · ${title}`} aria-keyshortcuts="L" title={`${action} (L)`} onClick={() => void toggle()}>
+        <Icon size={15} aria-hidden="true" /><span className={styles.label} data-width={play}>{action}</span>
       </Button>
       <fieldset className={styles.parts}>
         <legend className="sr-only">{text.choose}</legend>
         {workPartKinds.map(kind => <label key={kind}>
-          <input type="radio" name={group} checked={part === kind} onChange={() => {
-            setPart(kind);
-            player.current?.select(kind);
-          }} />
+          <input type="radio" name={group} checked={part === kind} onChange={() => setPart(kind)} />
           <span>{workPartLabel(score, kind, locale)}</span>
         </label>)}
       </fieldset>

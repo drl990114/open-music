@@ -20,7 +20,55 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   window.history.replaceState(null, '', window.location.pathname);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('lets a tap on the comparison score select the matching bar without starting playback', async () => {
+  const network = vi.fn();
+  vi.stubGlobal('fetch', network);
+  await act(async () => tabs()[2]!.click());
+  const panel = visiblePanel();
+  const controls = panel.querySelectorAll<HTMLButtonElement>('[data-loop-bar]');
+  const measures = panel.querySelectorAll<SVGElement>('svg[data-selected]');
+  expect(controls).toHaveLength(2);
+  expect(measures).toHaveLength(2);
+  const tap = (target: Element) => act(async () => {
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+  await tap(measures[1]!.querySelector('ellipse')!);
+  expect(controls[1]!.getAttribute('aria-pressed')).toBe('true');
+  expect(measures[1]!.hasAttribute('data-loop-focus')).toBe(true);
+  await tap(measures[0]!);
+  expect(controls[0]!.getAttribute('aria-pressed')).toBe('true');
+  expect(controls[1]!.getAttribute('aria-pressed')).toBe('false');
+  await tap(measures[0]!);
+  expect(panel.querySelector('[data-loop-focus]')).toBeNull();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('leaves fallback recording links alone when audio fails during a single-bar comparison', async () => {
+  const attempts = vi.fn();
+  vi.stubGlobal('AudioContext', class {
+    constructor() { attempts(); throw new Error('Audio is unavailable'); }
+  });
+  await act(async () => tabs()[2]!.click());
+  const panel = visiblePanel();
+  const bar = panel.querySelector<HTMLButtonElement>('[data-loop-bar="3"]')!;
+  await act(async () => bar.click());
+  await key(bar, 'l');
+  const recording = panel.querySelector<HTMLAnchorElement>('[role=alert] a')!;
+  recording.focus();
+  for (const name of ['Home', 'End', 'l', 'Escape']) {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+    await act(async () => { recording.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(false);
+  }
+  expect(document.activeElement).toBe(recording);
+  expect(attempts).toHaveBeenCalledOnce();
+  expect(bar.getAttribute('aria-pressed')).toBe('true');
+  await key(bar, 'Escape');
+  expect(bar.getAttribute('aria-pressed')).toBe('false');
 });
 
 it('opens the comparison from a shared fragment, its repeated link and browser history', async () => {
@@ -120,7 +168,7 @@ it('navigates the vertical desktop steps with up and down even with reduced moti
 it('shows the difference between the original notes and candidate without editing the original', async () => {
   await act(async () => tabs()[2]!.click());
   const panel = visiblePanel();
-  const revisions = [...panel.querySelectorAll<HTMLButtonElement>('[aria-pressed]')];
+  const revisions = [...panel.querySelectorAll<HTMLButtonElement>('[aria-label="比较曲谱版本"] [aria-pressed]')];
   const guitarClip = panel.querySelector('[data-part="lead"]')!;
   const bassClip = panel.querySelector('[data-part="bass"]')!;
   expect(guitarClip.querySelectorAll('[data-selected]')).toHaveLength(2);
@@ -155,7 +203,8 @@ it('translates workflow controls while preserving the selected comparison', asyn
 });
 
 it('follows scroll chapters in both directions without replacing focused controls or resetting the compared version', async () => {
-  // Set up deterministic desktop layout and frame scheduling before mounting.
+  // Rendering time under load must not split a single gesture in two.
+  vi.useFakeTimers({ toFake: ['performance'] });
   const frames = new Map<number, FrameRequestCallback>();
   let id = 0;
   const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
@@ -191,10 +240,19 @@ it('follows scroll chapters in both directions without replacing focused control
   // A manual choice during momentum survives that gesture, even if it crosses another marker.
   window.dispatchEvent(new Event('scroll'));
   await act(async () => tabs()[1]!.click());
+  vi.advanceTimersByTime(32);
   await scrollTo(2);
   expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true');
   await scrollTo(0);
   expect(tabs()[0]?.getAttribute('aria-selected')).toBe('true');
+
+  // Without scrollend a long pause still starts a distinct gesture.
+  window.dispatchEvent(new Event('scroll'));
+  await act(async () => tabs()[1]!.click());
+  vi.advanceTimersByTime(250);
+  await scrollTo(2);
+  expect(tabs()[2]?.getAttribute('aria-selected')).toBe('true');
+  await scrollTo(0);
 
   await act(async () => tabs()[2]!.click());
   expect(container.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')).toBe('比较与采用');
@@ -241,20 +299,21 @@ it('discards a cancelled audition while its recordings load, then plays the curr
   const gains: ReturnType<typeof vi.fn>[] = [];
   const decode = vi.fn().mockResolvedValue({ duration: 10 });
   const close = vi.fn().mockResolvedValue(undefined);
+  let clock = 0;
   vi.stubGlobal('AudioContext', class {
-    currentTime = 0;
+    get currentTime() { return clock; }
     resume = vi.fn().mockResolvedValue(undefined);
     close = close;
     decodeAudioData = decode;
     createGain() {
       const setTargetAtTime = vi.fn();
       gains.push(setTargetAtTime);
-      return { gain: { setTargetAtTime, cancelScheduledValues: vi.fn() }, connect: vi.fn() };
+      return { gain: { setTargetAtTime, cancelScheduledValues: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() };
     }
     createBufferSource() {
       const start = vi.fn();
       starts.push(start);
-      return { start, stop: vi.fn(), connect: (gain: GainNode) => gain };
+      return { start, stop: vi.fn(), connect: (gain: GainNode) => gain, disconnect: vi.fn() };
     }
   });
   let finish!: () => void;
@@ -267,24 +326,74 @@ it('discards a cancelled audition while its recordings load, then plays the curr
   }));
   await act(async () => tabs()[2]!.click());
   const playback = visiblePanel().querySelector<HTMLButtonElement>('[data-audition]')!;
-  await act(async () => playback.click());
+  const ruler = visiblePanel().querySelector<HTMLButtonElement>('[data-loop-bar="2"]')!;
+  expect(playback.getAttribute('aria-keyshortcuts')).toBe('L');
+  ruler.focus();
+  await key(ruler, 'l');
   expect(playback.dataset.audition).toBe('loading');
-  await act(async () => playback.click());
+  await key(ruler, 'l');
+  expect(document.activeElement).toBe(ruler);
   expect(signals).toHaveLength(2);
   expect(signals.every(signal => signal.aborted)).toBe(true);
   await act(async () => finish());
   expect(playback.dataset.audition).toBe('idle');
   expect(starts).toHaveLength(0);
+  expect(decode).not.toHaveBeenCalled();
   await act(async () => visiblePanel().querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
+  vi.useFakeTimers();
   await act(async () => playback.click());
   expect(playback.dataset.audition).toBe('playing');
+  expect(decode).toHaveBeenCalledTimes(2);
   expect(starts).toHaveLength(2);
   expect(gains[0]).toHaveBeenCalledWith(1, .015, .004);
+  const activeNote = () => visiblePanel().querySelector('svg [data-playing-beat]');
+  expect(activeNote()?.getAttribute('data-playing-beat')).toBe('1');
+  expect(activeNote()?.closest('svg')?.querySelector('text')?.textContent).toBe('2');
+  expect(ruler.getAttribute('aria-current')).toBe('step');
+  clock = .7;
+  await act(async () => { vi.advanceTimersByTime(650); });
+  expect(activeNote()?.getAttribute('data-playing-beat')).toBe('2');
+  expect(activeNote()?.querySelector('ellipse')).toBeTruthy();
+  const [original, candidate] = visiblePanel().querySelectorAll<HTMLButtonElement>('[aria-pressed]');
+  playback.focus();
+  await key(playback, 'ArrowRight');
+  expect(document.activeElement).toBe(candidate);
+  expect(candidate?.getAttribute('aria-pressed')).toBe('true');
+  expect(activeNote()?.querySelector('[data-rest]')).toBeTruthy();
+  expect(visiblePanel().querySelectorAll('i[data-playing-beat="2"]')).toHaveLength(2);
+  expect(starts).toHaveLength(2);
+  await key(candidate!, 'ArrowLeft');
+  expect(document.activeElement).toBe(original);
+  expect(activeNote()?.querySelector('ellipse')).toBeTruthy();
+  const bar3 = visiblePanel().querySelector<HTMLButtonElement>('[data-loop-bar="3"]')!;
+  expect(bar3?.getAttribute('aria-label')).toBe('仅循环第 3 小节');
+  await act(async () => bar3.click());
+  expect(bar3.getAttribute('aria-pressed')).toBe('true');
+  expect(bar3.getAttribute('aria-current')).toBe('step');
+  expect(ruler.hasAttribute('aria-current')).toBe(false);
+  expect(visiblePanel().querySelector('svg[data-loop-focus] text')?.textContent).toBe('3');
+  expect(starts).toHaveLength(4);
+  expect(starts[2]).toHaveBeenCalledWith(.715, 2.5);
+  expect(activeNote()?.closest('svg')?.querySelector('text')?.textContent).toBe('3');
+  playback.focus();
+  await key(playback, 'End');
+  expect(document.activeElement).toBe(candidate);
+  expect(candidate?.getAttribute('aria-pressed')).toBe('true');
+  expect(starts).toHaveLength(4);
+  expect(bar3.getAttribute('aria-pressed')).toBe('true');
+  candidate!.focus();
+  await key(candidate!, 'Escape');
+  expect(document.activeElement).toBe(candidate);
+  expect(visiblePanel().querySelector('svg[data-loop-focus]')).toBeNull();
+  expect(activeNote()?.closest('svg')?.querySelector('text')?.textContent).toBe('2');
+  expect(starts).toHaveLength(6);
+  expect(decode).toHaveBeenCalledTimes(2);
   expect(observePanel).toHaveBeenCalledWith(visiblePanel());
   await act(async () => observeVisibility([{ isIntersecting: true }]));
   expect(playback.dataset.audition).toBe('playing');
   await act(async () => observeVisibility([{ isIntersecting: false }]));
   expect(playback.dataset.audition).toBe('idle');
+  expect(activeNote()).toBeNull();
   await act(async () => tabs()[0]!.click());
   expect(close).toHaveBeenCalledTimes(2);
 });

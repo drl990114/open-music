@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, LoaderCircle, Pause, Play, Repeat2 } from 'lucide-react';
 import { Button } from '@openmusic/ui';
 import { preloadVisibleRecording } from '../lib/media-preload';
-import { useAudition } from './use-audition';
+import { useAuditionVisibility, useLoopAudition } from './use-audition';
 import { SynchronizedLoop } from '../lib/synchronized-loop';
 import type { SiteLocale } from '../lib/locale';
 import styles from './practice-examples.module.css';
@@ -18,64 +18,22 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
   const text = labels[locale];
   const url = `/practice/${instrument}.mp3`;
   const audioRef = useRef<HTMLAudioElement>(null);
-  const { begin, release } = useAudition();
-  const player = useRef<SynchronizedLoop<'study'> | null>(null);
-  const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
   const [failed, setFailed] = useState(false);
+  const { status, toggle, stop: stopLoop } = useLoopAudition({
+    part: 'study', create: () => new SynchronizedLoop(['study'], () => url, 'full', 'study'),
+    disposeOnStop: true,
+    onError: () => setFailed(true),
+  });
 
-  const stopLoop = useCallback(() => {
-    release();
-    if (!player.current) return;
-    player.current.dispose();
-    player.current = null;
-    setStatus('idle');
-  }, [release]);
-
-  useEffect(() => {
+  const stopStudy = useCallback((closed?: boolean) => {
     const audio = audioRef.current;
-    const study = audio?.closest('details');
-    if (!audio || !study) return;
-    const stopClosedStudy = () => {
-      if (study.open) return;
-      if (!audio.paused) audio.pause();
-      stopLoop();
-    };
-    study.addEventListener('toggle', stopClosedStudy);
-    const stopPreload = preloadVisibleRecording(audio);
-    return () => {
-      stopPreload?.();
-      study.removeEventListener('toggle', stopClosedStudy);
-      player.current?.dispose();
-      player.current = null;
-    };
+    if (closed && audio && !audio.paused) audio.pause();
+    stopLoop();
   }, [stopLoop]);
-
-  async function toggleLoop() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (player.current) { stopLoop(); return; }
-    setFailed(false);
-    const range = { start: 0, end: 0 };
-    let current: SynchronizedLoop<'study'> | null = null;
-    try {
-      current = new SynchronizedLoop(['study'], () => url, range, 'study');
-      player.current = current;
-      setStatus('loading');
-      begin(stopLoop);
-      const buffers = await current.prepare();
-      if (player.current !== current) return;
-      range.end = buffers[0].duration;
-      current.start(buffers);
-      setStatus('playing');
-    } catch {
-      if (player.current !== current) return;
-      release();
-      current?.dispose();
-      player.current = null;
-      setStatus('failed');
-      setFailed(true);
-    }
-  }
+  useAuditionVisibility(audioRef, 'details', stopStudy);
+  useEffect(() => {
+    if (audioRef.current) return preloadVisibleRecording(audioRef.current);
+  }, []);
 
   const LoopIcon = status === 'loading' ? LoaderCircle : status === 'playing' ? Pause : Repeat2;
 
@@ -90,7 +48,7 @@ export function PracticeRecording({ instrument, title, locale }: { instrument: s
       </noscript>
       {failed && <a className={styles.audioLink} href={url}>{text.failed}</a>}
       <div className={styles.recordActions}>
-        <Button size="sm" variant="ghost" className={styles.loop} data-practice-loop={instrument} data-playback={status} aria-pressed={status === 'playing'} onClick={() => void toggleLoop()}>
+        <Button size="sm" variant="ghost" className={styles.loop} data-practice-loop={instrument} data-playback={status} aria-pressed={status === 'playing'} onClick={() => { setFailed(false); void toggle(); }}>
           <LoopIcon size={16} aria-hidden="true" />{status === 'loading' ? text.cancel : status === 'playing' ? text.stop : text.loop}
         </Button>
         <Button asChild variant="ghost" size="sm" className={styles.download}>

@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { LoaderCircle, Pause, Play } from 'lucide-react';
 import { Button } from '@openmusic/ui';
-import { useAudition } from './use-audition';
+import { useAuditionVisibility, useLoopAudition } from './use-audition';
 import { WorkflowAudition } from '../lib/workflow-audition';
-import { workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
+import { workflowScore, workflowWaveExcerpt, type WorkflowRevision } from '../lib/workflow-score';
 import type { SiteLocale } from '../lib/locale';
+import type { LoopBar } from '../lib/synchronized-loop';
 import styles from './workflow-showcase.module.css';
 
 const copy = {
@@ -14,75 +15,38 @@ const copy = {
   en: { idle: 'Play loop', label: 'Play loop of bars 2–3', playing: 'Pause', loading: 'Cancel', failed: 'Couldn’t play the loop. Try again or open a recording.', original: 'Original audio', candidate: 'Candidate audio' },
 };
 
-export function ComparisonAudition({ locale, revision }: { locale: SiteLocale; revision: WorkflowRevision }) {
+export function ComparisonAudition({ locale, revision, bar, onBeat }: {
+  locale: SiteLocale;
+  revision: WorkflowRevision;
+  bar?: LoopBar;
+  onBeat: (beat: number | undefined) => void;
+}) {
   const text = copy[locale];
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const { begin, release } = useAudition();
-  const player = useRef<WorkflowAudition | null>(null);
-  const loading = useRef(false);
-  const [state, setState] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle');
-  const stop = useCallback(() => {
-    release();
-    if (loading.current) {
-      loading.current = false;
-      player.current?.dispose();
-      player.current = null;
-    } else {
-      player.current?.pause();
-    }
-    setState('idle');
-  }, [release]);
+  const { status: state, toggle, player, stop } = useLoopAudition({
+    part: revision, bar, create: () => new WorkflowAudition(),
+  });
+  useAuditionVisibility(toggleRef, '[role="tabpanel"]', stop);
 
   useEffect(() => {
-    player.current?.select(revision);
-  }, [revision]);
-
-  useEffect(() => {
-    const pauseWhenHidden = () => { if (document.hidden) stop(); };
-    const panel = toggleRef.current?.closest('[role="tabpanel"]');
-    const visibility = panel && typeof IntersectionObserver === 'function'
-      ? new IntersectionObserver(entries => {
-        if (!entries[entries.length - 1]?.isIntersecting) stop();
-      })
-      : undefined;
-    if (panel) visibility?.observe(panel);
-    document.addEventListener('visibilitychange', pauseWhenHidden);
+    if (state !== 'playing') return;
+    const { firstBeat, beatCount } = workflowScore.selection;
+    const unsubscribe = player.current?.watchSteps(beatCount, step => onBeat(firstBeat + step));
     return () => {
-      document.removeEventListener('visibilitychange', pauseWhenHidden);
-      visibility?.disconnect();
-      player.current?.dispose();
-      player.current = null;
+      unsubscribe?.();
+      onBeat(undefined);
     };
-  }, [stop]);
-
-  async function toggle() {
-    if (loading.current || state === 'playing') { stop(); return; }
-    let audition: WorkflowAudition | null = null;
-    try {
-      audition = player.current ??= new WorkflowAudition();
-      audition.select(revision);
-      begin(stop);
-      loading.current = true;
-      setState('loading');
-      const buffers = await audition.prepare();
-      if (audition !== player.current) return;
-      loading.current = false;
-      audition.start(buffers);
-      setState('playing');
-    } catch {
-      if (audition !== player.current) return;
-      release();
-      loading.current = false;
-      player.current?.dispose();
-      player.current = null;
-      setState('failed');
-    }
-  }
+  }, [onBeat, player, state]);
 
   const Icon = state === 'loading' ? LoaderCircle : state === 'playing' ? Pause : Play;
+  const number = workflowScore.selection.firstBeat / workflowScore.beatsPerBar + 1 + (bar ?? 0);
+  const label = bar === undefined ? text.label : locale === 'en' ? `Play loop of bar ${number}` : `循环试听第 ${number} 小节`;
+  const action = state === 'playing' || state === 'loading' ? text[state] : label;
   return <>
     <Button ref={toggleRef} type="button" variant="ghost" size="sm" className={styles.auditionButton} data-audition={state}
-      aria-label={state === 'playing' || state === 'loading' ? text[state] : text.label}
+      aria-label={action} aria-keyshortcuts="L" aria-description={locale === 'en'
+        ? 'Use left and right arrows to compare the original and candidate.' : '按左右方向键切换原版与候选。'}
+      title={`${action} (L)`}
       onClick={() => void toggle()}>
       <Icon size={15} aria-hidden="true" />{text[state === 'failed' ? 'idle' : state]}
     </Button>
