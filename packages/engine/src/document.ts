@@ -12,6 +12,7 @@ export {
 } from "./core/selection.ts";
 export { documentHash } from "./core/fingerprint.ts";
 export { drumString } from "./core/percussion.ts";
+export { passageDynamics } from "./core/dynamics.ts";
 export type {
   ScoreSelection,
   EditCommand,

@@ -39,7 +39,11 @@ export function exportScore(song: SongDocument, options: { format: "json" | "gp"
   if (errors.length) throw new Error(errors.map((item) => item.message).join("\n"));
   const warnings = projection.diagnostics.map((item) => item.message);
   const settings = new Settings();
-  if (options.format === "gp") return { bytes: new exporter.Gp7Exporter().export(projection.score, settings), ...EXPORT_FORMATS.gp, warnings };
+  if (options.format === "gp") {
+    if (projection.hasIndependentDynamics)
+      warnings.push("Guitar Pro 导出按拍记录力度。与拍上标记不同的单音力度可通过 MIDI 或 JSON 保留。");
+    return { bytes: new exporter.Gp7Exporter().export(projection.score, settings), ...EXPORT_FORMATS.gp, warnings };
+  }
   const channels = Array.from({ length: 16 }, (_, index) => index).filter((channel) => channel !== 9);
   let drums = false;
   for (const track of projection.score.tracks) {

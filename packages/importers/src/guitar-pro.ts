@@ -108,7 +108,8 @@ export function convertScore(
             ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'][beat.dynamics] ||
             'mf',
         };
-        if (beat.isRest || beat.isEmpty) result.rest = true;
+        if (beat.deadSlapped) result.deadSlapped = true;
+        else if (beat.isRest || beat.isEmpty) result.rest = true;
         if (beat.dots) result.dots = beat.dots;
         if (beat.hasTuplet) {
           result.tuplet = beat.tupletNumerator;

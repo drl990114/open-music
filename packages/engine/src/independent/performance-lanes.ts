@@ -1,5 +1,6 @@
 import type { RawBeat, RawPart, SongDocument } from "../model/score.ts";
 import { isPitchedPart } from "../core/selection.ts";
+import { defaultPlaybackDynamic } from "../core/dynamics.ts";
 
 export interface PerformanceLane {
   partId: number;
@@ -20,16 +21,32 @@ export function performanceLanes(source: SongDocument): LaneProjection {
   for (const part of source.parts) {
     const pitched = isPitchedPart(part);
     const keys = new Set<string>();
+    const slapVoices = new Set<number>();
     for (const measure of part.measures)
       measure.voices.forEach((voice, v) => {
-        for (const beat of voice.beats)
+        if (measure.rest || voice.rest) return;
+        for (const beat of voice.beats) {
+          if (beat.rest) continue;
+          if (beat.deadSlapped) {
+            slapVoices.add(v);
+            continue;
+          }
           beat.notes.forEach((note) => {
-            if (!note.rest && !beat.rest)
+            if (!note.rest)
               keys.add(
                 `${v}/${pitched ? (note.fret ?? 60) : part.instrumentId === 1024 ? (note.fret ?? 38) : (note.string ?? 0)}`,
               );
           });
+        }
       });
+    // A dead slap triggers the entire tuning. Give it just one lane, even
+    // if this voice contains no fretted notes anywhere in the score.
+    const slapLanes = new Set<string>();
+    for (const v of slapVoices) {
+      const lane = [...keys].find(key => key.startsWith(`${v}/`)) ?? `${v}/0`;
+      keys.add(lane);
+      slapLanes.add(lane);
+    }
     if (!keys.size) keys.add("0/0");
     for (const key of keys) {
       const [voice, string] = key.split("/").map(Number),
@@ -42,8 +59,9 @@ export function performanceLanes(source: SongDocument): LaneProjection {
           ...measure,
           voices: [
             {
+              rest: measure.voices[voice]?.rest,
               beats: (measure.voices[voice]?.beats ?? []).map((beat) => {
-                const notes = beat.notes.filter(
+                const notes = beat.deadSlapped ? [] : beat.notes.filter(
                   (note) =>
                     (pitched
                       ? (note.fret ?? 60)
@@ -53,7 +71,8 @@ export function performanceLanes(source: SongDocument): LaneProjection {
                 );
                 const result: RawBeat = {
                   ...beat,
-                  velocity: beat.velocity ?? "f",
+                  deadSlapped: beat.deadSlapped && slapLanes.has(key),
+                  velocity: beat.velocity ?? defaultPlaybackDynamic,
                   notes: notes.map((note) => ({ ...note, shift: undefined })),
                   tremolo:
                     beat.tremolo ?? notes.find((note) => note.tremolo)?.tremolo,
@@ -75,6 +94,7 @@ export function performanceLanes(source: SongDocument): LaneProjection {
 /** Stroke durations use 480 PPQ. The shift percentage places that portion of
  * the stroke after the beat. Playback uses the stroke timing fields only. */
 export function strokeOffset(beat: RawBeat, lane: PerformanceLane): number {
+  if (beat.deadSlapped) return 0;
   const stroke = beat.arpeggio ?? beat.brushStroke;
   const duration =
     stroke?.duration ?? Math.abs(beat.upStroke ?? beat.downStroke ?? 0);

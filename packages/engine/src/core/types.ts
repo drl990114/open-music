@@ -11,8 +11,9 @@ export interface ScoreSelection {
   /** Source notes-array index for non-stringed instruments. Omit for legacy first-note selection. */
   note?: number;
 }
-/** Operations produced by a reviewed AI proposal. */
+/** Operations for local edits and reviewed AI proposals. */
 export type EditCommand =
+  | { type: "shiftDynamics"; endMeasure: number; steps: number }
   | { type: "fret"; fret: number }
   | { type: "velocity"; velocity: number }
   | { type: "chord"; value: string }

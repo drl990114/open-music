@@ -1,6 +1,7 @@
 import { model, Settings } from "@coderline/alphatab/core";
 import type { ScoreSelection } from "../document.ts";
 import { drumString } from "../core/percussion.ts";
+import { defaultPlaybackDynamic, dynamicLevel, writtenDynamic } from "../core/dynamics.ts";
 import { isPitchedPart, quarterNoteBpm } from "../core/selection.ts";
 import type { RawBeat, RawNote, SongDocument } from "../model/score.ts";
 import { projectLyrics } from "./lyrics.ts";
@@ -18,20 +19,11 @@ export interface ScoreProjection {
   beatBySource: Map<string, model.Beat>;
   trackByPart: Map<number, model.Track>;
   diagnostics: ProjectionDiagnostic[];
+  hasIndependentDynamics: boolean;
 }
 export const selectionKey = (
   value: Pick<ScoreSelection, "partId" | "measure" | "voice" | "beat">,
 ): string => `${value.partId}/${value.measure}/${value.voice}/${value.beat}`;
-const dynamics = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"];
-const dynamic = (
-  value: string | number | undefined,
-  fallback = model.DynamicValue.MF,
-): model.DynamicValue => {
-  if (typeof value === "number")
-    return Math.max(0, Math.min(7, Math.round((value - 15) / 16)));
-  const index = dynamics.indexOf(value ?? "");
-  return index < 0 ? fallback : index;
-};
 const text = (value: string | { text: string } | undefined) =>
   typeof value === "string" ? value : value?.text;
 const enumValue = <T extends number>(
@@ -60,6 +52,7 @@ export function projectSong(
     beatBySource: new Map(),
     trackByPart: new Map(),
     diagnostics: [],
+    hasIndependentDynamics: false,
   };
   const { score, diagnostics } = result;
   const noteDynamics = new Map<model.Note, model.DynamicValue>();
@@ -306,7 +299,7 @@ export function projectSong(
                 : raw.graceNote === "beforeBeat"
                   ? model.GraceType.BeforeBeat
                   : model.GraceType.None;
-            beat.dynamics = dynamic(raw.velocity);
+            beat.dynamics = writtenDynamic(raw);
             beat.isPalmMute = !!raw.palmMute;
             beat.isLetRing = !!raw.letRing;
             beat.text = text(raw.text) ?? null;
@@ -314,7 +307,8 @@ export function projectSong(
             beat.slap = !!raw.slapping;
             beat.pop = !!raw.popping;
             beat.tap = !!raw.tapping;
-            beat.deadSlapped = !!raw.deadSlapped;
+            const resting = rawMeasure?.rest || rawVoice.rest || raw.rest;
+            beat.deadSlapped = !resting && !!raw.deadSlapped;
             beat.pickStroke =
               raw.pickStroke === "down"
                 ? model.PickStroke.Down
@@ -423,7 +417,7 @@ export function projectSong(
               bar.sustainPedals.push(p);
             }
             for (const [noteIndex, rawNote] of raw.notes.entries()) {
-              if (raw.rest || rawNote.rest) continue;
+              if (resting || rawNote.rest) continue;
               const note = new model.Note();
               if (staff.isPercussion)
                 note.percussionArticulation = rawNote.fret ?? 38;
@@ -479,7 +473,10 @@ export function projectSong(
   score.finish(new Settings());
   // alphaTab finalization inherits beat dynamics; retain explicitly authored
   // per-note dynamics after it has linked ties and other score relationships.
-  for (const [note, value] of noteDynamics) note.dynamics = value;
+  for (const [note, value] of noteDynamics) {
+    if (!note.isTieDestination && value !== note.beat.dynamics) result.hasIndependentDynamics = true;
+    note.dynamics = value;
+  }
   projectLyrics(song, result.trackByPart);
   return result;
 }
@@ -503,7 +500,7 @@ function mapNote(
   note.isStaccato = !!raw.staccato;
   note.isPalmMute = !!(raw.palmMute ?? beat.palmMute);
   note.isLetRing = !!(raw.letRing ?? beat.letRing);
-  note.dynamics = dynamic(raw.velocity, dynamic(beat.velocity));
+  note.dynamics = dynamicLevel(raw.velocity, dynamicLevel(beat.velocity ?? defaultPlaybackDynamic));
   note.vibrato =
     raw.wideVibrato || raw.leftHandVibrato === "wide"
       ? model.VibratoType.Wide

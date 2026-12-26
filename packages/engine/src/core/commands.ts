@@ -2,12 +2,14 @@ import { current, isDraft } from "immer";
 import type {
   Fraction,
   RawBeat,
+  RawMeasure,
   RawNote,
   RawPart,
   SongDocument,
 } from "../model/score.ts";
 import { entityId, identifyBeat } from "./identity.ts";
 import { drumString } from "./percussion.ts";
+import { shiftMeasureDynamics } from "./dynamics.ts";
 import {
   add,
   beatDuration,
@@ -173,12 +175,24 @@ function ensureBeat(
   };
 }
 
+// A rest can hide imported content. When editing a single voice, keep the
+// others silent without deleting their original notes or entity IDs.
+function openMeasure(measure: RawMeasure) {
+  if (!measure.rest) return;
+  for (const voice of measure.voices) voice.rest = true;
+  delete measure.rest;
+}
+
 /** Find the immediately adjacent written beat in this voice; a rest breaks a tie. */
 function neighbor(part: RawPart, selection: ScoreSelection, direction: -1 | 1) {
   let measure = selection.measure,
     beat = selection.beat + direction;
   while (measure >= 0 && measure < part.measures.length) {
-    const beats = part.measures[measure].voices[selection.voice]?.beats ?? [];
+    const bar = part.measures[measure];
+    const voice = bar.voices[selection.voice];
+    if (bar.rest || voice?.rest) return undefined;
+    const beats = voice?.beats ?? [];
+    if (beats[beat]?.rest || beats[beat]?.deadSlapped) return undefined;
     if (beat >= 0 && beat < beats.length)
       return { beat: beats[beat], measure, index: beat };
     measure += direction;
@@ -246,6 +260,7 @@ export function reconcileRelationships(
     for (const m of [...positions].sort((a, b) => a - b))
       part.measures[m].voices.forEach((voice, v) =>
         voice.beats.forEach((beat, b) => {
+          if (part.measures[m].rest || voice.rest || beat.rest || beat.deadSlapped) return;
           for (const note of beat.notes) {
             if (note.rest || (!note.tie && !note.hp)) continue;
             const selection = {
@@ -295,6 +310,17 @@ export function applyCommand(
   impact: EditImpact,
 ): ScoreSelection {
   const after = { ...selection };
+  if (command.type === "shiftDynamics") {
+    const { steps, endMeasure } = command;
+    const part = document.song.parts.find(item => item.partId === selection.partId)!;
+    if (!integer(endMeasure, selection.measure, part.measures.length - 1) || !integer(steps, -7, 7) || !steps)
+      throw new Error("力度调整范围或档位无效");
+    impact.fromMeasure = Number.MAX_SAFE_INTEGER;
+    for (let index = selection.measure; index <= endMeasure; index++) {
+      if (shiftMeasureDynamics(part.measures[index], steps)) touch(document, impact, part, index);
+    }
+    return after;
+  }
   if (command.type === "text") {
     const value = command.value.trim().slice(0, 200);
     if (!value) throw new Error(command.field === "title" ? "曲名不能为空" : "音轨名称不能为空");
@@ -369,6 +395,7 @@ export function applyCommand(
       }
     }
     if (compare(used, expected) !== 0) throw new Error("声部总时值必须与当前拍号一致");
+    openMeasure(initial.measure);
     const old = initial.measure.voices[voiceIndex];
     initial.measure.voices[voiceIndex] = { ...old, beats };
     delete initial.measure.voices[voiceIndex].rest;
@@ -408,13 +435,23 @@ export function applyCommand(
       )
     )
       throw new Error("品位或 MIDI 音高超出音轨范围");
+    openMeasure(initial.measure);
+    if (voice.rest) {
+      for (const other of voice.beats) other.rest = true;
+      delete voice.rest;
+    }
+    if (beat.rest) {
+      beat.notes = [];
+      beatIds.notes = [];
+      delete beat.deadSlapped;
+    }
     const lane = percussion ? drumString(command.fret, true) : selection.string;
     const existingIndex = percussion
       ? beat.notes.findIndex(
           (candidate) =>
             !candidate.rest && drumString(candidate.fret!, true) === lane,
         )
-      : noteIndex;
+      : beat.rest ? -1 : noteIndex;
     const existing = beat.notes[existingIndex];
     const previousPitch = existing?.fret;
     if (isPitchedPart(part) && beat.notes.some((note, index) => index !== existingIndex && !note.rest && note.fret === command.fret))
@@ -441,7 +478,6 @@ export function applyCommand(
       if (isPitchedPart(part)) after.note = beat.notes.length - 1;
     }
     delete beat.rest;
-    delete voice.rest;
     after.string = lane;
     carryTiedPitch(
       document,
