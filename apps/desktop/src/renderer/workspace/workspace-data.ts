@@ -19,6 +19,18 @@ export function mergeById<T extends { id: string }>(previous: T[], updates: T[])
   for (const item of updates) entries.set(item.id, item);
   return [...entries.values()];
 }
+
+/** A candidate can be decided only once. A page read before the decision can
+ * still contain other useful versions, so keep those without reverting it. */
+export function mergeRevisionSummaries(previous: ScoreRevisionSummary[], updates: ScoreRevisionSummary[]) {
+  const entries = new Map(previous.map(item => [item.id, item]));
+  for (const item of updates) {
+    const prior = entries.get(item.id);
+    if (item.status === 'candidate' && prior && prior.status !== 'candidate') continue;
+    entries.set(item.id, item);
+  }
+  return [...entries.values()];
+}
 export function summaryOf(revision: ScoreRevision): ScoreRevisionSummary {
   const { song, identity: _identity, editorRevision: _revision, selection: _selection, ...summary } = revision;
   return { ...summary, overview: { tracks: song.parts.length, measures: song.parts.reduce((count, part) => Math.max(count, part.measures.length), 0) } };

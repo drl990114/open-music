@@ -1,5 +1,6 @@
 import { localizeDiagnostic, localizeProjectTitle, localizeRevision, revisionMatchesQuery, revisionSource } from '../shared/localization';
 import { instrumentsForTemplate, isMusicStyleId } from '@local-score/music-generation/presets';
+import { handleComparisonKey } from '@openmusic/ui';
 import { GenerationPreferences } from './GenerationPreferences';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp, AudioLines, Check, ChevronRight, Crosshair, Download, Eye, FileJson, FileMusic, Guitar, Headphones, History, LoaderCircle, Music, PanelRightClose, PanelRightOpen, Pause, Piano, Plus, Repeat, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
@@ -20,7 +21,7 @@ import { Button, Dialog, SelectField, type Translate } from './ui';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
 import { generationValidation, scoreOverview, WORKSPACE_PAGE_SIZE } from './workspace-utils';
-import { captureScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, sameScoreSelection, scoreContextLineage } from './score-context';
+import { adoptedDynamicsSelection, captureScoreContext, resolveScoreContext, retargetScoreContext, sameScorePassage, sameScoreSelection, scoreContextLineage } from './score-context';
 import { documentHash } from '@local-score/engine/document';
 import type { ScoreContextSelection } from '@local-score/engine';
 import { requiresApiKey } from '../shared/provider-presets';
@@ -35,6 +36,7 @@ import { FirstScoreProgress, FirstScoreStage, type PendingComposition } from './
 import { MeasureNavigator } from './workspace/MeasureNavigator';
 import { practiceTrackLabels } from './workspace/measure-navigation';
 import { PassageNavigation } from './workspace/PassageNavigation';
+import { PassageDynamics } from './workspace/PassageDynamics';
 import { usePassagePlayback } from './workspace/usePassagePlayback';
 import { BookmarkSelectionButton } from './workspace/ScoreBookmarks';
 import { isBlankTemplate, isRun, mergeById, recordingChanged, summaryOf, updatedRevisions } from './workspace/workspace-data';
@@ -47,7 +49,7 @@ interface Props {
 export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ initial, initialPrompt = '', profiles, settings, theme, t, onImport, onSettings, onMusicSettings = onSettings, onProjectsChanged, onChatOpenChange }, ref) {
   const [error, setError] = useState('');
   const {
-    detail, setDetail, refresh, invalidateRefresh, mounted, loadPage, loadingPages,
+    detail, setDetail, refresh, invalidateRefresh, settleCandidate, mounted, loadPage, loadingPages,
     historyQuery, setHistoryQuery, historySource, setHistorySource, historyVisible, setHistoryVisible,
     artifactQuery, setArtifactQuery, artifactFormat, setArtifactFormat, artifactsVisible, setArtifactsVisible,
   } = useProjectSync(initial, onProjectsChanged, setError);
@@ -59,6 +61,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const currentIdRef = useRef(currentId);
   const player = useRef<PlayerHandle>(null);
   const passageToolbar = useRef<HTMLDivElement>(null);
+  const openDynamics = useRef<(() => boolean) | null>(null);
+  const firstPreviewLoop = useRef<HTMLButtonElement>(null);
+  const previewVersions = useRef<HTMLDivElement>(null);
+  const focusAfterReview = useRef<'loop' | 'score' | undefined>(undefined);
   const [contextSelection, setContextSelection] = useState<ScoreContextSelection>();
   const [passageToReveal, setPassageToReveal] = useState<ScoreContextAttachment>();
   const [passagePicker, setPassagePicker] = useState<{ replacingId?: string; selection?: ScoreContextSelection; forEditing?: boolean }>();
@@ -193,21 +199,36 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     try { localStorage.setItem('openmusic.chat-collapsed', String(!chatOpen)); } catch { /* Optional layout preference. */ }
   }, [chatOpen, onChatOpenChange]);
 
-  const perform = (action: () => Promise<void>) => {
+  const perform = (action: () => Promise<void>, signal?: AbortSignal) => {
     if (busyRef.current) return operation.current ?? Promise.resolve();
     busyRef.current = true; setBusy(true); setError(''); setPassageError(''); setNotice(undefined);
+    // Only read-only previews are interruptible. A late IPC reply must not
+    // release a newer operation's lock or surface an obsolete error.
+    const release = () => { busyRef.current = false; setBusy(false); operation.current = undefined; };
+    signal?.addEventListener('abort', release, { once: true });
     const task = (async () => {
-      try { await action(); } catch (cause) { setError(errorMessage(cause)); } finally { busyRef.current = false; setBusy(false); }
+      try { await action(); }
+      catch (cause) { if (!signal?.aborted) setError(errorMessage(cause)); }
+      finally {
+        if (!signal?.aborted) {
+          signal?.removeEventListener('abort', release);
+          release();
+        }
+      }
     })();
     operation.current = task;
-    void task.finally(() => { if (operation.current === task) operation.current = undefined; });
     return task;
   };
   const {
     selectedPreview, loadingPreviewId, candidate, base, baseLabel, previewRevision, previewSelection, previewEpoch, previewMode, previewPassage,
     setPreviewId, applyConfirmation, setApplyConfirmation, discardId, setDiscardId,
-    returnToCurrentScore, showRevision, switchCandidatePreview, playCandidatePassage,
-  } = useRevisionPreview({ detail, setDetail, player, preview, recording, busyRef, perform, setError, t });
+    returnToCurrentScore, showRevision, adjustDynamics, switchCandidatePreview, playCandidatePassage, previewPlayback, previewTargets,
+  } = useRevisionPreview({ detail, setDetail, player, preview, recording, busyRef, mounted, perform, setError, t });
+  // Never guess which passage to play when a candidate has several changes.
+  const loopIndex = previewPlayback.audition.startingId ?? previewPlayback.audition.playingId
+    ?? previewPassage ?? (previewTargets.length === 1 ? 0 : undefined);
+  const togglePreviewLoop = !busy && loopIndex !== undefined && previewTargets[loopIndex]?.selection
+    ? () => playCandidatePassage(loopIndex) : undefined;
   const { exportingFormat, exportRevision, savePreviousExport } = useWorkspaceExport({
     projectId, currentIdRef, player, setDetail, setNotice, perform, refresh, t,
     resetFilters: () => { setArtifactQuery(''); setArtifactFormat('all'); setArtifactsVisible(WORKSPACE_PAGE_SIZE); },
@@ -215,6 +236,16 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const revisionSummaries = detail.revisionSummaries ?? detail.revisions;
   const candidates = useMemo(() => revisionSummaries.filter(revision => revision.status === 'candidate'), [revisionSummaries]);
   const current = currentRevision(detail.revisions, currentId);
+  useLayoutEffect(() => {
+    if (busy || !focusAfterReview.current) return;
+    const target = focusAfterReview.current;
+    focusAfterReview.current = undefined;
+    // Do not pull focus back from a draft or another control used during the request.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (target === 'loop' && firstPreviewLoop.current) firstPreviewLoop.current.focus({ preventScroll: true });
+    else if (target === 'score' && !selectedPreview && player.current?.focusScore()) return;
+    else passageToolbar.current?.querySelector<HTMLElement>('.om-passage-dynamics')?.focus({ preventScroll: true });
+  });
   const displayedMusicRunId = (selectedPreview ? previewRevision : current)?.musicRunId;
   const projectRecording = detail.recording;
   const knownLinkedRecording = projectRecording?.runId === displayedMusicRunId ? projectRecording : undefined;
@@ -271,6 +302,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const passageShortcut = (key: string) => {
     if (!passageToolbar.current || busyRef.current || dialog || passagePicker || loadingPreviewId) return false;
     if (selectionLoopPending.current && !(selectionLoopPending.current.fromSelection && key.toLowerCase() === 'l')) return false;
+    if (key.toLowerCase() === 'd') return openDynamics.current?.() ?? false;
     const actions = passageToolbar.current.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts]');
     const button = Array.from(actions).find(item => item.getAttribute('aria-keyshortcuts') === key.toUpperCase());
     // An unavailable bookmark action explains storage errors without saving.
@@ -301,7 +333,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const openPassagePicker = () => {
     if (canAddPassage && !busyRef.current && !dialog && !passagePicker) setPassagePicker({ selection: contextSelection });
   };
-  const compatibleRevisions = useMemo(() => scoreContextLineage(currentId, revisionSummaries), [currentId, revisionSummaries]);
+  const compatibleRevisions = useMemo(() => scoreContextLineage(currentId, revisionSummaries, detail.previousEdits),
+    [currentId, revisionSummaries, detail.previousEdits]);
   const locatedContext = useMemo(() => draft.context?.map(context => ({ id: context.id, context, selection: resolveScoreContext(snapshot, currentId, context, contextHash) })) ?? [], [draft.context, snapshot, currentId, contextHash]);
   const chipLabels = useMemo(() => new Map(locatedContext.map(({ context, selection }) =>
     [context.id, selection ? trackLabels.get(selection.partId) ?? context.label : context.label])), [locatedContext, trackLabels]);
@@ -385,7 +418,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   });
   useLayoutEffect(() => {
     // Cancel the requests as well as the audio output when switching sources.
-    pausePassages.current = () => { pauseLoop(); preview.current?.pause(); };
+    pausePassages.current = () => { pauseLoop(); previewPlayback.pause(); };
   });
   const startingSelectionLoop = !!starting;
   const playingSelection = !!contextSelection && sameScoreSelection(playing, contextSelection);
@@ -571,11 +604,12 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       setApplyConfirmation({ revisionId: revision.id, currentId: currentIdRef.current });
       return;
     }
-    preview.current?.pause(); player.current?.pause();
+    previewPlayback.pause(); player.current?.pause();
     replacingDocument.current = true;
     try {
       const applied = await window.openMusic.invoke(operation, { projectId, revisionId: revision.id, expectedCurrentRevisionId: currentIdRef.current, ...(staleBase && confirmedReplacement ? { allowStaleBase: true } : {}) });
       invalidateRefresh();
+      if (operation === 'revisions.adopt') settleCandidate(revision.id);
       currentIdRef.current = applied.id; setCurrentId(applied.id);
       let recoveryError: unknown;
       if (hasPlayerScore) {
@@ -591,13 +625,26 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           setInitialSnapshot(applied);
         }
       } else setInitialSnapshot(applied);
-      setSnapshot(applied); setApplyConfirmation(undefined); setPreviewId(undefined); setDiscardId(undefined); setDialog(null); setContextSelection(undefined);
+      const retained = !recoveryError && hasPlayerScore && operation === 'revisions.adopt' && !staleBase && applied.id === revision.id
+        ? adoptedDynamicsSelection(current, applied) : undefined;
+      let restoredRange: ScoreContextSelection | undefined;
+      if (retained) {
+        // Adoption is already durable. A view-only failure must never leave an
+        // actionable candidate for a revision that has just been accepted.
+        try {
+          if (player.current?.selectContext(retained)) restoredRange = retained;
+        } catch { /* Fall back to the new score with no selection. */ }
+      }
+      if (restoredRange) focusAfterReview.current = 'score';
+      setSnapshot(applied); setApplyConfirmation(undefined); setPreviewId(undefined); setDiscardId(undefined); setDialog(null); setContextSelection(restoredRange);
       const nextDraft = draftRef.current;
       if (nextDraft.kind === 'compose' && !nextDraft.prompt.trim() && !nextDraft.context?.length) changeDraft({ kind: 'edit' });
       setDetail(previous => ({ ...previous, project: { ...previous.project, currentRevisionId: applied.id }, revisions: updatedRevisions(previous, [applied], applied.id), ...(previous.revisionSummaries ? { revisionSummaries: mergeById(previous.revisionSummaries, [summaryOf(applied)]) } : {}) }));
       await refresh();
       if (recoveryError) {
         setError(`${t('新版本已保存，正在重新载入播放器；需要恢复时请使用版本历史。', 'The new revision was saved. Reloading the player; use version history to restore an earlier revision.')} ${localizeDiagnostic(errorMessage(recoveryError), t)}`);
+      } else if (retained && !restoredRange) {
+        setNotice({ text: ['已采用新版本。要继续调整，请重新选择片段。', 'Applied the new revision. To keep editing, select the passage again.'] });
       } else setNotice({ text: operation === 'revisions.restore'
         ? ['已恢复此版本，之前的作品仍保留在历史中。', 'Restored this revision. Earlier versions remain in History.']
         : ['已采用新版本，可从历史恢复之前的作品。', 'Applied the new revision. Earlier versions remain in History.'] });
@@ -703,8 +750,11 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       <div className={`om-score-bar ${candidates.length || selectedPreview ? 'om-score-tabs' : ''}`}>
         {displayedMusicRunId ? <Button ref={sourceButton} size="sm" tone="ghost" aria-haspopup="dialog" onClick={() => openMusicDialog('toolbar', displayedMusicRunId)}><Headphones size={15} aria-hidden="true" />{recordingMode === 'recording' ? t('来源歌曲', 'Source song') : t('试听原唱', 'Listen to original')}</Button> : null}
         {candidates.length || selectedPreview ? <div className="om-score-versions" role="group" aria-label={t('曲谱版本', 'Score versions')}>
-          <Button tone="ghost" size="sm" disabled={busy} aria-pressed={!selectedPreview} onClick={returnToCurrentScore}><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : t('当前曲谱', 'Current score')}</Button>
-          {candidates.map((revision, index) => <Button tone="ghost" size="sm" key={revision.id} aria-pressed={candidate?.id === revision.id} onClick={() => showRevision(revision)}><Sparkles size={13} aria-hidden="true" />{t('候选', 'Candidate')} {index + 1}</Button>)}
+          <Button tone="ghost" size="sm" disabled={busy && !loadingPreviewId} aria-pressed={!selectedPreview} onClick={returnToCurrentScore}><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : t('当前曲谱', 'Current score')}</Button>
+          {candidates.map((revision, index) => <Button tone="ghost" size="sm" key={revision.id} aria-pressed={candidate?.id === revision.id}
+            disabled={busy && !loadingPreviewId} aria-busy={loadingPreviewId === revision.id || undefined} onClick={() => showRevision(revision)}>
+            {loadingPreviewId === revision.id ? <LoaderCircle className="om-spin" size={13} aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
+            {t('候选', 'Candidate')} {index + 1}</Button>)}
           {selectedPreview && !candidate ? <span className="om-score-version-label" aria-current="true"><History size={14} aria-hidden="true" />{t('历史版本', 'Historical revision')}</span> : null}
         </div> : <div className="om-score-versions"><span className="om-score-version-label"><FileMusic size={14} aria-hidden="true" />{firstScore ? t('创作新曲', 'New score') : recordingMode === 'recording' ? t('歌词', 'Lyrics') : t('当前曲谱', 'Current score')}</span></div>}
         {canLocate && <Button tone="ghost" size="sm" className="om-locate-measures" disabled={busy || !!loadingPreviewId}
@@ -729,6 +779,16 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
               : playingSelection ? <Pause size={14} aria-hidden="true" /> : <Repeat size={14} aria-hidden="true" />}
             <span>{loopLabel}</span>
           </Button>
+          <PassageDynamics ref={openDynamics} t={t} part={selectionPart} selection={contextSelection}
+            onFocusScore={() => player.current?.focusScore() ?? false}
+            disabled={busy || startingSelectionLoop || !!activeRun || !currentId || !snapshot?.identity}
+            onAdjust={steps => {
+              const context = selectedContext();
+              if (context) {
+                focusAfterReview.current = 'loop';
+                adjustDynamics(context, steps);
+              }
+            }} />
           {snapshot && <BookmarkSelectionButton projectId={projectId} revisionId={currentId} hash={contextHash}
             score={snapshot} range={contextSelection} disabled={busy || startingSelectionLoop} t={t}
             onError={setPassageError} onFocusScore={() => player.current?.focusScore()} />}
@@ -743,7 +803,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           <Button tone="ghost" size="icon" aria-label={t('清除谱面选择', 'Clear score selection')} title={t('清除谱面选择', 'Clear score selection')} onClick={() => player.current?.selectContext(undefined)}><X size={14} /></Button>
         </div> : null}
         {candidate ? <div className="om-candidate-actions">
-          {!firstScore ? <div className="om-segment" role="group" aria-label={t('试听版本', 'Preview version')} aria-busy={busy || undefined}>
+          {!firstScore ? <div className="om-segment" role="group" ref={previewVersions} aria-label={t('试听版本', 'Preview version')} aria-busy={busy || undefined}
+            aria-keyshortcuts={togglePreviewLoop && 'L'} onKeyDown={event => handleComparisonKey(event, { onLoop: togglePreviewLoop })}>
             <button type="button" disabled={!base} aria-disabled={busy || undefined} aria-pressed={previewMode === 'original'} onClick={() => switchCandidatePreview('original')}>{baseLabel}</button>
             <button type="button" aria-disabled={busy || undefined} aria-pressed={previewMode === 'candidate'} onClick={() => switchCandidatePreview('candidate')}>{t('候选', 'Candidate')}</button>
           </div> : null}
@@ -752,7 +813,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         </div> : null}
       </div>
       {candidate ? <div className="om-candidate-banner">
-        <CandidateChanges candidate={candidate} selected={previewPassage} disabled={busy} onPlay={playCandidatePassage} t={t} />
+        <CandidateChanges firstButton={firstPreviewLoop} versions={previewVersions} candidate={candidate} base={base} selected={previewPassage}
+          revision={previewRevision ?? candidate} targets={previewTargets}
+          starting={previewPlayback.audition.startingId} playing={previewPlayback.audition.playingId}
+          disabled={busy} onPlay={playCandidatePassage} t={t} />
         <details key={candidate.id} className="om-score-preview-copy">
           <summary>{t('改动详情', 'Edit details')}</summary>
           {candidate.summary ? <p>{localizeRevision(candidate.summary, t)}</p> : null}
@@ -765,14 +829,20 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           <Button size="sm" disabled={busy || !!activeRun} tone="primary" onClick={() => void apply(candidate, 'revisions.adopt', { currentId: applyConfirmation.currentId })}>{t('确认采用候选', 'Confirm applying candidate')}</Button>
         </div> : null}
         {discardId === candidate.id ? <div className="om-candidate-confirm om-discard-confirm" role="group" aria-label={t('确认放弃候选', 'Confirm candidate discard')}>
-          <span>{candidate.source === 'song' ? t('原始歌曲与 ABC 仍可在歌曲版本中打开。', 'The recording and ABC remain available in Song versions.') : t('放弃后仍可从对话预览。', 'It will remain available from the conversation.')}</span>
+          <span>{candidate.dynamicsShift ? t('放弃力度调整？当前曲谱会保留。', 'Discard this dynamics change? Your current score will be kept.')
+            : candidate.source === 'song' ? t('原始歌曲与 ABC 仍可在歌曲版本中打开。', 'The recording and ABC remain available in Song versions.') : t('放弃后仍可从对话预览。', 'It will remain available from the conversation.')}</span>
           <Button size="sm" tone="ghost" disabled={busy} onClick={() => setDiscardId(undefined)}>{t('保留候选', 'Keep candidate')}</Button>
           <Button size="sm" tone="danger" disabled={busy} onClick={() => void perform(async () => {
             await window.openMusic.invoke('revisions.discard', { projectId, revisionId: candidate.id });
-            preview.current?.pause();
+            settleCandidate(candidate.id);
+            invalidateRefresh();
+            previewPlayback.pause();
+            if (candidate.dynamicsShift && contextSelection) focusAfterReview.current = 'score';
             setPreviewId(undefined);
             setDiscardId(undefined);
-            setDetail(previous => ({ ...previous, revisionSummaries: (previous.revisionSummaries ?? previous.revisions).map(item => item.id === candidate.id ? { ...item, status: 'discarded' as const } : item) }));
+            const discarded = { ...candidate, status: 'discarded' as const };
+            setDetail(previous => ({ ...previous, revisions: updatedRevisions(previous, [discarded]),
+              ...(previous.revisionSummaries ? { revisionSummaries: mergeById(previous.revisionSummaries, [summaryOf(discarded)]) } : {}) }));
             await refresh();
             setNotice({ text: ['已放弃候选，当前曲谱保持不变。', 'Candidate discarded. Your current score is unchanged.'] });
           })}>{t('确认放弃', 'Confirm discard')}</Button>
@@ -803,6 +873,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       {previewRevision ? <div className="om-player-slot om-preview-slot" data-first-score={firstScoreLoading ? '' : undefined} data-duplicate-score-title={duplicateScoreTitle(previewRevision)} inert={busy}>
         <PlayerPane key={`${selectedPreview?.id}:${previewEpoch}`} projectId={projectId} ref={preview} preview initial={previewRevision}
           loadingView={firstScoreLoading} initialContext={previewSelection} language={settings.language} theme={theme}
+          onPlayingPassage={previewPlayback.setPlaying} onPlaybackCancel={previewPlayback.cancel}
           recording={recording} recordingView={recordingView} onPlaybackStart={onScorePlaybackStart} />
       </div> : null}
     </div>

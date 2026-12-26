@@ -159,7 +159,7 @@
 }
 .om-context-range > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .om-context-range > span:not(:first-child) { flex: none; }
-.om-context-range > span:last-child { font-weight: 600; }
+.om-context-range > span:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .om-context-toolbar .om-context-action { color: var(--playback-accent); background: var(--surface); }
 .om-context-toolbar .ui-button { min-height: 30px; border-radius: var(--radius-control); }
 .om-context-toolbar [data-size="icon"] { width: 30px; height: 30px; }
@@ -502,7 +502,11 @@
 .om-segment > button:focus-visible { outline-offset: 1px; }
 .om-segment > button:hover:not([aria-pressed="true"]):not(:disabled):not([aria-disabled="true"]) { background: var(--om-hover); color: var(--foreground); }
 
-@container music-score (max-width: 752px) {
+@container music-score (max-width: 892px) {
+  .om-context-toolbar .om-passage-dynamics { width: 30px; padding: 0; }
+  .om-passage-dynamics > span { display: none; }
+}
+@container music-score (max-width: 792px) {
   .om-context-toolbar .om-context-action { width: 30px; padding: 0; }
   .om-context-action > span { display: none; }
 }
@@ -528,9 +532,11 @@
   }
   .om-player .transport:has(.recording-source-field:not([hidden])) .seek-block .ui-range { height: 26px; }
 }
-@container music-score (max-width: 539.99px) {
+@container music-score (max-width: 620px) {
   .om-context-toolbar .om-context-add { width: 30px; padding: 0; }
   .om-context-add > span { display: none; }
+}
+@container music-score (max-width: 539.99px) {
   .om-player .transport {
     grid-template-areas: "seek seek seek" "tracks buttons settings";
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -538,7 +544,7 @@
   }
   .om-player .transport .seek-block .ui-range { height: 26px; }
 }
-@container music-score (max-width: 435px) {
+@container music-score (max-width: 469px) {
   .om-score-bar:has(.om-context-toolbar) { height: auto; min-height: var(--om-workspace-bar-height); padding-block: 5px; }
   .om-context-toolbar { flex-wrap: wrap; justify-content: flex-end; }
   .om-context-navigation { flex-basis: 100%; justify-content: space-between; }

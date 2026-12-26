@@ -31,6 +31,7 @@ export function KeyboardShortcuts({ mac, t, onClose }: { mac: boolean; t: Transl
       entries: [
         [t('添加到对话', 'Add to conversation'), 'A'],
         [t('循环试听或暂停选区', 'Loop or pause selection'), 'L'],
+        [t('调整选区力度', 'Adjust passage dynamics'), 'D'],
         [t('收藏选区', 'Bookmark selection'), 'B'],
         [t('上一组小节', 'Previous passage'), ','],
         [t('下一组小节', 'Next passage'), '.'],
@@ -42,6 +43,13 @@ export function KeyboardShortcuts({ mac, t, onClose }: { mac: boolean; t: Transl
         [t('减速一档', 'Decrease speed'), '['],
         [t('加速一档', 'Increase speed'), ']'],
         [t('恢复原速', 'Reset to 100%'), '0'],
+      ],
+    },
+    {
+      title: t('候选试听（焦点在版本或片段上时）', 'Candidate audition with a version or passage focused'),
+      entries: [
+        [t('切换原版与候选', 'Compare original and candidate'), '← / →'],
+        [t('循环试听或暂停片段', 'Loop or pause passage'), 'L'],
       ],
     },
     {

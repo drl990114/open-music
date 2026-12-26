@@ -41,7 +41,7 @@ export function PassageNavigation({ selection, trackName, count, disabled, t, on
     <span className="om-context-range" aria-live="polite" aria-atomic="true">
       <span title={trackName}>{trackName ?? t('当前音轨', 'Current track')}</span>
       <span aria-hidden="true">{' · '}</span>
-      <span>{label(selection)}</span>
+      <span title={label(selection)}>{label(selection)}</span>
     </span>
     {step(1)}
   </div>;

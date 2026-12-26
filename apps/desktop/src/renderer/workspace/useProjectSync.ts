@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EVENT_PAGE_SIZE, type ProjectDetail, type WorkspaceCollection } from '../../shared/contracts';
 import { errorMessage } from '../state';
+import { scoreEditParents } from '../score-context';
 import { WORKSPACE_PAGE_SIZE } from '../workspace-utils';
-import { cacheRevisions, isRun, mergeById, recordingChanged, summaryOf } from './workspace-data';
+import { cacheRevisions, isRun, mergeById, mergeRevisionSummaries, recordingChanged, summaryOf } from './workspace-data';
 
 export function useProjectSync(initial: ProjectDetail, onProjectsChanged: () => void, setError: (value: string) => void) {
   const projectId = initial.project.id;
-  const [detail, setDetail] = useState(initial);
+  const [detail, setDetail] = useState<ProjectDetail & { previousEdits?: ReadonlyMap<string, string> }>(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const refreshSequence = useRef(0);
   const invalidateRefresh = () => { refreshSequence.current++; clearTimeout(timer.current); };
   const mounted = useRef(true);
   const retryDetail = useRef(false);
+  // Search can replace all accepted summaries while a candidate page is
+  // still in flight. Keep local decisions independently of that filter.
+  const settledCandidates = useRef(new Set<string>());
+  const settleCandidate = (id: string) => { settledCandidates.current.add(id); };
   const eventSequence = useRef(initial.eventCursor ?? 0);
   const refresh = useCallback(async () => {
     clearTimeout(timer.current);
@@ -20,9 +25,11 @@ export function useProjectSync(initial: ProjectDetail, onProjectsChanged: () => 
       const fresh = await window.openMusic.invoke('projects.open', { projectId, compact: true });
       if (!mounted.current || request !== refreshSequence.current) return;
       retryDetail.current = false;
-      setDetail(previous => fresh.pages ? { ...fresh,
+      const summaries = (fresh.revisionSummaries ?? fresh.revisions.map(summaryOf))
+        .filter(item => item.status !== 'candidate' || !settledCandidates.current.has(item.id));
+      setDetail(previous => fresh.pages ? { ...fresh, previousEdits: previous.previousEdits,
         revisions: cacheRevisions(mergeById(previous.revisions, fresh.revisions), fresh.project.currentRevisionId),
-        revisionSummaries: mergeById(previous.revisionSummaries ?? [], fresh.revisionSummaries ?? []),
+        revisionSummaries: mergeRevisionSummaries(previous.revisionSummaries ?? previous.revisions.map(summaryOf), summaries),
         messages: mergeById(previous.messages, fresh.messages).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
         runs: mergeById(previous.runs, fresh.runs),
         artifacts: mergeById(previous.artifacts, fresh.artifacts),
@@ -112,12 +119,16 @@ export function useProjectSync(initial: ProjectDetail, onProjectsChanged: () => 
         ...(collection === 'artifacts' ? { query: artifactQuery, format: artifactFormat } : {}),
       });
       if (!mounted.current || sequence !== pageSequence.current[collection]) return;
+      const candidates = page.candidates?.filter(item => !settledCandidates.current.has(item.id));
       setDetail(previous => {
         const next = { ...previous, pages: { ...previous.pages, [collection]: { nextCursor: page.nextCursor } } };
         if (collection === 'revisions' || collection === 'candidates') {
           const status = collection === 'candidates' ? 'candidate' : 'accepted';
           const old = previous.revisionSummaries ?? previous.revisions.map(summaryOf);
-          next.revisionSummaries = mergeById(replace ? old.filter(item => item.status !== status) : old, page[collection] ?? []);
+          if (collection === 'revisions' && replace)
+            next.previousEdits = scoreEditParents(old.filter(item => item.status === 'accepted'), previous.previousEdits);
+          const updates = collection === 'candidates' ? candidates : page.revisions;
+          next.revisionSummaries = mergeRevisionSummaries(replace ? old.filter(item => item.status !== status) : old, updates ?? []);
         } else if (collection === 'messages') next.messages = mergeById(replace ? [] : previous.messages, page.messages ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         else if (collection === 'runs') next.runs = mergeById(replace ? [] : previous.runs, page.runs ?? []);
         else next.artifacts = mergeById(replace ? [] : previous.artifacts, page.artifacts ?? []);
@@ -141,7 +152,7 @@ export function useProjectSync(initial: ProjectDetail, onProjectsChanged: () => 
   }, [artifactQuery, artifactFormat]);
 
   return {
-    detail, setDetail, refresh, invalidateRefresh, mounted, loadPage, loadingPages,
+    detail, setDetail, refresh, invalidateRefresh, settleCandidate, mounted, loadPage, loadingPages,
     historyQuery, setHistoryQuery, historySource, setHistorySource, historyVisible, setHistoryVisible,
     artifactQuery, setArtifactQuery, artifactFormat, setArtifactFormat, artifactsVisible, setArtifactsVisible,
   };
