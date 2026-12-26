@@ -18,23 +18,26 @@ export class SaveQueue<T> {
   private running?: Promise<void>;
   constructor(private readonly save: (snapshot: T) => Promise<void>,
     private readonly onError: (error: unknown) => void, private readonly delay = 550) {}
-  enqueue(snapshot: T) {
-    this.pending = structuredClone(snapshot);
+  enqueue(snapshot: T, options?: { immutable: boolean }) {
+    this.pending = options?.immutable ? snapshot : structuredClone(snapshot);
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => { this.timer = undefined; void this.flush().catch(this.onError); }, this.delay);
   }
   async flush(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (this.running) { await this.running; return this.flush(); }
-    if (!this.pending) return;
+    if (this.pending === undefined) return;
     const next = this.pending;
     this.pending = undefined;
     this.running = this.save(next).catch(error => {
-      this.pending ??= next;
+      // A newer full snapshot supersedes this failure. Drain it before any
+      // waiter can leave the workspace, even if its debounce timer already fired.
+      if (this.pending !== undefined) return;
+      this.pending = next;
       throw error;
     });
     try { await this.running; } finally { this.running = undefined; }
-    if (this.pending) await this.flush();
+    if (this.pending !== undefined) await this.flush();
   }
   dispose() { if (this.timer) clearTimeout(this.timer); this.timer = undefined; }
 }
