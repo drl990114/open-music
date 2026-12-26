@@ -85,7 +85,7 @@ export async function renderScoreWav(song: SongDocument, options: WavExportOptio
   options.signal?.throwIfAborted();
   const plan = compilePerformance(song);
   if (!Number.isFinite(plan.duration) || plan.duration <= 0 || plan.duration > 1_200_000) throw new Error("WAV 导出支持 20 分钟以内的作品");
-  const musicFrames = Math.ceil(plan.duration / 1000 * sampleRate);
+  const musicFrames = Math.ceil(plan.duration * sampleRate / 1000 - 1e-7);
   const maxFrames = musicFrames + Math.ceil(tailSeconds * sampleRate);
   if (maxFrames * 4 > 256 * 1024 * 1024) throw new Error("WAV 导出超过 256 MiB 上限");
   const banks = new Map<string, Uint8Array>([["memory:default", options.soundfont]]);
@@ -141,17 +141,21 @@ export async function renderScoreWav(song: SongDocument, options: WavExportOptio
     await synth.start({ position: 0, speed: 100, loop: null, metronome: false, countIn: false, sampleRate });
     while (frames < musicFrames) {
       options.signal?.throwIfAborted();
-      append(synth.render(Math.min(4096, musicFrames - frames)), false);
+      const chunk = synth.render(Math.min(4096, musicFrames - frames));
+      append(chunk, false);
+      if (chunk.finished) break;
       if (Date.now() - lastYield >= 50) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         lastYield = Date.now();
       }
     }
-    while (frames < maxFrames && silenceFrames < sampleRate * AUDIO_EXPORT_DEFAULTS.silenceSeconds) {
+    const silenceLimit = Math.ceil(sampleRate * AUDIO_EXPORT_DEFAULTS.silenceSeconds);
+    while (frames < maxFrames && silenceFrames < silenceLimit) {
       options.signal?.throwIfAborted();
-      append(synth.renderTail(Math.min(4096, maxFrames - frames)), true);
+      append(synth.renderTail(Math.min(4096, maxFrames - frames, silenceLimit - silenceFrames)), true);
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+    options.signal?.throwIfAborted();
   } finally { synth.release(); }
   const ascii = (offset: number, text: string) => { for (let i = 0; i < text.length; i++) output[offset + i] = text.charCodeAt(i); };
   ascii(0, "RIFF"); view.setUint32(4, 36 + frames * 4, true); ascii(8, "WAVE"); ascii(12, "fmt ");

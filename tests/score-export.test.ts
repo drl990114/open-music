@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { IndependentSynthesizer } from "@local-score/engine/independent/synthesis";
 import { importGuitarPro } from "@local-score/importers/guitar-pro";
 import { exportScore, renderScoreWav } from "@local-score/score-tools/exporter";
 import { scoreFixture } from "./score-fixture";
@@ -18,6 +19,39 @@ it("exports current edits to GP, MIDI and lossless JSON without regenerating the
   expect(loaded.title).toBe("Latest revision");
   expect(loaded.parts[0].measures[0].voices[0].beats[0].notes[0].fret).toBe(9);
   expect(new TextDecoder().decode(exportScore(song, { format: "mid" }).bytes.slice(0, 4))).toBe("MThd");
+});
+
+it("encodes a short 3/32 measure without a rounding frame and stops silence at the exact threshold", async () => {
+  const soundfont = new Uint8Array(await readFile(new URL("../public/soundfont/freepats/Finger_Bass_YR.sf2", import.meta.url)));
+  const song = scoreFixture();
+  const part = song.parts[0];
+  part.automations!.tempo![0].bpm = 175;
+  part.measures = [{ signature: [3, 32], voices: [{ beats: [0, 1, 2].map(fret =>
+    ({ type: 32, duration: [1, 32], notes: [{ string: 0, fret }] })) }] }];
+  const render = (tailSeconds: number) => renderScoreWav(song, { soundfont, sampleRate: 22050, tailSeconds,
+    mix: [{ partId: 3, volume: 100, muted: true, solo: false }] });
+  const frames = (bytes: Uint8Array) => (bytes.length - 44) / 4;
+  expect(frames((await render(0)).bytes)).toBe(2835);
+  const tail = await render(1);
+  expect(frames(tail.bytes)).toBe(2835 + 11025);
+  expect(new DataView(tail.bytes.buffer).getUint32(40, true)).toBe(tail.bytes.length - 44);
+  expect(tail.warnings).toEqual([]);
+});
+
+it("honors cancellation during the final yield and releases the offline synthesizer", async () => {
+  const soundfont = new Uint8Array(await readFile(new URL("../public/soundfont/freepats/Finger_Bass_YR.sf2", import.meta.url)));
+  const controller = new AbortController();
+  const release = vi.spyOn(IndependentSynthesizer.prototype, "release");
+  const original = IndependentSynthesizer.prototype.renderTail;
+  const tail = vi.spyOn(IndependentSynthesizer.prototype, "renderTail").mockImplementationOnce(function (this: IndependentSynthesizer, frames) {
+    queueMicrotask(() => controller.abort());
+    return original.call(this, frames);
+  });
+  try {
+    await expect(renderScoreWav(scoreFixture(), { soundfont, signal: controller.signal, tailSeconds: 1 / 44100 }))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(release).toHaveBeenCalledOnce();
+  } finally { tail.mockRestore(); release.mockRestore(); }
 });
 
 it("renders real stereo PCM, honors mix and gain without normalization, and drains releases", async () => {
