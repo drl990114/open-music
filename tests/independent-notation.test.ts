@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { IndependentNotationRenderer } from "../packages/engine/src/independent/notation-renderer.ts";
 import {
+  contextSelectionRects,
   hitTestNotation,
   IndependentNotationView,
 } from "../packages/engine/src/independent/notation.ts";
@@ -200,6 +201,12 @@ describe("independent notation adapter", () => {
     const polyphonic = renderer.render({ ...input, song, revision: 1, scoreView: "full" });
     expect(new Set(polyphonic.beats.map((beat) => beat.selection.partId))).toEqual(new Set([7, 12]));
     expect(polyphonic.diagnostics.some((item) => item.code === "separate-voice-staves")).toBe(true);
+    const staffRects = contextSelectionRects(polyphonic, { partId: 12, startMeasure: 1, endMeasure: 1 });
+    const staves = polyphonic.beats.filter(beat => beat.selection.partId === 12 && beat.selection.measure === 1);
+    expect(staffRects.length).toBeGreaterThan(1);
+    expect(staves.every(beat => staffRects.some(rect =>
+      rect.y === beat.staff.y && rect.x <= beat.staff.x && rect.x + rect.width >= beat.staff.x + beat.staff.width,
+    ))).toBe(true);
     renderer.destroy();
   });
 
@@ -465,6 +472,40 @@ describe("independent notation adapter", () => {
     expect(song.parts[0].measures[0].voices[0].beats[0].notes[0].fret).toBe(0);
     renderer.destroy();
   });
+  it("ignores stale errors after a failed layout worker is replaced", async () => {
+    const dom = new JSDOM("<main><div></div></main>");
+    vi.stubGlobal("document", dom.window.document);
+    vi.stubGlobal("window", dom.window);
+    class LayoutWorker extends EventTarget {
+      postMessage = vi.fn();
+      terminate = vi.fn();
+    }
+    const first = new LayoutWorker(), retry = new LayoutWorker();
+    const workers = [first, retry];
+    const view = new IndependentNotationView({
+      container: document.querySelector("div")!, onContextSelection: vi.fn(), onSeek: vi.fn(),
+      createWorker: () => workers.shift() as unknown as Worker,
+    });
+    const render = () => view.render(fixture(), 7, { scale: 1, notation: "tab", revision: 0 });
+    try {
+      const failed = expect(render()).rejects.toThrow("排版 Worker 失败");
+      await vi.waitFor(() => expect(first.postMessage).toHaveBeenCalledOnce());
+      first.dispatchEvent(new Event("error"));
+      await failed;
+      const second = render().catch(error => error.message);
+      await vi.waitFor(() => expect(retry.postMessage).toHaveBeenCalledOnce());
+      first.dispatchEvent(new Event("error"));
+      expect(first.terminate).toHaveBeenCalledOnce();
+      expect(retry.terminate).not.toHaveBeenCalled();
+      const { id } = retry.postMessage.mock.calls[0][0];
+      retry.dispatchEvent(new MessageEvent("message", { data: { id, error: "retry response" } }));
+      expect(await second).toBe("retry response");
+    } finally {
+      view.destroy();
+      dom.window.close();
+    }
+    expect(retry.terminate).toHaveBeenCalledOnce();
+  });
   it("coalesces edits, transports every required patch and never publishes an older result", async () => {
     const dom = new JSDOM("<main><div></div></main>");
     vi.stubGlobal("document", dom.window.document);
@@ -576,7 +617,7 @@ describe("independent notation adapter", () => {
     worker.renderer.destroy();
     dom.window.close();
   });
-  it("retries an unchanged prefix's pending SVG after the document revision changes", async () => {
+  it.each(["stale SVG", "stale error"])("retries a pending prefix after a revision change and ignores its %s", async stale => {
     const dom = new JSDOM("<div></div>");
     vi.stubGlobal("document", dom.window.document);
     vi.stubGlobal("window", dom.window);
@@ -591,7 +632,7 @@ describe("independent notation adapter", () => {
       postMessage(message: (typeof this.messages)[number]) {
         this.messages.push(message);
       }
-      reply(index: number) {
+      reply(index: number, error?: string) {
         const message = this.messages[index];
         const result =
           message.type === "layout"
@@ -617,12 +658,14 @@ describe("independent notation adapter", () => {
               }
             : `<svg data-revision="${message.revision}"></svg>`;
         this.dispatchEvent(
-          new MessageEvent("message", { data: { id: message.id, result } }),
+          new MessageEvent("message", { data: { id: message.id, result, error } }),
         );
       }
     }
+    const onError = vi.fn();
     const worker = new FragmentWorker(),
       view = new IndependentNotationView({
+        onError,
         container: document.querySelector("div")!,
         onContextSelection: vi.fn(),
         onSeek: vi.fn(),
@@ -648,8 +691,9 @@ describe("independent notation adapter", () => {
     await vi.waitFor(() => expect(worker.messages).toHaveLength(3));
     worker.reply(2);
     await next;
-    worker.reply(1);
+    worker.reply(1, stale === "stale error" ? "expired request" : undefined);
     await vi.waitFor(() => expect(worker.messages).toHaveLength(4));
+    expect(onError).not.toHaveBeenCalled();
     expect(view.shadow.querySelector("svg")).toBeNull();
     worker.reply(3);
     await vi.waitFor(() =>
@@ -771,8 +815,31 @@ describe("independent notation adapter", () => {
     await vi.waitFor(() =>
       expect(view.shadow.querySelectorAll("svg")).toHaveLength(5),
     );
+    const selection = (measure: number) => ({ partId: 7, measure, voice: 0, beat: 0, string: 0 });
+    const loop = { start: selection(40), end: selection(80) };
+    view.moveCursor(selection(80), true, loop);
+    const clears = rows.map(row => vi.spyOn(row, "replaceChildren"));
+    const observer = new dom.window.MutationObserver(() => {});
+    observer.observe(view.shadow, { subtree: true, attributes: true, attributeFilter: ["style"] });
+    const clearCount = () => clears.reduce((sum, clear) => sum + clear.mock.calls.length, 0);
+    for (let frame = 0; frame < 10; frame++)
+      view.moveCursor(selection(80), true, { ...loop });
+    expect({ clears: clearCount(), styles: observer.takeRecords().length }).toEqual({ clears: 0, styles: 0 });
+    view.moveCursor({ ...selection(80), beat: 1 }, true, loop);
+    const changed = new Set(observer.takeRecords().map(record => record.target));
+    expect([...changed]).toEqual([view.shadow.querySelector("[data-cursor]")]);
+    expect(clearCount()).toBe(0);
+    observer.disconnect();
+    // The newly visible playback row survives a cursor change. Only hiding
+    // that row afterwards may evict its SVG.
+    const playing = rows.slice(3).find(row => row.querySelector("svg"))!;
+    notify([{ target: playing, isIntersecting: true }]);
     view.moveCursor(undefined);
+    expect(clearCount()).toBe(0);
+    notify([{ target: playing, isIntersecting: false }]);
+    expect(clearCount()).toBe(1);
     view.setContextSelection(undefined);
+    expect(clearCount()).toBe(2);
     expect(view.shadow.querySelectorAll("svg")).toHaveLength(3);
     view.destroy();
     expect(view.shadow.childNodes).toHaveLength(0);
@@ -781,6 +848,28 @@ describe("independent notation adapter", () => {
 });
 
 describe("score context drag selection", () => {
+  it("reuses measure geometry during a drag and rebuilds it when the layout changes", () => {
+    const renderer = new IndependentNotationRenderer();
+    const source = renderer.render({ song: fixture(48), partId: 7, width: 500, scale: 1, notation: "tab", revision: 0 });
+    let reads = 0;
+    const layout = { ...source, beats: source.beats.map(beat => ({
+      ...beat, get selection() { reads++; return beat.selection; },
+    })) };
+    const selection = { partId: 7, startMeasure: 3, endMeasure: 5 };
+    const original = contextSelectionRects(layout, selection);
+    expect(original.length).toBeGreaterThan(0);
+    reads = 0;
+    for (let endMeasure = 4; endMeasure < 14; endMeasure++) {
+      const range = { ...selection, endMeasure };
+      expect(contextSelectionRects(layout, range)).toEqual(contextSelectionRects(source, range));
+    }
+    expect(reads).toBe(0);
+    const moved = { ...layout, beats: layout.beats.map(beat => ({
+      ...beat, staff: { ...beat.staff, y: beat.staff.y + 40 },
+    })) };
+    expect(contextSelectionRects(moved, selection)).toEqual(original.map(rect => ({ ...rect, y: rect.y + 40 })));
+    renderer.destroy();
+  });
   async function setupSelection(enabled = true) {
     const dom = new JSDOM("<main><div></div></main>");
     vi.stubGlobal("document", dom.window.document); vi.stubGlobal("window", dom.window); vi.stubGlobal("Worker", undefined);
@@ -835,6 +924,48 @@ describe("score context drag selection", () => {
     pointer("pointermove", 7, 2);
     expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 2, endMeasure: 8 });
     pointer("pointerup", 7, 2);
+    close();
+  });
+
+  it("publishes only changed drag ranges and includes the release position between pointer moves", async () => {
+    const { selected, pointer, close } = await setupSelection();
+    pointer("pointerdown", 7, 8);
+    for (let i = 0; i < 10; i++) pointer("pointermove", 7, 4);
+    pointer("pointerup", 7, 2);
+    expect(selected.mock.calls.map(([range]) => range)).toEqual([
+      { partId: 7, startMeasure: 4, endMeasure: 8 },
+      { partId: 7, startMeasure: 2, endMeasure: 8 },
+    ]);
+    close();
+  });
+
+  it.each(["pointercancel", "lostpointercapture"])("restores the previous reverse range on %s", async type => {
+    const { dom, body, pointer, selected, seek, point, close } = await setupSelection();
+    pointer("pointerdown", 7, 8);
+    pointer("pointermove", 7, 4);
+    pointer("pointerup", 7, 4);
+    pointer("pointerdown", 7, 1);
+    pointer("pointermove", 7, 3);
+    pointer(type, 7, 3);
+    expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 4, endMeasure: 8 });
+    body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }));
+    expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 3, endMeasure: 8 }, { measure: 3 });
+    body.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, ...point(7, 2) }));
+    expect(seek).toHaveBeenCalledOnce();
+    close();
+  });
+
+  it("leaves modified and composing keys alone and clamps a padded track cursor to written bars", async () => {
+    const { dom, body, selected, view, close } = await setupSelection();
+    view.moveCursor({ partId: 7, measure: 22, voice: 0, beat: 0, string: 0 });
+    const extend = (options: KeyboardEventInit) => body.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true, cancelable: true, ...options }),
+    );
+    for (const option of [{ isComposing: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }])
+      expect(extend(option)).toBe(true);
+    expect(selected).not.toHaveBeenCalled();
+    expect(extend({})).toBe(false);
+    expect(selected).toHaveBeenLastCalledWith({ partId: 7, startMeasure: 10, endMeasure: 11 }, { measure: 10 });
     close();
   });
 

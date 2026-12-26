@@ -2,12 +2,14 @@ import { type ChangeSet, type ScoreSelection } from "../document.ts";
 import type { SongDocument } from "../model/score.ts";
 import type { ScoreContextSelection, ScoreTheme } from "../sdk-types.ts";
 import { PlaybackScroll } from "../core/playback-scroll.ts";
+import { contextSelectionRects, measureStaves, nearestMeasure } from "./notation-measures.ts";
 import type {
   IndependentNotationRenderer,
   NotationLayout,
   NotationBeatGeometry,
   NotationRenderRequest,
 } from "./notation-renderer.ts";
+export { contextSelectionRects };
 
 export interface SelectionFocus { measure: number }
 
@@ -70,10 +72,29 @@ function ensureFont(document: Document, url: string): Promise<void> {
 }
 const aborted = () => new DOMException("排版已取消", "AbortError");
 interface Slot {
+  id: string;
   element: HTMLDivElement;
   visible: boolean;
   mounted: boolean;
   requested: boolean;
+}
+interface FragmentRow {
+  slot: Slot;
+  top: number;
+  bottom: number;
+  maxBottom: number;
+}
+interface SelectionDrag {
+  pointerId: number;
+  x: number;
+  y: number;
+  clientX: number;
+  clientY: number;
+  anchor: ScoreSelection;
+  active: boolean;
+  previous?: ScoreContextSelection;
+  previousAnchor?: number;
+  previousFocus?: number;
 }
 interface Job {
   song: SongDocument;
@@ -102,6 +123,7 @@ export class IndependentNotationView {
   private playbackScroll: PlaybackScroll;
   private observer?: IntersectionObserver;
   private worker?: Worker;
+  private workerListeners?: AbortController;
   private direct?: IndependentNotationRenderer;
   private pending = new Map<
     number,
@@ -124,12 +146,15 @@ export class IndependentNotationView {
   private song?: SongDocument;
   private layout?: NotationLayout;
   private slots = new Map<string, Slot>();
+  private rows: FragmentRow[] = [];
+  private retained = new Set<Slot>();
+  private markers = new Map<HTMLElement, NotationBeatGeometry>();
   private geometry = new Map<string, NotationBeatGeometry>();
   private selection?: ScoreContextSelection;
   private paintedContext?: { layout: NotationLayout | undefined; key: string };
   private selectionAnchor?: number;
   private selectionFocus?: number;
-  private drag?: { pointerId: number; x: number; y: number; clientX: number; clientY: number; anchor: ScoreSelection; active: boolean };
+  private drag?: SelectionDrag;
   private suppressClick = false;
   private scrollFrame?: number;
 
@@ -200,9 +225,10 @@ export class IndependentNotationView {
             const slot = this.slots.get(
               (entry.target as HTMLElement).dataset.fragment!,
             );
-            if (slot) slot.visible = entry.isIntersecting;
+            if (!slot || slot.element !== entry.target) continue;
+            slot.visible = entry.isIntersecting;
+            this.syncMount(slot);
           }
-          this.refreshMounts();
         },
         { root: this.viewport, rootMargin: "500px 0px" },
       );
@@ -216,12 +242,15 @@ export class IndependentNotationView {
     if (this.disposed) throw new Error("谱面已销毁");
     if (!this.worker && !this.direct) {
       if (this.config.createWorker || typeof Worker !== "undefined") {
-        this.worker =
+        const worker =
           this.config.createWorker?.() ??
           new Worker(new URL("./notation-worker.ts", import.meta.url), {
             type: "module",
           });
-        this.worker.addEventListener(
+        this.worker = worker;
+        this.workerListeners = new AbortController();
+        const { signal } = this.workerListeners;
+        worker.addEventListener(
           "message",
           (
             event: MessageEvent<{
@@ -230,6 +259,7 @@ export class IndependentNotationView {
               error?: string;
             }>,
           ) => {
+            if (this.worker !== worker) return;
             const item = this.pending.get(event.data.id);
             if (!item) return;
             clearTimeout(item.timer);
@@ -237,10 +267,11 @@ export class IndependentNotationView {
             if (event.data.error) item.reject(new Error(event.data.error));
             else item.resolve(event.data.result);
           },
+          { signal },
         );
-        this.worker.addEventListener("error", () =>
-          this.failWorker(new Error("排版 Worker 失败")),
-        );
+        worker.addEventListener("error", () => {
+          if (this.worker === worker) this.failWorker(new Error("排版 Worker 失败"));
+        }, { signal });
       } else {
         const { IndependentNotationRenderer } =
           await import("./notation-renderer.ts");
@@ -269,6 +300,8 @@ export class IndependentNotationView {
     });
   }
   private failWorker(error: Error) {
+    this.workerListeners?.abort();
+    this.workerListeners = undefined;
     this.worker?.terminate();
     this.worker = undefined;
     this.sentSong = undefined;
@@ -394,6 +427,7 @@ export class IndependentNotationView {
           job.options.signal?.aborted
         )
           throw aborted();
+        if (this.song !== job.song) this.endDrag();
         this.song = job.song;
         this.show(layout);
         job.resolve({
@@ -430,14 +464,14 @@ export class IndependentNotationView {
         slot.element.remove();
         this.slots.delete(id);
       }
-    layout.fragments.forEach((fragment, index) => {
+    this.rows = layout.fragments.map((fragment, index) => {
       let slot = this.slots.get(fragment.id);
       if (!slot) {
         const element = document.createElement("div");
         element.className = "score-fragment";
         element.dataset.fragment = fragment.id;
-        element.dataset.line = String(index);
         slot = {
+          id: fragment.id,
           element,
           mounted: false,
           requested: false,
@@ -447,8 +481,18 @@ export class IndependentNotationView {
         this.body.insertBefore(element, this.selectionOverlay);
         this.observer?.observe(element);
       }
+      slot.element.dataset.line = String(index);
+      if (!this.observer) slot.visible = index < 4;
       slot.element.style.cssText = `position:absolute;left:${fragment.x}px;top:${fragment.y}px;width:${fragment.width}px;height:${fragment.height}px`;
-    });
+      return { slot, top: fragment.y, bottom: fragment.y + fragment.height, maxBottom: 0 };
+    }).sort((a, b) => a.top - b.top);
+    // Rows can overlap in multi-staff layouts. Prefix maxima let us skip
+    // every row wholly above a beat without assuming equal row heights.
+    let bottom = -Infinity;
+    for (const row of this.rows) {
+      bottom = Math.max(bottom, row.bottom);
+      row.maxBottom = bottom;
+    }
     if (anchor) {
       const next = this.geometry.get(key(anchor.selection));
       if (next)
@@ -457,62 +501,70 @@ export class IndependentNotationView {
         );
     }
     this.playbackScroll.resetTarget();
-    this.paint();
-    this.refreshMounts();
+    this.paint(true);
   }
-  private retained(id: string) {
-    const fragment = this.layout?.fragments.find((item) => item.id === id);
-    if (!fragment) return false;
-    const endpoints = this.selection ? [this.selection.startMeasure, this.selection.endMeasure].map(measure => ({ partId: this.selection!.partId, measure, voice: 0, beat: 0, string: 0 })) : [];
-    return [...endpoints, this.cursor].some((selection) => {
-      const beat = selection && this.geometry.get(key(selection));
-      return !!beat && beat.bounds.y < fragment.y + fragment.height && beat.bounds.y + beat.bounds.height > fragment.y;
-    });
+  private retainBeat(slots: Set<Slot>, beat?: NotationBeatGeometry) {
+    if (!beat) return;
+    const { y, height } = beat.bounds;
+    let low = 0, high = this.rows.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.rows[mid].maxBottom <= y) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < this.rows.length && this.rows[i].top < y + height; i++)
+      if (this.rows[i].bottom > y) slots.add(this.rows[i].slot);
   }
-
-  private refreshMounts() {
+  private updateRetained(reflow: boolean) {
+    const previous = this.retained;
+    this.retained = new Set();
+    this.retainBeat(this.retained, this.markers.get(this.playhead));
+    if (this.selection && this.layout) {
+      const { partId, startMeasure, endMeasure } = this.selection;
+      const measures = measureStaves(this.layout, partId);
+      for (const measure of [startMeasure, endMeasure])
+        for (const beat of measures[measure] ?? []) this.retainBeat(this.retained, beat);
+    }
+    if (reflow) {
+      for (const slot of this.slots.values()) this.syncMount(slot);
+    } else {
+      for (const slot of previous) if (!this.retained.has(slot)) this.syncMount(slot);
+      for (const slot of this.retained) if (!previous.has(slot)) this.syncMount(slot);
+    }
+  }
+  private syncMount(slot: Slot) {
     if (!this.layout || this.disposed) return;
-    for (const [id, slot] of this.slots) {
-      if (!slot.visible && !this.retained(id)) {
-        slot.element.replaceChildren();
-        slot.mounted = false;
-        continue;
+    if (!slot.visible && !this.retained.has(slot)) {
+      if (slot.mounted) slot.element.replaceChildren();
+      slot.mounted = false;
+      return;
+    }
+    if (slot.mounted || slot.requested) return;
+    slot.requested = true;
+    void this.loadFragment(slot, this.layout.revision);
+  }
+  private async loadFragment(slot: Slot, revision: number) {
+    const id = slot.id;
+    try {
+      const svg = await this.request({ type: "fragment", fragment: id, revision });
+      if (
+        this.disposed || this.layout?.revision !== revision ||
+        this.slots.get(id) !== slot || (!slot.visible && !this.retained.has(slot)) ||
+        typeof svg !== "string"
+      ) return;
+      // Trusted output of the pinned alphaTab renderer; user labels are escaped by its SVG backend.
+      slot.element.innerHTML = svg;
+      slot.mounted = true;
+    } catch (error) {
+      if (!this.disposed && this.layout?.revision === revision && this.slots.get(id) === slot)
+        this.config.onError?.(error instanceof Error ? error : new Error(String(error)));
+    } finally {
+      slot.requested = false;
+      if (!this.disposed && this.layout?.revision !== revision && this.slots.get(id) === slot) {
+        // An unchanged prefix can keep its ID across revisions. Retry only
+        // this pending row, and only if the new layout still needs it.
+        this.syncMount(slot);
       }
-      if (slot.mounted || slot.requested) continue;
-      slot.requested = true;
-      const revision = this.layout.revision;
-      void this.request({ type: "fragment", fragment: id, revision })
-        .then((svg) => {
-          slot.requested = false;
-          if (
-            !this.disposed &&
-            this.layout?.revision !== revision &&
-            this.slots.get(id) === slot
-          ) {
-            // An unchanged prefix can keep its fragment ID while its earlier SVG
-            // request is in flight. Retry against the newly accepted revision.
-            this.refreshMounts();
-            return;
-          }
-          if (
-            this.disposed ||
-            this.layout?.revision !== revision ||
-            this.slots.get(id) !== slot ||
-            (!slot.visible && !this.retained(id))
-          )
-            return;
-          if (typeof svg !== "string") return;
-          // Trusted output of the pinned alphaTab renderer; user labels are escaped by its SVG backend.
-          slot.element.innerHTML = svg;
-          slot.mounted = true;
-        })
-        .catch((error) => {
-          slot.requested = false;
-          if (!this.disposed)
-            this.config.onError?.(
-              error instanceof Error ? error : new Error(String(error)),
-            );
-        });
     }
   }
   setContextSelection(selection?: ScoreContextSelection, reveal: boolean | SelectionFocus = false) {
@@ -523,10 +575,9 @@ export class IndependentNotationView {
       this.selectionFocus = selection?.endMeasure;
     }
     this.paint();
-    this.refreshMounts();
     if (!selection || !reveal || this.drag?.active) return;
     const measure = reveal === true ? selection.startMeasure : reveal.measure;
-    const beat = this.layout?.beats.find(beat => beat.selection.partId === selection.partId && beat.selection.measure === measure);
+    const beat = this.layout && measureStaves(this.layout, selection.partId)[measure]?.[0];
     if (beat) this.reveal(beat);
   }
   private reveal(geometry: NotationBeatGeometry) {
@@ -548,8 +599,7 @@ export class IndependentNotationView {
     this.cursor = selection;
     this.loop = loop;
     this.paint();
-    this.refreshMounts();
-    const geometry = selection && this.geometry.get(key(selection));
+    const geometry = this.markers.get(this.playhead);
     const reveal = this.playbackScroll.shouldFollow(
       follow && !this.drag?.active,
       geometry?.staff.y,
@@ -565,9 +615,11 @@ export class IndependentNotationView {
     );
     if (reveal && geometry) this.reveal(geometry);
   }
-  private paint() {
+  private paint(reflow = false) {
+    let updateRows = reflow;
     const selectionKey = this.selection ? `${this.selection.partId}/${this.selection.startMeasure}/${this.selection.endMeasure}` : "";
     if (this.paintedContext?.layout !== this.layout || this.paintedContext?.key !== selectionKey) {
+      updateRows = true;
       this.paintedContext = { layout: this.layout, key: selectionKey };
       this.selectionOverlay.replaceChildren();
       this.selectionOverlay.style.display = this.selection ? "block" : "none";
@@ -584,10 +636,18 @@ export class IndependentNotationView {
       [this.loop?.end, this.loopEnd],
     ] as const) {
       const geometry = selection && this.geometry.get(key(selection));
-      if (!geometry) { element.style.display = "none"; continue; }
+      if (this.markers.get(element) === geometry) continue;
+      if (element === this.playhead) updateRows = true;
+      if (!geometry) {
+        this.markers.delete(element);
+        element.style.display = "none";
+        continue;
+      }
+      this.markers.set(element, geometry);
       const staff = geometry.system ?? geometry.staff;
       element.style.cssText = `display:block;left:${geometry.x}px;top:${staff.y - 5}px;width:2px;height:${staff.height + 10}px`;
     }
+    if (updateRows) this.updateRetained(reflow);
   }
   private localPoint(clientX: number, clientY: number) {
     const bounds = this.body.getBoundingClientRect();
@@ -606,7 +666,12 @@ export class IndependentNotationView {
     const candidate = hitTestNotation(this.layout, x, y);
     if (!candidate || !this.song.parts.find(part => part.partId === candidate.selection.partId)?.measures[candidate.selection.measure]) return;
     this.suppressClick = false;
-    this.drag = { pointerId: event.pointerId, x, y, clientX: event.clientX, clientY: event.clientY, anchor: candidate.selection, active: false };
+    this.suppressClick = false;
+    this.drag = {
+      pointerId: event.pointerId, x, y, clientX: event.clientX, clientY: event.clientY,
+      anchor: candidate.selection, active: false,
+      previous: this.selection, previousAnchor: this.selectionAnchor, previousFocus: this.selectionFocus,
+    };
     this.body.focus({ preventScroll: true });
     this.body.setPointerCapture?.(event.pointerId);
   };
@@ -615,20 +680,15 @@ export class IndependentNotationView {
     if (!drag || !this.layout || !this.song) return;
     const { x, y } = this.localPoint(drag.clientX, drag.clientY);
     const part = this.song.parts.find(part => part.partId === drag.anchor.partId)!;
-    // Lock to the starting part, then choose the closest source bar in music order.
-    const beats = this.layout.beats.filter(beat => beat.selection.partId === drag.anchor.partId && beat.selection.measure < part.measures.length);
-    const closest = beats.reduce<NotationBeatGeometry | undefined>((best, beat) => {
-      const dy = Math.max(beat.staff.y - y, 0, y - beat.staff.y - beat.staff.height);
-      const dx = Math.max(beat.staff.x - x, 0, x - beat.staff.x - beat.staff.width);
-      const bestDy = best ? Math.max(best.staff.y - y, 0, y - best.staff.y - best.staff.height) : Infinity;
-      const bestDx = best ? Math.max(best.staff.x - x, 0, x - best.staff.x - best.staff.width) : Infinity;
-      return dy * 1000 + dx < bestDy * 1000 + bestDx ? beat : best;
-    }, undefined);
-    if (!closest) return;
-    const anchor = drag.anchor.measure, focus = closest.selection.measure;
+    const focus = nearestMeasure(this.layout, part.partId, part.measures.length, x, y);
+    if (focus === undefined) return;
+    const anchor = drag.anchor.measure;
     this.selectionAnchor = anchor;
     this.selectionFocus = focus;
     const selection = { partId: part.partId, startMeasure: Math.min(anchor, focus), endMeasure: Math.max(anchor, focus) };
+    if (this.selection?.partId === selection.partId &&
+        this.selection.startMeasure === selection.startMeasure && this.selection.endMeasure === selection.endMeasure)
+      return;
     this.setContextSelection(selection);
     this.config.onContextSelection?.(selection);
   }
@@ -636,10 +696,12 @@ export class IndependentNotationView {
     const drag = this.drag;
     if (!drag || drag.pointerId !== event.pointerId) return;
     drag.clientX = event.clientX; drag.clientY = event.clientY;
-    const point = this.localPoint(event.clientX, event.clientY);
-    if (!drag.active && Math.hypot(point.x - drag.x, point.y - drag.y) < 5) return;
-    drag.active = true;
-    this.body.dataset.selecting = "true";
+    if (!drag.active) {
+      const point = this.localPoint(event.clientX, event.clientY);
+      if (Math.hypot(point.x - drag.x, point.y - drag.y) < 5) return;
+      drag.active = true;
+      this.body.dataset.selecting = "true";
+    }
     event.preventDefault();
     this.updateDrag();
     this.startAutoScroll();
@@ -667,32 +729,44 @@ export class IndependentNotationView {
   private endDrag(cancelled = false) {
     const drag = this.drag;
     if (!drag) return;
-    this.suppressClick = drag.active;
+    this.suppressClick = drag.active && !cancelled;
     this.drag = undefined;
     delete this.body.dataset.selecting;
     const window = this.body.ownerDocument.defaultView;
     if (this.scrollFrame !== undefined) window?.cancelAnimationFrame(this.scrollFrame);
     this.scrollFrame = undefined;
     if (this.body.hasPointerCapture?.(drag.pointerId)) this.body.releasePointerCapture(drag.pointerId);
-    if (cancelled && drag.active) { this.setContextSelection(undefined); this.config.onContextSelection?.(undefined); }
+    if (cancelled && drag.active) {
+      this.setContextSelection(drag.previous);
+      this.selectionAnchor = drag.previousAnchor;
+      this.selectionFocus = drag.previousFocus;
+      this.config.onContextSelection?.(drag.previous);
+    }
   }
   private pointerUp = (event: PointerEvent) => {
-    if (this.drag?.pointerId !== event.pointerId) return;
+    const drag = this.drag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.active && (event.clientX !== drag.clientX || event.clientY !== drag.clientY)) {
+      drag.clientX = event.clientX;
+      drag.clientY = event.clientY;
+      this.updateDrag();
+    }
     this.endDrag();
   };
   private pointerCancel = (event: PointerEvent) => {
     if (this.drag?.pointerId === event.pointerId) this.endDrag(true);
   };
   private keyDown = (event: KeyboardEvent) => {
-    if (this.config.contextSelection === false) return;
+    if (this.config.contextSelection === false || event.isComposing || event.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
       this.endDrag(); this.setContextSelection(undefined); this.config.onContextSelection?.(undefined); event.preventDefault(); return;
     }
-    if (!event.shiftKey || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-    const partId = this.selection?.partId ?? this.cursor?.partId ?? this.song?.parts[0]?.partId;
+    if (this.drag || !event.shiftKey || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+    const partId = this.selection?.partId ?? this.cursor?.partId ?? this.layout?.beats[0]?.selection.partId;
     const part = this.song?.parts.find(part => part.partId === partId);
     if (!part?.measures.length) return;
-    const anchor = this.selectionAnchor ?? this.cursor?.measure ?? 0;
+    const anchor = Math.min(part.measures.length - 1, this.selectionAnchor ?? this.cursor?.measure ?? 0);
     const focus = Math.max(0, Math.min(part.measures.length - 1, (this.selectionFocus ?? anchor) + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1)));
     const selection = { partId: part.partId, startMeasure: Math.min(anchor, focus), endMeasure: Math.max(anchor, focus) };
     // Keep the moving end visible even when the normalized range starts at the anchor.
@@ -726,6 +800,9 @@ export class IndependentNotationView {
     this.body.removeEventListener("lostpointercapture", this.pointerCancel);
     this.body.removeEventListener("keydown", this.keyDown);
     this.slots.clear();
+    this.retained.clear();
+    this.markers.clear();
+    this.rows = [];
     this.geometry.clear();
     this.shadow.replaceChildren();
   }
@@ -785,17 +862,4 @@ export function hitTestNotation(
       string: note?.selection.string ?? selection?.string ?? 0,
     },
   };
-}
-
-/** Merge selected source bar rectangles per staff line, including grand staves. */
-export function contextSelectionRects(layout: NotationLayout, selection: ScoreContextSelection) {
-  const rows = new Map<string, { x: number; y: number; width: number; height: number }>();
-  for (const beat of layout.beats) {
-    if (beat.selection.partId !== selection.partId || beat.selection.measure < selection.startMeasure || beat.selection.measure > selection.endMeasure) continue;
-    const rect = beat.staff, key = `${rect.y}/${rect.height}`;
-    const row = rows.get(key);
-    if (!row) rows.set(key, { ...rect });
-    else { const end = Math.max(row.x + row.width, rect.x + rect.width); row.x = Math.min(row.x, rect.x); row.width = end - row.x; }
-  }
-  return [...rows.values()].sort((a, b) => a.y - b.y || a.x - b.x);
 }

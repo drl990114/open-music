@@ -101,6 +101,33 @@ it("applies follow toggles before another audio position update", async () => {
   await Promise.all([off, on]);
 });
 
+it("resolves fixed loop endpoints once during cursor ticks and refreshes them on track or timeline changes", async () => {
+  const { player, audio, view } = setup();
+  const song = ensemble();
+  await player.load(song);
+  const ids = song.parts.map(part => part.partId);
+  let measure = 0;
+  audio.positionAt.mockImplementation((ms, partId) => ({
+    partId, measure, voice: 0, beat: ms === 100 ? 0 : 1, string: 0,
+  }));
+  audio.position = { cursor: 250, loopStart: 100, loopEnd: 800 };
+  audio.positionAt.mockClear();
+  for (let tick = 0; tick < 10; tick++) {
+    audio.cursor = 250 + tick;
+    audio.dispatchEvent(new Event("position"));
+  }
+  expect(audio.positionAt).toHaveBeenCalledTimes(12);
+  expect(view.moveCursor.mock.lastCall![2].start).toMatchObject({ partId: ids[0], measure: 0 });
+  await player.configure({ visibleTrackIds: [ids[1]] });
+  expect(view.moveCursor.mock.lastCall![2].end).toMatchObject({ partId: ids[1] });
+  measure = 1;
+  audio.dispatchEvent(new Event("change"));
+  expect(view.moveCursor.mock.lastCall![2].start).toMatchObject({ partId: ids[1], measure });
+  audio.position.loopEnd = audio.position.loopStart = 0;
+  audio.dispatchEvent(new Event("position"));
+  expect(view.moveCursor.mock.lastCall![2]).toBeUndefined();
+});
+
 it("a superseded layout reply cannot replace current geometry or document", async () => {
   const { player, view } = setup();
   let resolve!: (value: { lineCount: number; diagnostics: [] }) => void;

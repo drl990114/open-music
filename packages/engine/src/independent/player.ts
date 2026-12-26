@@ -141,17 +141,15 @@ export function createIndependentScorePlayer(
       report(error);
     },
   });
-  const position = () => {
-    if (disposed) return;
-    const cursorTrack = scoreView === "full" ? fullTrackIds[0] ?? trackId : trackId;
+  const resolveCursor = (cursorTrack: number) => {
+    const song = editor?.song;
+    const part = scoreView === "full" ? song?.parts.find(part => part.partId === cursorTrack) : undefined;
+    const longest = part && song?.parts.reduce((longest, candidate) =>
+      candidate.measures.length > longest.measures.length ? candidate : longest,
+    );
     const positionAt = (milliseconds: number) => {
       const selection = audio.positionAt(milliseconds, cursorTrack);
-      if (scoreView !== "full" || !editor) return selection;
-      const part = editor.song.parts.find((part) => part.partId === cursorTrack)!;
-      const longest = editor.song.parts.reduce((longest, candidate) =>
-        candidate.measures.length > longest.measures.length ? candidate : longest,
-      );
-      if (longest.measures.length <= part.measures.length) return selection;
+      if (!part || !longest || longest.measures.length <= part.measures.length) return selection;
       const timeline = audio.positionAt(milliseconds, longest.partId);
       // alphaTab pads shorter parts with display-only empty bars. Anchor the
       // playhead to those bars after this part's last source measure as well.
@@ -159,15 +157,26 @@ export function createIndependentScorePlayer(
         ? { ...timeline, partId: cursorTrack, voice: 0, beat: 0, string: 0 }
         : selection;
     };
+    const { loopStart, loopEnd } = audio.position;
+    return {
+      cursorTrack, song, scoreView, loopStart, loopEnd, positionAt,
+      loop: loopEnd > loopStart ? { start: positionAt(loopStart), end: positionAt(loopEnd) } : undefined,
+    };
+  };
+  let cursor: ReturnType<typeof resolveCursor> | undefined;
+  const position = (tick = false) => {
+    if (disposed) return;
+    const cursorTrack = scoreView === "full" ? fullTrackIds[0] ?? trackId : trackId;
+    // Only continuous ticks reuse endpoints. A state or layout notification
+    // can replace the timeline even if the loop times did not change.
+    if (!tick || !cursor || cursor.cursorTrack !== cursorTrack ||
+        cursor.song !== editor?.song || cursor.scoreView !== scoreView ||
+        cursor.loopStart !== audio.position.loopStart || cursor.loopEnd !== audio.position.loopEnd)
+      cursor = resolveCursor(cursorTrack);
     view.moveCursor(
-      positionAt(audio.cursor),
+      cursor.positionAt(audio.cursor),
       audio.playing && follow,
-      audio.position.loopEnd > audio.position.loopStart
-        ? {
-            start: positionAt(audio.position.loopStart),
-            end: positionAt(audio.position.loopEnd),
-          }
-        : undefined,
+      cursor.loop,
     );
     events.emit("position", {
       milliseconds: audio.cursor,
@@ -183,7 +192,7 @@ export function createIndependentScorePlayer(
     },
     { signal: listeners.signal },
   );
-  audio.addEventListener("position", position, { signal: listeners.signal });
+  audio.addEventListener("position", () => position(true), { signal: listeners.signal });
   audio.addEventListener(
     "error",
     (event) => report((event as CustomEvent<Error>).detail),
