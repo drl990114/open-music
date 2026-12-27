@@ -164,6 +164,52 @@ it('previews dragging, ignores other pointers, seeks once on release and lets Es
   expect(document.activeElement).toBe(control);
 });
 
+it('handles Escape when the native slider leaves focus on the page during a drag', async () => {
+  audio.currentTime = 8;
+  await playOffscreen();
+  host.tabIndex = -1;
+  host.focus();
+  await pointer('pointerdown');
+  await move(75);
+  const escape = (options: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...options });
+    document.activeElement!.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  for (const options of [{ isComposing: true }, { keyCode: 229 }, { metaKey: true }]) {
+    expect(escape(options)).toBe(false);
+  }
+  expect(progress().valueAsNumber).toBe(75);
+  await act(() => { expect(escape()).toBe(true); });
+  await move(87);
+  await pointer('pointerup');
+  expect(progress().valueAsNumber).toBe(8);
+  expect(audio.currentTime).toBe(8);
+  expect(escape()).toBe(false);
+});
+
+it('commits the first drag after keyboard seeking even when WebKit focuses a parent on mousedown', async () => {
+  await playOffscreen();
+  host.tabIndex = -1;
+  progress().focus();
+  await key('ArrowRight');
+  expect(audio.currentTime).toBe(5);
+  await pointer('pointerdown');
+  await move(11);
+  await act(() => host.focus());
+  await move(52);
+  expect(audio.currentTime).toBe(5);
+  await pointer('pointerup');
+  expect(audio.currentTime).toBe(52);
+
+  progress().focus();
+  await pointer('pointerdown');
+  await move(81);
+  await act(() => control.focus());
+  await pointer('pointerup');
+  expect(audio.currentTime).toBe(52);
+});
+
 it('keeps the current position, controls and focus available to retry a rejected resume', async () => {
   audio.currentTime = 14;
   await playOffscreen();

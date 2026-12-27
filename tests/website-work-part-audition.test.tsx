@@ -62,12 +62,12 @@ it.each(['en', 'zh-CN'] as const)('focuses a 7/8 bar in %s without autoplay or a
     expect(second!.getAttribute('aria-pressed')).toBe('true');
     expect(play.textContent).toContain('26');
     expect(play.getAttribute('aria-keyshortcuts')).toBe('L');
-    second!.focus();
+    expect(document.activeElement).toBe(second);
     for (const option of [{ keyCode: 229 }, { ctrlKey: true }, { metaKey: true }, { isComposing: true }, { repeat: true }]) {
       await act(async () => second!.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, ...option })));
     }
     expect(fetchAudio).not.toHaveBeenCalled();
-    await act(async () => second!.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true })));
+    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true })));
     expect(document.activeElement).toBe(second);
     expect(current()).toBe('26');
     expect(start).toHaveBeenCalledTimes(3);

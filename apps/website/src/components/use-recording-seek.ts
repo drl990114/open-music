@@ -19,7 +19,7 @@ interface SeekOptions {
 }
 
 export function useRecordingSeek({ audio, currentTime, duration, enabled = true, locale, title, onTime }: SeekOptions) {
-  const drag = useRef<{ pointerId: number; media: HTMLAudioElement; duration: number } | null>(null);
+  const drag = useRef<{ pointerId: number; media: HTMLAudioElement; duration: number; input: HTMLInputElement } | null>(null);
   const canceledPointer = useRef<number | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [seekFailed, setSeekFailed] = useState(false);
@@ -48,9 +48,29 @@ export function useRecordingSeek({ audio, currentTime, duration, enabled = true,
   }, [cancel]);
 
   useEffect(() => {
-    if (!dragging) return;
+    if (!dragging || !drag.current) return;
+    // During native range drags WebKit may focus an ancestor (or the page).
+    // Let the thumb keep tracking, but cancel if another control takes focus.
+    const { input } = drag.current;
+    function onFocus(event: FocusEvent) {
+      if (event.target instanceof Node && !event.target.contains(input)) cancel();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || !drag.current || event.defaultPrevented || event.isComposing ||
+        event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!(event.target instanceof Node) || !event.target.contains(input)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
     window.addEventListener('blur', cancel);
-    return () => window.removeEventListener('blur', cancel);
+    window.addEventListener('focusin', onFocus);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('focusin', onFocus);
+      window.removeEventListener('keydown', onKey, true);
+    };
   }, [cancel, dragging]);
 
   function seek(seconds: number) {
@@ -75,7 +95,7 @@ export function useRecordingSeek({ audio, currentTime, duration, enabled = true,
       if (!canSeek || !media || !event.isPrimary || event.button !== 0 || drag.current) return;
       canceledPointer.current = null;
       // Native thumb capture keeps subsequent pointer movement working in WebKit.
-      drag.current = { pointerId: event.pointerId, media, duration };
+      drag.current = { pointerId: event.pointerId, media, duration, input: event.currentTarget };
       setPreview(media.currentTime);
     },
     onPointerUp(event) {
@@ -90,14 +110,8 @@ export function useRecordingSeek({ audio, currentTime, duration, enabled = true,
     onPointerCancel: endDrag,
     onLostPointerCapture: endDrag,
     onFocus() { if (!drag.current) canceledPointer.current = null; },
-    onBlur: cancel,
     onKeyDown(event) {
       if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === 'Escape' && drag.current) {
-        event.preventDefault();
-        event.stopPropagation();
-        return cancel();
-      }
       const { key } = event;
       const seconds = seekSeconds[key];
       if (key !== 'Home' && key !== 'End' && seconds === undefined) return;

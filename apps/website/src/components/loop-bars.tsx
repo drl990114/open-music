@@ -48,7 +48,11 @@ export function LoopBars({ first, selected, playing, locale, onChange, idPrefix 
       aria-current={playing === number ? 'step' : undefined}
       data-loop-bar={number} data-playing-bar={playing === number || undefined}
       aria-pressed={active} aria-label={label} aria-description={active ? reset : undefined}
-      title={active ? reset : label} onClick={() => onChange(active ? undefined : index)}>{number}</Button>;
+      title={active ? reset : label} onClick={event => {
+        // WebKit can activate a button from the score label without focusing it.
+        event.currentTarget.focus({ preventScroll: true });
+        onChange(active ? undefined : index);
+      }}>{number}</Button>;
   };
   return <span className={styles.bars} role={interactive ? 'group' : undefined}
     aria-label={interactive ? (zh ? '选择循环小节' : 'Choose a bar to loop') : undefined}
