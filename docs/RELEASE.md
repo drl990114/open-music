@@ -35,7 +35,9 @@ git push origin v0.1.1
 
 Release job 等待全部构建成功，先创建 draft、上传所有文件并复查完整性，最后才公开。失败保留 draft，重新运行可补齐；已公开完整版本直接保留，不用本次重新构建的字节覆盖。已公开但缺失资产的版本需要明确处理，工作流不会静默删除或改写。只有发布 job 有 `contents: write` 权限；其余 job 为只读。第三方 Actions 固定到已核实的 commit。
 
-实录音源由 `npm ci` 自动从仓库分片恢复。完整 SF3 和许可随 `public → resources/assets` 分发，分片留在源码仓库。发布源码需要包含音源分片、manifest 和许可证。安装包排除早期可选音源的存档目录与旧试听文件。SQLite 保持生产依赖、原生预编译文件与 ASAR 解包，workspace TypeScript 源码由 Electron Vite 内联。
+实录音源由 `npm ci` 自动从仓库分片恢复。完整 SF3 和许可随 `public → resources/assets` 分发，分片留在源码仓库。发布源码需要包含音源分片、manifest 和许可证。安装包排除早期可选音源的存档目录与旧试听文件。
+
+每个平台的 `files` 都显式包含 `out/**/*` 和 `package.json`。electron-builder 26 会分别处理全局和平台文件规则，平台里只写排除项可能把整个仓库纳入安装包。SQLite 保留当前目标对应的一个预编译文件并解包到 `app.asar.unpacked`，Linux 的 AppImage 和 DEB 使用 glibc 版本。Electron 仅保留英文和简体中文，macOS 使用 `en`、`zh_CN`，Windows 和 Linux 使用 `en-US`、`zh-CN`。
 
 根包的 `dependencies` 只声明安装后需要从磁盘加载的模块，目前是 `better-sqlite3` 和 `electron-updater`。桌面源码依赖在 `apps/desktop/package.json` 声明，由 Electron Vite 打入应用。各工作区负责声明自身使用的依赖，例如 SQLite 检查点所需的 LangChain 包由 `packages/music-generation-node` 声明。新增外置模块时需要同步更新桌面工作区的 `peerDependencies`。
 
@@ -43,7 +45,7 @@ Release job 等待全部构建成功，先创建 draft、上传所有文件并�
 
 发布任务在每个原生 runner 上将应用复制到仓库外的临时目录，使用独立的用户目录和作品库。任一检查失败会停止该平台的产物归档。
 
-- 检查 `app.asar` 内的必需依赖及 peer 依赖，核对字体、图标、音源和预备拍采样。
+- 检查 `app.asar` 内的必需依赖及 peer 依赖，核对 SQLite 原生文件、Electron 语言包、字体、图标、音源和预备拍采样。
 - 用应用自带的 Electron 在 Node 模式下加载桌面服务，模拟主进程消息，检查初始化和作品库读取。打开示范曲并发起作曲，在模型和作曲模块加载完成、请求凭据时主动中止，确认没有写入任务后关闭服务。随后用 Playwright 启动实际应用，验证桌面窗口能通过预加载脚本读取作品库并显示示范曲乐谱。Linux 使用 Xvfb。
 - 通过安装包中的 `openmusic` 启动器运行 `doctor --json`、`skill-path`、`status` 和 MIDI 导出，核对版本、`skills/open-music` 文件和生成服务的 SQLite 数据库。测试使用临时任务记录，无需模型密钥。
 

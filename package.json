@@ -82,9 +82,9 @@
     "directories": {
       "output": "release"
     },
-    "files": [
-      "out/**/*",
-      "package.json"
+    "electronLanguages": [
+      "en-US",
+      "zh-CN"
     ],
     "afterPack": "./scripts/package-cli.mjs",
     "asarUnpack": [
@@ -121,6 +121,16 @@
     ],
     "mac": {
       "icon": "build/openmusic.icns",
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!**/node_modules/better-sqlite3/{build,deps,src}{,/**/*}",
+        "!**/node_modules/better-sqlite3/prebuilds/!(darwin-${arch}.node)"
+      ],
+      "electronLanguages": [
+        "en",
+        "zh_CN"
+      ],
       "target": [
         "dmg",
         "zip"
@@ -129,11 +139,23 @@
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "win": {
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!**/node_modules/better-sqlite3/{build,deps,src}{,/**/*}",
+        "!**/node_modules/better-sqlite3/prebuilds/!(win32-${arch}.node)"
+      ],
       "target": [
         "nsis"
       ]
     },
     "linux": {
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!**/node_modules/better-sqlite3/{build,deps,src}{,/**/*}",
+        "!**/node_modules/better-sqlite3/prebuilds/!(linux-${arch}.node)"
+      ],
       "target": [
         "AppImage",
         "deb"

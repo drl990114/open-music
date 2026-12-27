@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { checkArchiveDependencies } from './packaged-dependencies.ts';
+import { checkArchiveDependencies, checkPackagedRuntime } from './packaged-dependencies.ts';
 import { checkPackagedDesktop, checkPlayerAssets } from './check-packaged-desktop.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -30,6 +30,7 @@ try {
     recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE,
   });
   checkArchiveDependencies(join(resources, 'app.asar'), dependencies);
+  checkPackagedRuntime(resources);
   await checkPlayerAssets(resources);
 
   // Isolate the application's managed CLI launcher, project library and caches.

@@ -1,6 +1,7 @@
 import { extractFile, listPackage } from '@electron/asar';
-import { deepStrictEqual } from 'node:assert';
-import { posix } from 'node:path';
+import { deepStrictEqual, ok } from 'node:assert';
+import { readdirSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -66,4 +67,27 @@ export function checkArchiveDependencies(archive: string, hostDependencies: Reco
   checkRuntimeDependencies(packages, 'archive');
   // A stale or stripped manifest can otherwise hide a missing external dependency.
   deepStrictEqual(packages.get('')?.dependencies, hostDependencies, 'Packaged dependencies differ from the desktop host');
+}
+
+// Release jobs run on the target OS and architecture. Verify the relocated files
+// before launching, since a working app can still contain every foreign binary.
+export function checkPackagedRuntime(resources: string, platform = process.platform, arch = process.arch) {
+  const sqlite = join(resources, 'app.asar.unpacked', 'node_modules', 'better-sqlite3');
+  const prebuilds = join(sqlite, 'prebuilds');
+  const binary = `${platform}-${arch}.node`;
+  deepStrictEqual(readdirSync(prebuilds), [binary], 'Unexpected SQLite prebuilds');
+  deepStrictEqual(readdirSync(sqlite).filter(dir => ['build', 'deps', 'src'].includes(dir)), [], 'SQLite build files included');
+
+  const mac = platform === 'darwin';
+  const locales = mac
+    ? join(resources, '..', 'Frameworks', 'Electron Framework.framework', 'Resources')
+    : join(resources, '..', 'locales');
+  const expected = mac ? ['en.lproj', 'zh_CN.lproj'] : ['en-US.pak', 'zh-CN.pak'];
+  const actual = readdirSync(locales).filter(file => file.endsWith(mac ? '.lproj' : '.pak')).sort();
+  deepStrictEqual(actual, expected, 'Unexpected Electron locales');
+  for (const file of expected) {
+    const path = mac ? join(locales, file, 'locale.pak') : join(locales, file);
+    const stat = statSync(path);
+    ok(stat.isFile() && stat.size > 0, `Missing or empty Electron language pack: ${path}`);
+  }
 }
