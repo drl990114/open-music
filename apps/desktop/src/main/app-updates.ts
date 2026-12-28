@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AppUpdater, UpdateInfo } from 'electron-updater';
 import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
 import type { AppUpdateState } from '../shared/contracts';
+import { type Sparkle, newerStableVersion } from './sparkle';
 import { safeError } from './security';
 
 export type UpdateBackend = Pick<AppUpdater, 'on' | 'removeListener' | 'autoDownload' | 'autoInstallOnAppQuit' | 'channel' | 'allowPrerelease' | 'allowDowngrade' | 'fullChangelog' | 'checkForUpdates' | 'downloadUpdate' | 'quitAndInstall'>;
@@ -21,6 +22,7 @@ interface UpdateOptions {
   platform: string;
   linuxPackage?: LinuxUpdatePackage;
   portable?: boolean;
+  sparkle?: Sparkle;
   configuration?: unknown;
   loadUpdater(): Promise<UpdateBackend>;
   emit(state: AppUpdateState): void;
@@ -29,7 +31,7 @@ interface UpdateOptions {
   openExternal(url: string): Promise<void>;
 }
 
-export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'packaged' | 'platform' | 'linuxPackage' | 'portable' | 'configuration'>): AppUpdateState {
+export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'packaged' | 'platform' | 'linuxPackage' | 'portable' | 'configuration' | 'sparkle'>): AppUpdateState {
   const base = { currentVersion: options.currentVersion, revision: 0 };
   if (!options.packaged) return { ...base, phase: 'disabled', mode: 'disabled', reason: 'development' };
   const config = options.configuration;
@@ -39,10 +41,14 @@ export function updatePolicy(options: Pick<UpdateOptions, 'currentVersion' | 'pa
     return { ...base, phase: 'disabled', mode: 'disabled', reason: 'unconfigured' };
   const releasesUrl = `https://github.com/${config.repository}/releases/latest`;
   const common = { ...base, releasesUrl, phase: 'idle' as const };
-  if (options.platform === 'darwin' && (!('macSigned' in config) || config.macSigned !== true))
-    return { ...common, mode: 'manual', reason: 'unsigned-mac' };
   if ((options.platform === 'linux' && !options.linuxPackage) || options.portable || !['darwin', 'win32', 'linux'].includes(options.platform))
     return { ...common, mode: 'manual', reason: 'unsupported-package' };
+  if (options.platform === 'darwin') {
+    if (options.sparkle) return { ...common, mode: 'automatic', backgroundDownload: true };
+    if ('sparkleFeed' in config) return { ...common, mode: 'manual', reason: 'unsupported-package' };
+    if (!('macSigned' in config) || config.macSigned !== true)
+      return { ...common, mode: 'manual', reason: 'unsigned-mac' };
+  }
   return { ...common, mode: 'automatic' };
 }
 
@@ -64,7 +70,14 @@ export class AppUpdates {
   private started = false;
   private timer?: ReturnType<typeof setTimeout>;
   private listeners: Array<() => void> = [];
-  constructor(private readonly options: UpdateOptions) { this.state = updatePolicy(options); }
+  private readonly sparkle?: Sparkle;
+  constructor(private readonly options: UpdateOptions) {
+    this.state = updatePolicy(options);
+    if (this.state.backgroundDownload && options.sparkle) {
+      this.sparkle = options.sparkle;
+      this.sparkle.setEventHandler(event => this.onSparkleEvent(event));
+    }
+  }
   getState(): AppUpdateState { return { ...this.state, ...(this.state.progress ? { progress: { ...this.state.progress } } : {}) }; }
   private change(change: Partial<AppUpdateState>) {
     if (this.disposed) return;
@@ -73,8 +86,34 @@ export class AppUpdates {
   }
   private fail(error: unknown) {
     const installing = this.state.phase === 'installing';
+    if (this.sparkle) this.downloaded = false;
     this.change({ phase: this.downloaded ? 'downloaded' : 'error', error: safeError(error) });
     if (installing) this.options.installationFailed();
+  }
+  private onSparkleEvent(event: import('electron-sparkle-updater').SparkleBridgeEvent) {
+    if (this.disposed) return;
+    const { phase, availableVersion, currentVersion } = this.state;
+    if (event.type === 'error') return this.fail(new Error(event.message || 'Sparkle update failed'));
+    if (phase !== 'checking' && phase !== 'downloading') return;
+    if (event.type === 'update-not-available') {
+      this.change({ phase: 'not-available', availableVersion: undefined, releaseNotes: undefined, progress: undefined });
+    } else if (event.type === 'download-progress' && phase === 'downloading') {
+      // Extraction follows download. Do not reset the progress bar to zero.
+      const percent = event.phase === 'apply' ? 100 : Math.floor(Math.min(100, Math.max(0, event.percent ?? 0)));
+      if (percent !== this.state.progress?.percent || event.fallback)
+        this.change({ progress: { percent, transferred: event.transferred ?? 0, total: event.total ?? 0, bytesPerSecond: 0 } });
+    } else if (event.type === 'update-available' || event.type === 'update-downloaded') {
+      // A resumed Sparkle install can report readiness without a fresh download.
+      const version = event.version || (phase === 'downloading' ? availableVersion : undefined);
+      if (!version || !newerStableVersion(version, currentVersion) || (phase === 'downloading' && version !== availableVersion)) {
+        this.sparkle?.discardDownloadedUpdate();
+        return this.fail(new Error('Unexpected Sparkle update version'));
+      }
+      this.downloaded = event.type === 'update-downloaded';
+      this.change({ phase: this.downloaded ? 'downloaded' : 'downloading', availableVersion: version,
+        releaseNotes: event.releaseNotes?.trim() || (availableVersion === version ? this.state.releaseNotes : undefined),
+        progress: undefined, error: undefined });
+    }
   }
   private backend(): Promise<UpdateBackend> {
     if (this.updater) return Promise.resolve(this.updater);
@@ -119,10 +158,16 @@ export class AppUpdates {
   }
   check(): Promise<AppUpdateState> {
     if (this.checking) return this.checking;
-    if (this.disposed || this.state.mode === 'disabled' || this.downloading || this.installing || this.downloaded) return Promise.resolve(this.getState());
+    if (this.disposed || this.state.mode === 'disabled' || this.downloading || this.installing || this.downloaded ||
+        this.state.phase === 'checking' || this.state.phase === 'downloading') return Promise.resolve(this.getState());
     this.change({ phase: 'checking', error: undefined });
     this.checking = Promise.resolve().then(async () => {
+      if (this.disposed) return this.getState();
       try {
+        if (this.sparkle) {
+          this.sparkle.checkForUpdates();
+          return this.getState();
+        }
         const updater = await this.backend();
         const result = await updater.checkForUpdates();
         if (!result && this.state.phase === 'checking') throw new Error('This installation cannot check for updates.');
@@ -132,6 +177,7 @@ export class AppUpdates {
     return this.checking;
   }
   download(expectedVersion?: string): Promise<AppUpdateState> {
+    if (this.sparkle) return Promise.resolve(this.getState());
     if (expectedVersion !== undefined && expectedVersion !== this.state.availableVersion) return Promise.resolve(this.getState());
     if (this.downloading) return this.downloading;
     if (this.disposed || this.state.mode !== 'automatic' || this.checking || this.installing || this.downloaded || !this.state.availableVersion || !['available', 'error'].includes(this.state.phase)) return Promise.resolve(this.getState());
@@ -146,11 +192,18 @@ export class AppUpdates {
   install(): Promise<AppUpdateState> {
     if (this.installing) return this.installing;
     if (this.disposed || this.state.mode !== 'automatic' || !this.downloaded || this.state.phase !== 'downloaded') return Promise.resolve(this.getState());
+    const version = this.state.availableVersion;
     this.installing = Promise.resolve().then(async () => {
+      if (this.disposed || !this.downloaded) return this.getState();
       try {
         await this.options.install(() => {
+          // An installer error may have invalidated the staged update while saving.
+          // Throw so requestQuit restores the backend instead of checking a new version.
+          if (this.disposed || !this.downloaded || this.state.phase !== 'downloaded' || this.state.availableVersion !== version)
+            throw new Error(this.state.error ?? 'The update is no longer ready.');
           this.change({ phase: 'installing', error: undefined });
-          this.updater!.quitAndInstall(false, true);
+          if (this.sparkle) this.sparkle.installUpdateNow();
+          else this.updater!.quitAndInstall(false, true);
         });
       } catch (error) { this.fail(error); }
       return this.getState();
@@ -178,6 +231,7 @@ export class AppUpdates {
   }
   dispose() {
     this.disposed = true;
+    this.sparkle?.setEventHandler(null);
     if (this.timer) clearTimeout(this.timer);
     for (const remove of this.listeners) remove();
     this.listeners = [];

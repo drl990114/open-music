@@ -27,6 +27,7 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
       sha: ${{ steps.version.outputs.sha }}
       update_repository: ${{ steps.version.outputs.update_repository || vars.UPDATE_REPOSITORY }}
+      sparkle_public_key: ${{ steps.version.outputs.sparkle_public_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +45,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           UPDATE_REPOSITORY: ${{ vars.UPDATE_REPOSITORY }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
 
   quality:
     needs: version
@@ -80,6 +82,7 @@ jobs:
       RELEASE_PLATFORM: ${{ matrix.platform }}
       RELEASE_ARCH: ${{ matrix.arch }}
       UPDATE_REPOSITORY: ${{ needs.version.outputs.update_repository }}
+      SPARKLE_PUBLIC_KEY: ${{ matrix.platform == 'mac' && needs.version.outputs.sparkle_public_key || '' }}
       BUILDER_CONFIG: .cache/openmusic-builder.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +96,9 @@ jobs:
           cache: npm
       - name: Install dependencies and restore bundled soundfonts
         run: npm ci
+      - name: Prepare Sparkle for this Mac architecture
+        if: env.SPARKLE_PUBLIC_KEY != ''
+        run: npm run sparkle:prepare -- --arch "$RELEASE_ARCH"
       - name: Prepare repository metadata and signing mode
         run: node scripts/release.mjs prepare
         env:
@@ -157,6 +163,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.version.outputs.tag }}
       UPDATE_REPOSITORY: ${{ needs.version.outputs.update_repository }}
+      SPARKLE_PUBLIC_KEY: ${{ needs.version.outputs.sparkle_public_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,6 +193,11 @@ jobs:
         run: node scripts/release.mjs collect
         env:
           RELEASE_DIR: release-downloads
+      - name: Sign stable macOS update archives and appcasts
+        if: env.SPARKLE_PUBLIC_KEY != '' && env.UPDATE_REPOSITORY != '' && needs.version.outputs.prerelease == 'false'
+        run: node scripts/release.mjs sign-sparkle
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
       - name: Upload a complete draft, then publish
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -213,6 +225,7 @@ jobs:
               github: releaseGithub, sourceGithub: github,
               repository: { owner, repo }, sourceRepository: context.repo,
               updateRepository: process.env.UPDATE_REPOSITORY || undefined,
+              sparklePublicKey: process.env.SPARKLE_PUBLIC_KEY || undefined,
               commitNotes: crossRepository ? undefined : await readFile('release-changes.md', 'utf8'),
               updateNotes: process.env.UPDATE_REPOSITORY ? await readReleaseNotes('CHANGELOG.md', process.env.RELEASE_VERSION) : undefined,
               tag: process.env.RELEASE_TAG,

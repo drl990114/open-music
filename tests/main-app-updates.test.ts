@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppUpdates, detectLinuxUpdatePackage, updatePolicy, type UpdateBackend } from '../apps/desktop/src/main/app-updates';
+import type { Sparkle } from '../apps/desktop/src/main/sparkle';
 import type { AppUpdateState } from '../apps/desktop/src/shared/contracts';
 
 const configuration = { repository: 'example/releases', macSigned: true };
@@ -42,7 +43,7 @@ describe('update policy', () => {
       h.service.dispose();
     }
   });
-  it('enables installation only for signed macOS, NSIS, AppImage, and Debian packages', () => {
+  it('without Sparkle, enables installation only for signed macOS, NSIS, AppImage, and Debian packages', () => {
     expect(updatePolicy({ ...policy, platform: 'darwin' }).mode).toBe('automatic');
     expect(updatePolicy({ ...policy, platform: 'darwin', configuration: { repository: 'example/releases', macSigned: false } })).toMatchObject({ mode: 'manual', reason: 'unsigned-mac' });
     expect(updatePolicy({ ...policy, platform: 'linux' })).toMatchObject({ mode: 'manual', reason: 'unsupported-package' });
@@ -74,6 +75,141 @@ describe('update policy', () => {
     await h.service.download(); await h.service.install(); await h.service.openRelease('1.1.0');
     expect(h.backend.downloadUpdate).not.toHaveBeenCalled(); expect(h.install).not.toHaveBeenCalled();
     expect(h.openExternal).toHaveBeenLastCalledWith('https://github.com/example/releases/releases/tag/v1.1.0');
+  });
+});
+
+const sparkleConfig = { repository: configuration.repository, macSigned: false, sparkleFeed: 'https://github.com/example/releases/releases/latest/download/appcast-arm64.xml' };
+function sparkleBridge() {
+  return {
+    setEventHandler: vi.fn<Sparkle['setEventHandler']>(), checkForUpdates: vi.fn(),
+    installUpdateNow: vi.fn(), discardDownloadedUpdate: vi.fn(),
+  };
+}
+function sparkleHarness(currentVersion = policy.currentVersion) {
+  const sparkle = sparkleBridge();
+  const h = harness({ platform: 'darwin', currentVersion, configuration: sparkleConfig, sparkle });
+  return { ...h, sparkle, send: sparkle.setEventHandler.mock.calls[0][0]! };
+}
+
+describe('macOS Sparkle updates', () => {
+  it('runs one background download, limits progress updates, and waits for an explicit saved restart', async () => {
+    const h = sparkleHarness('1.9.0');
+    const check = h.service.check();
+    expect(h.service.check()).toBe(check);
+    expect(await check).toMatchObject({ phase: 'checking', mode: 'automatic', backgroundDownload: true });
+    await h.service.check();
+    h.send({ type: 'update-available', version: '1.10.0', releaseNotes: '  New sounds  ' });
+    expect(h.service.getState()).toMatchObject({ phase: 'downloading', availableVersion: '1.10.0', releaseNotes: 'New sounds' });
+    await h.service.check(); await h.service.download(); await h.service.install();
+    expect(h.install).not.toHaveBeenCalled();
+    h.send({ type: 'download-progress', percent: 32.1, transferred: 321, total: 1000 });
+    const progress = h.service.getState();
+    expect(progress.progress).toMatchObject({ percent: 32, transferred: 321, total: 1000 });
+    h.send({ type: 'download-progress', percent: 32.8, transferred: 328, total: 1000 });
+    expect(h.service.getState().revision).toBe(progress.revision);
+    h.send({ type: 'download-progress', phase: 'apply', percent: 3 });
+    expect(h.service.getState().progress?.percent).toBe(100);
+    h.send({ type: 'update-downloaded' });
+    h.send({ type: 'download-progress', percent: 45 });
+    expect(await h.service.check()).toMatchObject({ phase: 'downloaded', availableVersion: '1.10.0', releaseNotes: 'New sounds', progress: undefined });
+    expect(h.sparkle.checkForUpdates).toHaveBeenCalledOnce();
+    expect(h.loadUpdater).not.toHaveBeenCalled();
+    expect(h.install).not.toHaveBeenCalled();
+
+    h.install.mockResolvedValueOnce(false);
+    expect((await h.service.install()).phase).toBe('downloaded');
+    const save = deferred<void>();
+    h.install.mockImplementationOnce(async action => { await save.promise; action(); return true; });
+    const installing = h.service.install();
+    expect(h.service.install()).toBe(installing);
+    await Promise.resolve();
+    expect(h.sparkle.installUpdateNow).not.toHaveBeenCalled();
+    save.resolve();
+    expect((await installing).phase).toBe('installing');
+    expect(h.sparkle.installUpdateNow).toHaveBeenCalledOnce();
+    expect(h.backend.quitAndInstall).not.toHaveBeenCalled();
+    h.send({ type: 'error', message: 'Installation denied' });
+    expect(h.failed).toHaveBeenCalledOnce();
+    expect(h.service.getState()).toMatchObject({ phase: 'error', error: 'Installation denied' });
+  });
+  it('rejects late readiness after an error, rechecks, and restores a staged update without downloading again', async () => {
+    const h = sparkleHarness();
+    await h.service.check();
+    h.send({ type: 'update-available', version: '1.1.0', releaseNotes: 'Old notes' });
+    h.send({ type: 'error', message: 'Invalid signature' });
+    h.send({ type: 'update-downloaded', version: '1.1.0' });
+    expect(await h.service.install()).toMatchObject({ phase: 'error', error: 'Invalid signature' });
+    expect(h.install).not.toHaveBeenCalled();
+    await h.service.check();
+    h.send({ type: 'update-not-available' });
+    expect(h.service.getState()).toMatchObject({ phase: 'not-available', error: undefined, availableVersion: undefined, releaseNotes: undefined });
+    await h.service.check();
+    h.send({ type: 'update-downloaded', version: '1.2.0' });
+    expect(h.service.getState()).toMatchObject({ phase: 'downloaded', availableVersion: '1.2.0', releaseNotes: undefined });
+    expect(h.sparkle.checkForUpdates).toHaveBeenCalledTimes(3);
+    expect(h.sparkle.installUpdateNow).not.toHaveBeenCalled();
+    await h.service.install();
+    expect(h.sparkle.installUpdateNow).toHaveBeenCalledOnce();
+  });
+  it.each(['0.99.99', '1.0.0', '1.1.0-beta.1', '1.02.0', '1.2.0/other', undefined])('discards invalid or stale staged version %s', async version => {
+    const h = sparkleHarness();
+    await h.service.check();
+    h.send({ type: 'update-downloaded', version });
+    expect(h.sparkle.discardDownloadedUpdate).toHaveBeenCalledOnce();
+    expect((await h.service.install()).phase).toBe('error');
+    expect(h.install).not.toHaveBeenCalled();
+  });
+  it('discards a download whose version changed since the offer', async () => {
+    const h = sparkleHarness();
+    await h.service.check();
+    h.send({ type: 'update-available', version: '1.1.0' });
+    h.send({ type: 'update-downloaded', version: '1.2.0' });
+    expect(h.sparkle.discardDownloadedUpdate).toHaveBeenCalledOnce();
+    expect((await h.service.install()).phase).toBe('error');
+    expect(h.sparkle.installUpdateNow).not.toHaveBeenCalled();
+  });
+  it('never hands off an invalidated update while the editor is saving', async () => {
+    const h = sparkleHarness();
+    await h.service.check();
+    h.send({ type: 'update-downloaded', version: '1.1.0' });
+    const save = deferred<void>();
+    h.install.mockImplementationOnce(async action => { await save.promise; action(); return true; });
+    const installing = h.service.install();
+    await Promise.resolve();
+    expect(h.install).toHaveBeenCalledOnce();
+    h.send({ type: 'error', message: 'Staged update unavailable' });
+    save.resolve();
+    expect((await installing).phase).toBe('error');
+    expect(h.sparkle.installUpdateNow).not.toHaveBeenCalled();
+  });
+  it('detaches the bridge, ignores queued events and cancels a pending check on disposal', async () => {
+    const h = sparkleHarness();
+    const checking = h.service.check();
+    h.service.dispose();
+    expect(h.sparkle.setEventHandler).toHaveBeenLastCalledWith(null);
+    await checking;
+    h.send({ type: 'update-downloaded', version: '1.1.0' });
+    await h.service.check(); await h.service.install();
+    expect(h.sparkle.checkForUpdates).not.toHaveBeenCalled();
+    expect(h.install).not.toHaveBeenCalled();
+    expect(h.emit).toHaveBeenCalledOnce();
+  });
+  it('retains the manual release link if the bridge is unavailable, even in a signed build', async () => {
+    const h = harness({ platform: 'darwin', configuration: { ...sparkleConfig, macSigned: true } });
+    expect(await h.service.check()).toMatchObject({ phase: 'available', mode: 'manual', reason: 'unsupported-package' });
+    await h.service.download(); await h.service.install(); await h.service.openRelease();
+    expect(h.openExternal).toHaveBeenCalledWith('https://github.com/example/releases/releases/tag/v1.1.0');
+    expect(h.backend.downloadUpdate).not.toHaveBeenCalled();
+    expect(h.install).not.toHaveBeenCalled();
+  });
+  it.each(['linux', 'win32'])('leaves %s on its existing updater', async platform => {
+    const sparkle = sparkleBridge();
+    const h = harness({ platform, linuxPackage: 'deb', configuration: sparkleConfig, sparkle });
+    expect((await h.service.check()).phase).toBe('available');
+    await h.service.download(); await h.service.install();
+    expect(h.backend.quitAndInstall).toHaveBeenCalledOnce();
+    expect(sparkle.setEventHandler).not.toHaveBeenCalled();
+    expect(sparkle.checkForUpdates).not.toHaveBeenCalled();
   });
 });
 

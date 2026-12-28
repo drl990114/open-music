@@ -18,6 +18,7 @@ import { exportDestination, exportDialogOptions, saveArtifactCopy, saveWavWithCr
 import { defaultProjectsDirectory, readSettings, SettingsStore } from './settings';
 import { ProjectFileOperations, trashProjectDirectory } from './project-files';
 import { AppUpdates, detectLinuxUpdatePackage } from './app-updates';
+import { startSparkle } from './sparkle';
 import { configureDevelopmentDataRoot } from './dev-data-root';
 import { installCliLauncher } from './cli-launcher';
 import { applicationMenu } from './application-menu';
@@ -292,7 +293,9 @@ async function bootstrap() {
     : undefined;
   updates = new AppUpdates({
     currentVersion: app.getVersion(), packaged: app.isPackaged, platform: process.platform,
-    linuxPackage, portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
+    linuxPackage, portable: temporaryMacApp || !!process.env.PORTABLE_EXECUTABLE_DIR,
+    sparkle: process.platform === 'darwin' && !temporaryMacApp && manifest?.openMusicUpdates?.sparkleFeed
+      ? startSparkle(manifest.openMusicUpdates.sparkleFeed) : undefined,
     configuration: manifest?.openMusicUpdates,
     loadUpdater: async () => {
       const updater = (await import('electron-updater')).default;

@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expectedReleaseAssets, parseReleaseTag, updateManifestName, validateUpdateManifest } from './release.mjs';
+import { sparkleFeedName, verifySparkleFeed } from './sparkle-feed.mjs';
 
 const checksumName = 'SHA256SUMS';
 const notesStart = '<!-- openmusic-downloads:start -->';
@@ -80,7 +81,7 @@ function validateRemoteAssets(assets, files, { complete = false, compareLocal = 
   if (complete && seen.size !== files.size) throw new Error('Release is incomplete: one or more expected installers or SHA256SUMS are missing.');
 }
 
-function releaseNotes(tag, signing, updates, changes) {
+function releaseNotes(tag, signing, updates, changes, sparkle) {
   const macStatus = !signing.mac
     ? 'macOS builds are ad-hoc signed, without a Developer ID certificate or Apple notarization. Gatekeeper may block these downloads.'
     : signing.macNotarized
@@ -89,6 +90,11 @@ function releaseNotes(tag, signing, updates, changes) {
   const windowsStatus = signing.windows
     ? 'Windows builds are certificate signed. SmartScreen reputation warnings may still appear.'
     : 'Windows builds are not code signed. Windows or SmartScreen may warn or block installation.';
+  const updateStatus = sparkle
+    ? 'macOS uses Sparkle to verify and install signed updates. If your previous Mac version only supports manual updates, install this version manually once. Windows and Linux continue to use electron-updater.'
+    : updates
+      ? 'This release includes electron-updater metadata for in-app updates. Mac builds without Developer ID signing use manual downloads.'
+      : 'This release provides manual downloads.';
   return `${notesStart}
 ${changes}
 
@@ -99,7 +105,7 @@ ${changes}
 - **Windows x64:** choose the \`win-x64-setup.exe\` installer.
 - **Linux x64:** choose the \`linux-x86_64.AppImage\` portable app or \`linux-amd64.deb\` Debian/Ubuntu package.
 
-All installers include version \`${tag.slice(1)}\`. ${updates ? 'This release includes electron-updater metadata for in-app updates. macOS automatic installation requires Developer ID signing; unsigned macOS builds use manual downloads.' : 'This release provides manual downloads; it does not configure an in-app updater.'}
+All installers include version \`${tag.slice(1)}\`. ${updateStatus}
 
 ## Signing
 
@@ -123,7 +129,7 @@ function withReleaseNotes(body, notes) {
 }
 
 /** All remote mutations are confined to a draft; a failed upload remains resumable. */
-export async function publishRelease({ github, sourceGithub = github, repository, sourceRepository = repository, updateRepository, commitNotes, updateNotes, tag, version, prerelease, sha, assetsDirectory, signing = {} }) {
+export async function publishRelease({ github, sourceGithub = github, repository, sourceRepository = repository, updateRepository, commitNotes, updateNotes, tag, version, prerelease, sha, assetsDirectory, signing = {}, sparklePublicKey }) {
   const identity = parseReleaseTag(tag);
   if (identity.version !== version || identity.prerelease !== prerelease)
     throw new Error('Release tag, version and prerelease flag must agree.');
@@ -143,7 +149,8 @@ export async function publishRelease({ github, sourceGithub = github, repository
   const signingStatus = { mac: false, windows: false, macNotarized: false, ...signing };
   if (Object.values(signingStatus).some(value => typeof value !== 'boolean')) throw new Error('Signing flags must be boolean.');
   if (signingStatus.macNotarized && !signingStatus.mac) throw new Error('macOS notarization requires Developer ID signing.');
-  const files = await validateAssets(assetsDirectory, expectedReleaseAssets(tag, undefined, !!updateRepository));
+  const sparkle = !!updateRepository && !prerelease && !!sparklePublicKey;
+  const files = await validateAssets(assetsDirectory, expectedReleaseAssets(tag, undefined, !!updateRepository, sparkle));
   if (updateRepository) {
     for (const platform of ['mac', 'win', 'linux']) {
       const manifest = await validateUpdateManifest({ tag, platform,
@@ -153,10 +160,19 @@ export async function publishRelease({ github, sourceGithub = github, repository
       if (manifest.releaseNotes !== updateNotes) throw new Error(`${platform} update notes do not match CHANGELOG.md for ${version}.`);
     }
   }
+  if (sparkle) {
+    for (const arch of ['arm64', 'x64']) {
+      await verifySparkleFeed({
+        tag, arch, repository: updateRepository, publicKey: sparklePublicKey, releaseNotes: updateNotes,
+        archivePath: join(assetsDirectory, `OpenMusic-${version}-mac-${arch}.zip`),
+        outputPath: join(assetsDirectory, sparkleFeedName(arch)),
+      });
+    }
+  }
   const repos = github.rest.repos;
   const sourceMarker = `<!-- openmusic-source:${sourceRepository.owner}/${sourceRepository.repo}@${sha} -->`;
   const changes = crossRepository ? `## What's Changed\n\n${updateNotes.trim()}` : commitNotes.trim();
-  const notes = releaseNotes(tag, signingStatus, !!updateRepository, changes).replace(notesEnd, `${crossRepository ? `${sourceMarker}\n` : ''}${notesEnd}`);
+  const notes = releaseNotes(tag, signingStatus, !!updateRepository, changes, sparkle).replace(notesEnd, `${crossRepository ? `${sourceMarker}\n` : ''}${notesEnd}`);
   const verifyTag = async () => {
     const { data } = await sourceGithub.rest.repos.getCommit({ ...sourceRepository, ref: `refs/tags/${tag}` });
     if (data.sha !== sha) throw new Error(`Release tag ${tag} points to a different commit than ${sha}.`);
@@ -204,7 +220,8 @@ export async function publishRelease({ github, sourceGithub = github, repository
       await repos.deleteReleaseAsset({ ...repository, asset_id: existing.id });
       assertDraft((await repos.getRelease(parameters)).data);
     }
-    await repos.uploadReleaseAsset({ ...parameters, name, data, headers: { 'content-type': 'application/octet-stream', 'content-length': data.length } });
+    const contentType = name.endsWith('.xml') ? 'application/xml' : 'application/octet-stream';
+    await repos.uploadReleaseAsset({ ...parameters, name, data, headers: { 'content-type': contentType, 'content-length': data.length } });
   }
   validateRemoteAssets(await allPages(repos.listReleaseAssets, parameters), files, { complete: true, compareLocal: true });
   await verifyTag();

@@ -132,6 +132,7 @@ export interface RunInput {
 export interface AppSettings { projectsDirectory: string; projectsDirectoryError?: string; theme: 'system' | 'light' | 'dark'; language: 'zh-CN' | 'en' }
 export interface AppWindowState { platform: 'darwin' | 'win32' | 'linux' | 'other'; focused: boolean; fullScreen: boolean; maximized: boolean }
 export interface AppUpdateState {
+  backgroundDownload?: boolean;
   phase: 'disabled' | 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'installing' | 'error';
   currentVersion: string;
   availableVersion?: string;

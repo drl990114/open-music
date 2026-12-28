@@ -116,6 +116,54 @@ it.each([
   expect(document.querySelector('.om-update-toast')).toBeNull();
 });
 
+it('downloads in the background without interrupting editing and offers one explicit restart when ready', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  const { invoke } = bridge();
+  const onOpen = vi.fn();
+  await act(async () => root.render(<><UpdateNotice t={t} onOpen={onOpen} /><UpdateToast t={t} onOpenUpdates={onOpen} /></>));
+  const update = { backgroundDownload: true, availableVersion: '0.3.1', releaseNotes: '### Improvements' };
+  await emit({ backgroundDownload: true, phase: 'checking', revision: 1 });
+  for (const revision of [2, 3]) {
+    await emit({ ...update, phase: 'downloading', revision, progress: { percent: revision * 10, total: 100, transferred: revision * 10, bytesPerSecond: 10 } });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(document.querySelector('.om-update-toast')).toBeNull();
+    expect(button('Downloading update')).toBeDefined();
+  }
+  for (const revision of [4, 5]) {
+    await emit({ ...update, phase: 'downloaded', revision });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(document.querySelectorAll('.om-update-toast')).toHaveLength(1);
+  }
+  expect(document.querySelector('.om-update-toast')?.textContent).toContain('Update ready');
+  expect(button('View release notes')).toBeDefined();
+  expect(invoke.mock.calls).toEqual([['updates.getState', undefined]]);
+  await click('Save and restart to update');
+  expect(invoke.mock.calls).toEqual([['updates.getState', undefined], ['updates.install', undefined]]);
+  expect(onOpen).not.toHaveBeenCalled();
+  await act(async () => vi.advanceTimersByTimeAsync(32));
+  await emit({ ...update, phase: 'downloaded', revision: 6 });
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  expect(document.querySelector('.om-update-toast')).toBeNull();
+  await click('Update ready');
+  expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it('only offers a new check and manual fallback when background download fails', async () => {
+  const { invoke } = bridge();
+  await act(async () => root.render(<UpdateSettings t={t} />));
+  const update = { backgroundDownload: true, availableVersion: '0.3.1', releaseNotes: '### Improvements' };
+  await emit({ ...update, phase: 'available', revision: 1 });
+  expect(button('Download update')).toBeUndefined();
+  await emit({ ...update, phase: 'error', revision: 2, error: 'Invalid update signature' });
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('Invalid update signature');
+  expect([...container.querySelectorAll('button')].map(node => node.textContent)).toEqual(['Check for updates', 'Open releases page']);
+  await click('Check for updates');
+  expect(invoke.mock.calls).toEqual([['updates.getState', undefined], ['updates.check', undefined]]);
+  await emit({ ...update, phase: 'downloaded', revision: 3 });
+  expect(button('Save and restart to update')).toBeDefined();
+  expect(button('View release notes')).toBeDefined();
+});
+
 it('runs check, download and explicit install without blocking the settings close handshake', async () => {
   const installation = deferred<AppUpdateState>();
   const { invoke } = bridge(method => {

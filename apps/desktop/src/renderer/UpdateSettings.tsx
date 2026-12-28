@@ -45,7 +45,7 @@ export function UpdateSettings({ t }: { t: Translate }) {
   const phase = state?.phase;
   const busy = !!pending || phase === 'checking' || phase === 'downloading' || phase === 'installing';
   const canCheck = state?.mode !== 'disabled' && phase !== 'downloaded' && phase !== 'installing';
-  const canDownload = state?.mode === 'automatic' && !!state.availableVersion && (phase === 'available' || phase === 'error');
+  const canDownload = state?.mode === 'automatic' && !state.backgroundDownload && !!state.availableVersion && (phase === 'available' || phase === 'error');
   const percent = Math.max(0, Math.min(100, state?.progress?.percent ?? 0));
   return <section className="om-general-settings" aria-label={t('应用更新', 'App updates')}>
     <header className="om-settings-section-heading"><span className="om-settings-section-icon"><RefreshCw size={18} /></span><div><h3>{t('应用更新', 'App updates')}</h3><p>{state ? `OpenMusic ${state.currentVersion}` : 'OpenMusic'}</p></div></header>
@@ -59,7 +59,7 @@ export function UpdateSettings({ t }: { t: Translate }) {
       {canCheck ? <Button disabled={busy} onClick={() => void run(state ? 'updates.check' : 'updates.getState')}>{phase === 'checking' ? <LoaderCircle size={15} className="om-spin" /> : <RefreshCw size={15} />}{t('检查更新', 'Check for updates')}</Button> : null}
       {canDownload ? <Button tone="primary" disabled={busy} onClick={() => void run('updates.download')}><Download size={15} />{t('下载更新', 'Download update')}</Button> : null}
       {state?.mode === 'automatic' && phase === 'downloaded' ? <Button tone="primary" disabled={busy} onClick={() => void run('updates.install')}><RefreshCw size={15} />{t('保存并重启更新', 'Save and restart to update')}</Button> : null}
-      {state?.availableVersion && state.releaseNotes ? <ReleaseNotesAction key={state.availableVersion} version={state.availableVersion} notes={state.releaseNotes} t={t} /> : null}
+      {state?.availableVersion && state.releaseNotes && !(state.backgroundDownload && phase === 'error') ? <ReleaseNotesAction key={state.availableVersion} version={state.availableVersion} notes={state.releaseNotes} t={t} /> : null}
       {state?.releasesUrl ? <Button tone="ghost" disabled={!!pending || phase === 'installing'} onClick={() => void run('updates.openRelease')}><ExternalLink size={15} />{t('打开发布页面', 'Open releases page')}</Button> : null}
     </div>
   </section>;
@@ -68,6 +68,9 @@ export function UpdateSettings({ t }: { t: Translate }) {
 export function UpdateNotice({ t, onOpen }: { t: Translate; onOpen: () => void }) {
   const { state } = useAppUpdates();
   if (!state?.availableVersion || !['available', 'downloading', 'downloaded', 'error'].includes(state.phase)) return null;
-  const label = state.phase === 'downloaded' ? t('更新已就绪', 'Update ready') : t('发现新版本', 'Update available');
+  const label = state.phase === 'downloaded' ? t('更新已就绪', 'Update ready')
+    : state.backgroundDownload && state.phase === 'downloading' ? t('正在下载更新', 'Downloading update')
+    : state.backgroundDownload && state.phase === 'error' ? t('更新未完成', 'Update incomplete')
+    : t('发现新版本', 'Update available');
   return <Button tone="ghost" className="om-nav-item" title={`${label} · ${state.availableVersion}`} aria-label={`${label} ${state.availableVersion}`} onClick={onOpen}><Download size={17} /><span className="om-sidebar-label">{label}</span></Button>;
 }

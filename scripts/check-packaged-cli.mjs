@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
+import { extractFile } from '@electron/asar';
 import { checkArchiveDependencies, checkPackagedRuntime } from './packaged-dependencies.ts';
 import { checkPackagedDesktop, checkPlayerAssets } from './check-packaged-desktop.mjs';
+import { sparkleFeedName } from './sparkle-feed.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const { build, version, dependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -31,6 +33,22 @@ try {
   });
   checkArchiveDependencies(join(resources, 'app.asar'), dependencies);
   checkPackagedRuntime(resources);
+  const expectSparkle = process.platform === 'darwin' && !!process.env.SPARKLE_PUBLIC_KEY;
+  if (expectSparkle) {
+    const contents = join(app, 'Contents');
+    const feed = `https://github.com/${process.env.UPDATE_REPOSITORY}/releases/latest/download/${sparkleFeedName(process.arch)}`;
+    const manifest = JSON.parse(extractFile(join(resources, 'app.asar'), 'package.json').toString('utf8'));
+    const info = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(contents, 'Info.plist')], { encoding: 'utf8' }));
+    assert.equal(info.CFBundleVersion, version);
+    assert.equal(info.SUPublicEDKey, process.env.SPARKLE_PUBLIC_KEY);
+    assert.equal(info.SUFeedURL, feed);
+    assert.equal(info.SURequireSignedFeed, true);
+    assert.equal(info.SUVerifyUpdateBeforeExtraction, true);
+    assert.equal(manifest.openMusicUpdates?.sparkleFeed, feed);
+    assert.ok(statSync(join(contents, 'Frameworks/Sparkle.framework/Sparkle')).isFile());
+    assert.ok(statSync(join(resources, 'app.asar.unpacked/node_modules/electron-sparkle-updater/native/build/Release/sparkle_bridge.node')).isFile());
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+  }
   await checkPlayerAssets(resources);
 
   // Isolate the application's managed CLI launcher, project library and caches.
@@ -47,7 +65,7 @@ try {
   execFileSync(executablePath, [probe, resources], {
     cwd: temporary, env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 30_000, stdio: 'inherit',
   });
-  await checkPackagedDesktop({ executablePath, cwd: temporary, env, version });
+  await checkPackagedDesktop({ executablePath, cwd: temporary, env, version, expectSparkle });
 
   const cwd = join(temporary, 'score project');
   mkdirSync(cwd);

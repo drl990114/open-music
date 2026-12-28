@@ -51,7 +51,7 @@ Release job 等待全部构建成功，先创建 draft、上传所有文件并�
 
 ## GitHub Releases 应用内更新
 
-使用现有 `electron-builder 26` 与 `electron-updater 6` 的 GitHub provider。GitHub 托管安装包和更新清单，无需自建更新 API；不要把 Release 网页 URL 当作 `setFeedURL`，也不要自行抓取网页或覆盖应用文件。
+Windows 和 Linux 使用 `electron-updater 6` 的 GitHub provider。macOS 可启用 Sparkle。GitHub 托管安装包和更新清单，无需自建更新 API；不要把 Release 网页 URL 当作 `setFeedURL`，也不要自行抓取网页或覆盖应用文件。
 
 OpenMusic 默认从 `drl990114/open-music` 的 GitHub Releases 检查更新。需要使用独立更新仓库时，在源码仓库的 Settings → Secrets and variables → Actions 配置以下值。
 
@@ -60,7 +60,7 @@ OpenMusic 默认从 `drl990114/open-music` 的 GitHub Releases 检查更新。�
 | Variable `UPDATE_REPOSITORY` | 指定公开更新仓库，格式 `owner/repository`。留空时，公开源码仓库使用自身，私有或内部仓库保留手动发布。 |
 | Secret `UPDATE_RELEASE_TOKEN` | 仅当更新仓库与源码仓库不同时需要；令牌对目标仓库有 Contents read/write 权限。源码读取继续使用源仓库 `GITHUB_TOKEN`。 |
 
-私有源码仓库应另建一个仅存发布产物的 **public** 仓库并初始化 README，使默认分支已有提交。不要为了客户端更新把访问令牌打包进应用。发布脚本会核实目标仓库公开；客户端只包含更新仓库地址及 macOS 签名能力标记。跨仓库目标 tag 可由 GitHub 在目标默认分支创建，它与私有源码 commit 不相同；草稿正文记录源仓库和 commit，上传前后都重新核实源码 tag。已有目标 Release 若不匹配源 commit，会停止而不是替换。
+私有源码仓库应另建一个仅存发布产物的 **public** 仓库并初始化 README，使默认分支已有提交。不要为了客户端更新把访问令牌打包进应用。发布脚本会核实目标仓库公开；客户端只包含公开的更新地址、平台能力标记和可选的 Sparkle 公钥。跨仓库目标 tag 可由 GitHub 在目标默认分支创建，它与私有源码 commit 不相同；草稿正文记录源仓库和 commit，上传前后都重新核实源码 tag。已有目标 Release 若不匹配源 commit，会停止而不是替换。
 
 CI 继续使用 `electron-builder --publish never`，此参数只禁止 builder 上传。配置 provider 后，builder 仍生成应用内 `app-update.yml` 和发布用清单；原有集中上传 draft → 检查完整性 → 公开的步骤负责发布全部文件。稳定版包括：
 
@@ -72,11 +72,37 @@ CI 继续使用 `electron-builder --publish never`，此参数只禁止 builder 
 
 两个 macOS job 会生成同名 `latest-mac.yml`，收集脚本验证版本、目标文件名、SHA-512 和文件大小后合并 `files[]`，保留 arm64/x64 两套安装包。其他重复文件、缺失清单或差分文件、错误版本或校验和均阻止公开。`vX.Y.Z-beta.1` / `rc.1` 使用 `beta*.yml` / `rc*.yml` 并发布为 Prerelease，不写稳定版 `latest*.yml`。当前客户端统一检查稳定版 `latest` 通道，不接收预发布或降级；预览版也可以发现后续更高版本的正式发布。
 
-Windows NSIS、Linux AppImage 和官方 Debian 包支持应用内下载安装。Debian 安装时由系统包管理器确认权限。macOS 自动安装需要 Developer ID 签名的应用和对应架构的 ZIP。仅使用 ad-hoc 签名的 Mac 会提示新版本，用户从发布页下载安装。每次启动时，主窗口加载后立即在后台检查更新，随后每四小时检查一次。发现新版本时，右下角通知可打开更新日志、下载更新或前往该版本的发布页。用户也可以在设置中主动检查、下载并选择保存后重启。重启前先保存作品和草稿，再停止后台任务。保存失败或用户取消时会保留当前会话。
+Windows NSIS、Linux AppImage 和官方 Debian 包支持应用内下载安装。Debian 安装时由系统包管理器确认权限。未启用 Sparkle 时，macOS 继续使用原有更新策略，Developer ID 版可以应用内更新，临时签名版打开发布页手动安装。每次启动时，主窗口加载后立即在后台检查更新，随后每四小时检查一次。发现新版本时，右下角通知可打开更新日志、下载更新或前往该版本的发布页。用户也可以在设置中主动检查、下载并选择保存后重启。重启前先保存作品和草稿，再停止后台任务。保存失败或用户取消时会保留当前会话。
 
 已经发布的 `v0.0.1` 安装包缺少包内更新配置。该版本的用户需要从 GitHub Releases 手动安装首个启用更新的版本，之后才能在应用内收到后续稳定版更新。
 
 首次远端发布仍需检查实际 assets 和签名，并用两个真实安装版本完成一次升级验收。单测验证的是资产处理和状态流程，不能证明 GitHub 网络、系统签名或安装器已经可用。
+
+## macOS Sparkle 更新
+
+在 GitHub Actions 为稳定版配置以下两项。先保管好私钥并配置 Secret，再设置公钥变量。没有公钥时沿用原流程。启用后，缺少私钥或公私钥不匹配会阻止发布。
+
+- Variable `SPARKLE_PUBLIC_KEY` 存储 Ed25519 的 32 字节裸公钥，使用标准 Base64。
+- Secret `SPARKLE_PRIVATE_KEY` 存储同一密钥对的 PKCS#8 DER 私钥，使用标准 Base64。只有发布任务的独立签名步骤使用它。不要放进仓库、客户端或普通环境变量文件。
+
+首次配置可在安全的本地终端生成一次。以下命令只打印公钥，将私钥写入用户主目录，不覆盖已有文件。请将私钥安全备份并作为 Secret 的值保存。后续版本沿用同一密钥对，直接更换公钥会导致已安装版本无法验证新版本。
+
+```sh
+node --input-type=module <<'NODE'
+import { generateKeyPairSync } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+writeFileSync(join(homedir(), '.openmusic-sparkle-private'),
+  privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'), { mode: 0o600, flag: 'wx' })
+console.log(Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url').toString('base64'))
+NODE
+```
+
+首次使用 Sparkle 的用户需手动安装一次支持该功能的版本。将应用移出磁盘映像后运行。此后客户端按架构读取 GitHub Releases 的 `appcast-arm64.xml` 或 `appcast-x64.xml`，验证清单和 ZIP 签名，后台下载并提示「保存并重启更新」。保存失败或取消时保持当前会话。两份清单也会列入 `SHA256SUMS`。Sparkle 更新签名与 Apple Developer ID、公证各自独立，首次安装仍可能出现系统信任提示。预发布版不生成这两份清单。
+
+在 macOS 上，建议使用 Node 24.15 或更高的 24.x 和 Xcode 命令行工具。先运行 `npm run sparkle:prepare`，再运行 `npm run test:sparkle`。测试为本机架构生成两个临时应用，通过一次性密钥和本机 HTTP 服务验证启动自动下载、用户确认、原路径重启和作品保留。运行 `npm run test:sparkle -- --tamper` 还会先后提供错误签名的清单和损坏的 ZIP，确认客户端拒绝后能重试。无需发布凭据。测试版本号与仓库版本相互独立。
 
 ## 可选签名配置
 

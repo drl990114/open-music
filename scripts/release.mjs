@@ -4,6 +4,9 @@ import { constants, createReadStream } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sparkleFeedName, validateSparklePublicKey, writeSparkleFeed } from './sparkle-feed.mjs';
+
+const macArchitectures = ['arm64', 'x64'];
 
 export function parseReleaseTag(tag) {
   if (typeof tag !== 'string' || tag.trim() !== tag || tag.includes('+'))
@@ -45,8 +48,8 @@ export function updateManifestName(tag, platform) {
   return `${updateChannel(tag)}${platform === 'win' ? '' : `-${platform}`}.yml`;
 }
 
-export function expectedReleaseAssets(tag, target, updates = false) {
-  const { version } = parseReleaseTag(tag);
+export function expectedReleaseAssets(tag, target, updates = false, sparkle = false) {
+  const { version, prerelease } = parseReleaseTag(tag);
   const targets = {
     'mac-arm64': [`OpenMusic-${version}-mac-arm64.dmg`, `OpenMusic-${version}-mac-arm64.zip`],
     'mac-x64': [`OpenMusic-${version}-mac-x64.dmg`, `OpenMusic-${version}-mac-x64.zip`],
@@ -60,7 +63,12 @@ export function expectedReleaseAssets(tag, target, updates = false) {
       names.push(updateManifestName(tag, key.split('-')[0]));
     }
   }
-  if (!target) return [...new Set(Object.values(targets).flat())].sort();
+  if (!target) {
+    const names = [...new Set(Object.values(targets).flat())].sort();
+    // Only the publish job creates appcasts. Native runners never sign archives.
+    if (sparkle && updates && !prerelease) names.push(...macArchitectures.map(sparkleFeedName));
+    return names;
+  }
   const key = `${target.platform}-${target.arch}`;
   if (!Object.hasOwn(targets, key)) throw new Error(`Unsupported release target: ${key}.`);
   return targets[key];
@@ -96,7 +104,7 @@ function electronDownloadOptions(electron, build) {
 }
 
 /** --config replaces package.json's build field, so carry the existing config forward. */
-export async function prepareBuilderConfig({ repository, updateRepository, tag, build, outputPath, electron, releaseNotes, signingEnabled = false, notarizationEnabled = false, windowsSigningEnabled = false }) {
+export async function prepareBuilderConfig({ repository, updateRepository, tag, build, outputPath, electron, releaseNotes, signingEnabled = false, notarizationEnabled = false, windowsSigningEnabled = false, sparklePublicKey, platform, arch }) {
   validateRepository(repository);
   if (updateRepository) validateRepository(updateRepository);
   if (!build || typeof build !== 'object' || Array.isArray(build)) throw new Error('package.json.build must be an object.');
@@ -132,6 +140,11 @@ export async function prepareBuilderConfig({ repository, updateRepository, tag, 
     if (releaseNotes) config.releaseInfo = { ...build.releaseInfo, releaseNotes };
     config.extraMetadata.openMusicUpdates = { repository: updateRepository, macSigned: signingEnabled };
     config.generateUpdatesFilesForAllChannels = false;
+    if (platform === 'mac' && sparklePublicKey && !parseReleaseTag(tag).prerelease) {
+      const { applySparkleConfig } = await import('./sparkle-package.mjs');
+      config.buildVersion = parseReleaseTag(tag).version;
+      applySparkleConfig(config, { publicKey: validateSparklePublicKey(sparklePublicKey), arch, repository: updateRepository });
+    }
   }
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, `${JSON.stringify(config, null, 2)}\n`, { flag: 'w' });
@@ -292,20 +305,48 @@ function gitCommit(cwd, ref) {
   catch { throw new Error(`Could not resolve existing Git reference ${ref}; fetch the release tag and its commit first.`); }
 }
 
+// Keep the signing process free of npm dependencies and never expose the
+// private key to native build jobs, archive extraction, or the upload action.
+async function signSparkleAssets({ tag, updateRepository, assetsDirectory, publicKey, privateKey, notesPath }) {
+  if (!publicKey || !privateKey) throw new Error('Sparkle signing requires a stable update release and both Sparkle keys.');
+  const { version } = parseReleaseTag(tag);
+  const releaseNotes = await readFile(await requireAsset(notesPath), 'utf8');
+  const sums = await requireAsset(join(assetsDirectory, 'SHA256SUMS'));
+  const names = [];
+  for (const arch of macArchitectures) {
+    const name = sparkleFeedName(arch);
+    const outputPath = join(assetsDirectory, name);
+    const archivePath = await requireAsset(join(assetsDirectory, `OpenMusic-${version}-mac-${arch}.zip`));
+    await writeSparkleFeed({ tag, arch, repository: updateRepository, publicKey, privateKey, archivePath, outputPath, releaseNotes });
+    await appendFile(sums, `${await sha256(outputPath)}  ${name}\n`);
+    names.push(name);
+  }
+  return names;
+}
+
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), env = process.env, readGitCommit = gitCommit } = {}) {
   const [command] = argv;
-  if (argv.length !== 1 || !['validate', 'prepare', 'stage', 'collect'].includes(command))
-    throw new Error('Usage: node scripts/release.mjs <validate|prepare|stage|collect>');
+  if (argv.length !== 1 || !['validate', 'prepare', 'stage', 'collect', 'sign-sparkle'].includes(command))
+    throw new Error('Usage: node scripts/release.mjs <validate|prepare|stage|collect|sign-sparkle>');
   // Validate even for staging/collection before using the tag in a filename.
   const release = parseReleaseTag(env.RELEASE_TAG);
   const updateRepository = env.UPDATE_REPOSITORY || (env.REPOSITORY_VISIBILITY === 'public' ? env.GITHUB_REPOSITORY : undefined);
   if (updateRepository) validateRepository(updateRepository);
+  const sparklePublicKey = updateRepository && !release.prerelease && env.SPARKLE_PUBLIC_KEY
+    ? validateSparklePublicKey(env.SPARKLE_PUBLIC_KEY) : undefined;
+  const assetsDirectory = resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets');
+  const notesPath = join(cwd, 'release-sparkle-notes.md');
   if (command === 'stage') return stageReleaseAssets({
     tag: release.tag, platform: env.RELEASE_PLATFORM, arch: env.RELEASE_ARCH, updateRepository,
-    releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory: resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets'),
+    releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory,
   });
-  if (command === 'collect') return collectReleaseAssets({
-    tag: release.tag, updateRepository, releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory: resolve(cwd, env.RELEASE_ASSETS_DIR || 'release-assets'),
+  if (command === 'collect') {
+    const names = await collectReleaseAssets({ tag: release.tag, updateRepository, releaseDirectory: resolve(cwd, env.RELEASE_DIR || 'release'), assetsDirectory });
+    if (sparklePublicKey) await writeFile(notesPath, await readReleaseNotes(join(cwd, 'CHANGELOG.md'), release.version), { flag: 'wx' });
+    return names;
+  }
+  if (command === 'sign-sparkle') return signSparkleAssets({
+    tag: release.tag, updateRepository, assetsDirectory, publicKey: sparklePublicKey, privateKey: env.SPARKLE_PRIVATE_KEY, notesPath,
   });
   const [manifest, lock] = await Promise.all(['package.json', 'package-lock.json'].map(async name => JSON.parse(await readFile(join(cwd, name), 'utf8'))));
   const metadata = validateReleaseMetadata({
@@ -315,11 +356,15 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   });
   if (command === 'prepare') await prepareBuilderConfig({
     repository: metadata.repository, updateRepository, tag: release.tag, build: manifest.build, outputPath: env.BUILDER_CONFIG ? resolve(cwd, env.BUILDER_CONFIG) : undefined,
+    sparklePublicKey, platform: env.RELEASE_PLATFORM, arch: env.RELEASE_ARCH,
     electron: await lockedElectron(cwd, manifest, lock),
     releaseNotes: updateRepository ? await readReleaseNotes(join(cwd, 'CHANGELOG.md'), metadata.version) : undefined,
     signingEnabled: env.MAC_SIGNING_ENABLED === 'true', notarizationEnabled: env.MAC_NOTARIZATION_ENABLED === 'true', windowsSigningEnabled: env.WIN_SIGNING_ENABLED === 'true',
   });
-  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `tag=${metadata.tag}\nversion=${metadata.version}\nprerelease=${metadata.prerelease}\nsha=${metadata.sha}\nupdate_repository=${updateRepository || ''}\n`);
+  if (env.GITHUB_OUTPUT) {
+    await appendFile(env.GITHUB_OUTPUT, `tag=${metadata.tag}\nversion=${metadata.version}\nprerelease=${metadata.prerelease}\nsha=${metadata.sha}\nupdate_repository=${updateRepository || ''}\n`);
+    if (sparklePublicKey) await appendFile(env.GITHUB_OUTPUT, `sparkle_public_key=${sparklePublicKey}\n`);
+  }
   return metadata;
 }
 

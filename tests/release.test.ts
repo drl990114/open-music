@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectReleaseAssets, expectedReleaseAssets, main, parseReleaseTag, prepareBuilderConfig, stageReleaseAssets, updateManifestName, validateReleaseMetadata } from '../scripts/release.mjs';
+import { verifySparkleFeed } from '../scripts/sparkle-feed.mjs';
 
 const roots: string[] = [];
 const tag = 'v1.2.3-rc.1';
@@ -237,6 +238,76 @@ async function updateJob(directory: string, releaseTag: string, target: { platfo
 }
 
 describe('public GitHub update assets', () => {
+  it.each(['arm64', 'x64'])('prepares the stable Mac %s appcast without changing the legacy feed or native signing', async arch => {
+    const f = await fixture();
+    const sparklePublicKey = Buffer.alloc(32, 23).toString('base64');
+    const input = { repository: valid.repository, updateRepository, tag: 'v1.2.3', platform: 'mac', arch, sparklePublicKey,
+      build: { mac: { target: ['dmg', 'zip'] } }, outputPath: join(f.root, 'builder.json') };
+    const url = `https://github.com/${updateRepository}/releases/latest/download/appcast-${arch}.xml`;
+    expect(await prepareBuilderConfig(input)).toMatchObject({
+      buildVersion: '1.2.3',
+      mac: { identity: '-', bundleVersion: '1.2.3', target: ['dmg', 'zip'],
+        extendInfo: { SUFeedURL: url, SUPublicEDKey: sparklePublicKey, SUVerifyUpdateBeforeExtraction: true, SURequireSignedFeed: true } },
+      extraMetadata: { openMusicUpdates: { repository: updateRepository, macSigned: false, sparkleFeed: url } },
+      publish: { provider: 'github', channel: 'latest' },
+    });
+    for (const override of [{ tag }, { platform: 'win' }, { platform: 'linux' }, { updateRepository: undefined }, { sparklePublicKey: undefined }]) {
+      const config = await prepareBuilderConfig({ ...input, ...override });
+      expect(config).not.toHaveProperty('extraMetadata.openMusicUpdates.sparkleFeed');
+      expect(config).not.toHaveProperty('mac.extendInfo.SUPublicEDKey');
+    }
+    await expect(prepareBuilderConfig({ ...input, arch: 'armv7' })).rejects.toThrow();
+    await expect(prepareBuilderConfig({ ...input, sparklePublicKey: 'invalid' })).rejects.toThrow();
+  });
+
+  it('pins only a validated public key for a stable update release before building', async () => {
+    const f = await fixture();
+    const version = '1.2.3';
+    const publicKey = Buffer.alloc(32, 23).toString('base64');
+    await asset(f.root, 'package.json', JSON.stringify({ version }));
+    await asset(f.root, 'package-lock.json', JSON.stringify({ version, packages: { '': { version } } }));
+    const env = { RELEASE_TAG: 'v1.2.3', GITHUB_REPOSITORY: valid.repository, SPARKLE_PUBLIC_KEY: publicKey,
+      UPDATE_REPOSITORY: updateRepository, GITHUB_OUTPUT: join(f.root, 'output') };
+    const run = (options: Record<string, string>) => main(['validate'], { cwd: f.root, env: options, readGitCommit: () => sha });
+    await run(env);
+    expect(await readFile(env.GITHUB_OUTPUT, 'utf8')).toContain(`sparkle_public_key=${publicKey}\n`);
+    await expect(run({ ...env, SPARKLE_PUBLIC_KEY: publicKey + '\n' })).rejects.toThrow();
+    await rm(env.GITHUB_OUTPUT);
+    await run({ ...env, UPDATE_REPOSITORY: '' });
+    expect(await readFile(env.GITHUB_OUTPUT, 'utf8')).not.toContain('sparkle_public_key');
+    await releaseProject(f.root);
+    await run({ ...env, RELEASE_TAG: tag });
+    expect(await readFile(env.GITHUB_OUTPUT, 'utf8')).not.toContain('sparkle_public_key');
+  });
+
+  it('collects unsigned job artifacts, then signs and hashes both appcasts only with the matching private key', async () => {
+    const f = await fixture();
+    const stable = 'v1.2.3';
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const publicValue = Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('base64');
+    const privateValue = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    const env = { RELEASE_TAG: stable, UPDATE_REPOSITORY: updateRepository, RELEASE_DIR: f.releaseDirectory, SPARKLE_PUBLIC_KEY: publicValue };
+    await asset(f.root, 'CHANGELOG.md', '## 1.2.3\n\nUser update log\n\n## 1.2.2\n\nOlder version');
+    for (const target of targets) await updateJob(join(f.releaseDirectory, `${target.platform}-${target.arch}`), stable, target);
+    await main(['collect'], { cwd: f.root, env });
+    const sign = (overrides: Record<string, string>) => main(['sign-sparkle'], { cwd: f.root, env: { ...env, ...overrides } });
+    await expect(sign({})).rejects.toThrow('both Sparkle keys');
+    await expect(sign({ SPARKLE_PRIVATE_KEY: privateValue, SPARKLE_PUBLIC_KEY: Buffer.alloc(32, 53).toString('base64') })).rejects.toThrow();
+    await expect(sign({ SPARKLE_PRIVATE_KEY: privateValue, RELEASE_TAG: tag })).rejects.toThrow();
+    expect(await readdir(f.assetsDirectory)).not.toContain('appcast-arm64.xml');
+    await expect(sign({ SPARKLE_PRIVATE_KEY: privateValue })).resolves.toEqual(['appcast-arm64.xml', 'appcast-x64.xml']);
+    expect((await readdir(f.assetsDirectory)).sort()).toEqual([...expectedReleaseAssets(stable, undefined, true, true), 'SHA256SUMS'].sort());
+    const sums = await readFile(join(f.assetsDirectory, 'SHA256SUMS'), 'utf8');
+    for (const arch of ['arm64', 'x64']) {
+      const name = `appcast-${arch}.xml`, outputPath = join(f.assetsDirectory, name);
+      const bytes = await readFile(outputPath);
+      expect(sums).toContain(`${createHash('sha256').update(bytes).digest('hex')}  ${name}\n`);
+      expect(bytes.toString()).not.toContain(privateValue);
+      await verifySparkleFeed({ tag: stable, arch, repository: updateRepository, publicKey: publicValue, releaseNotes: 'User update log',
+        archivePath: join(f.assetsDirectory, `OpenMusic-1.2.3-mac-${arch}.zip`), outputPath });
+    }
+  });
+
   it('adds an explicit token-free provider and packaged update capabilities only when configured', async () => {
     const f = await fixture();
     const input = { repository: valid.repository, tag, outputPath: join(f.root, 'builder.json'),

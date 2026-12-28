@@ -27,12 +27,12 @@ export async function checkPlayerAssets(resources) {
     assert.ok(await matchesAsset(join(assets, path), bytes, sha256), `Missing or damaged packaged asset: ${path}`);
 }
 
-export async function checkPackagedDesktop({ executablePath, cwd, env, version }) {
+export async function checkPackagedDesktop({ executablePath, cwd, env, version, expectSparkle }) {
   const profile = join(cwd, 'desktop profile');
   mkdirSync(profile);
   const desktop = await electron.launch({
     executablePath, cwd, env, timeout: 30_000,
-    // Keep the automatic update check offline during first launch.
+    // Block Chromium requests. The native Sparkle bridge uses macOS networking.
     args: [`--user-data-dir=${profile}`, '--proxy-server=http://127.0.0.1:1'],
   });
   try {
@@ -56,6 +56,13 @@ export async function checkPackagedDesktop({ executablePath, cwd, env, version }
     });
     assert.equal(realpathSync(library.directory), realpathSync(join(profile, 'projects')));
     assert.equal(library.demos, 1);
+    if (expectSparkle) {
+      // A missing native bridge would silently fall back to manual downloads.
+      // The first release need not already have a public appcast.
+      const updates = await page.evaluate(() => window.openMusic.invoke('updates.getState'));
+      assert.equal(updates.mode, 'automatic');
+      assert.equal(updates.backgroundDownload, true, 'Sparkle did not initialize in the packaged app');
+    }
     console.log('Packaged desktop opened its first project and rendered the example score.');
   } finally {
     await desktop.close();

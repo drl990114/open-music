@@ -37,6 +37,7 @@ export interface PublishReleaseInput {
   repository: ReleaseRepository;
   sourceRepository?: ReleaseRepository;
   updateRepository?: string;
+  sparklePublicKey?: string;
   commitNotes?: string;
   updateNotes?: string;
   tag: string;

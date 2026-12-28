@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { expectedReleaseAssets, parseReleaseTag, updateManifestName } from '../scripts/release.mjs';
 import { publishRelease, type ReleaseAsset, type ReleaseClient, type ReleaseRecord } from '../scripts/publish-release.mjs';
+import { writeSparkleFeed } from '../scripts/sparkle-feed.mjs';
 
 const roots: string[] = [];
 const sha = 'a'.repeat(40), tag = 'v1.2.3';
@@ -105,6 +106,30 @@ it('checks the release commit on every native build runner before packaging', as
   expect(quality.with.ref).toBe('${{ needs.version.outputs.sha }}');
   expect(JSON.parse(quality.with.runners).sort()).toEqual(build.strategy.matrix.include.map(target => target.os).sort());
   expect(build.needs).toContain('quality');
+});
+
+it('exposes the Sparkle private key only to a separate stable-release signing step after artifact validation', async () => {
+  type Step = { run?: string; if?: string; env?: Record<string, string>; with?: { script?: string } };
+  type Job = { env?: Record<string, string>; steps: Step[] };
+  const text = await readFile(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const { build, publish } = (load(text) as { jobs: Record<string, Job> }).jobs;
+  const bridge = build.steps.findIndex(step => step.run?.includes('npm run sparkle:prepare'));
+  expect(build.env?.SPARKLE_PUBLIC_KEY).toContain("matrix.platform == 'mac'");
+  expect(build.steps[bridge].if).toBe("env.SPARKLE_PUBLIC_KEY != ''");
+  expect(build.steps[bridge].run).toContain('--arch "$RELEASE_ARCH"');
+  expect(bridge).toBeLessThan(build.steps.findIndex(step => step.run === 'node scripts/release.mjs prepare'));
+  expect(text.match(/secrets\.SPARKLE_PRIVATE_KEY/g)).toHaveLength(1);
+  expect(publish.env?.SPARKLE_PUBLIC_KEY).toBe('${{ needs.version.outputs.sparkle_public_key }}');
+  const collect = publish.steps.findIndex(step => step.run === 'node scripts/release.mjs collect');
+  const sign = publish.steps.findIndex(step => step.run === 'node scripts/release.mjs sign-sparkle');
+  const upload = publish.steps.findIndex(step => step.with?.script?.includes('await publishRelease('));
+  expect(collect).toBeGreaterThan(-1);
+  expect(sign).toBeGreaterThan(collect);
+  expect(sign).toBeLessThan(upload);
+  expect(publish.steps[sign].if).toContain("needs.version.outputs.prerelease == 'false'");
+  expect(publish.steps[sign].if).toContain("env.SPARKLE_PUBLIC_KEY != ''");
+  expect(publish.steps[sign].env?.SPARKLE_PRIVATE_KEY).toBe('${{ secrets.SPARKLE_PRIVATE_KEY }}');
+  expect(publish.steps[upload].with?.script).toContain('sparklePublicKey: process.env.SPARKLE_PUBLIC_KEY');
 });
 
 it('generates commit notes only from the checked source history and keeps the updater input separate', async () => {
@@ -340,6 +365,39 @@ async function updateFixture(releaseTag = tag) {
 
 describe('public release-only repository publishing', () => {
   const sourceRepository = { owner: 'private-owner', repo: 'source' };
+
+  it('requires both signed feeds and verifies them independently of SHA256SUMS before creating a draft', async () => {
+    const f = await updateFixture(), mock = mockGithub();
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const sparklePublicKey = Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('base64');
+    const input = { ...f.input, github: mock.github, sparklePublicKey };
+    await expect(publishRelease(input)).rejects.toThrow('exactly the expected release files');
+    const path = (file: string) => join(input.assetsDirectory, file);
+    const names = expectedReleaseAssets(tag, undefined, true, true);
+    const hashAll = async () => {
+      let checksums = '';
+      for (const name of names) checksums += `${digest(await readFile(path(name)))}  ${name}\n`;
+      await writeFile(path('SHA256SUMS'), checksums);
+    };
+    for (const arch of ['arm64', 'x64']) {
+      await writeSparkleFeed({ tag, arch, repository: input.updateRepository, publicKey: sparklePublicKey,
+        privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'),
+        archivePath: path(`OpenMusic-1.2.3-mac-${arch}.zip`), outputPath: path(`appcast-${arch}.xml`), releaseNotes: updateNotes });
+    }
+    const intel = await readFile(path('appcast-x64.xml'));
+    await writeFile(path('appcast-x64.xml'), await readFile(path('appcast-arm64.xml')));
+    await hashAll();
+    await expect(publishRelease(input)).rejects.toThrow();
+    expect(mock.repos.getCommit).not.toHaveBeenCalled();
+    expectNoMutations(mock);
+    await writeFile(path('appcast-x64.xml'), intel);
+    await hashAll();
+    await publishRelease(input);
+    expect(mock.assets.map(asset => asset.name)).toEqual([...names, 'SHA256SUMS']);
+    expect(mock.release?.body).toContain('macOS uses Sparkle');
+    expect(mock.release?.body).toContain('ad-hoc signed');
+    expect(mock.release?.body).not.toContain('automatic installation requires Developer ID');
+  });
 
   it('publishes a complete stable feed in the public source repository with its own client', async () => {
     const f = await updateFixture(), mock = mockGithub();

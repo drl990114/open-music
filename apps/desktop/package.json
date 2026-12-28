@@ -20,6 +20,7 @@
     "ai": "7.0.127",
     "clsx": "2.1.1",
     "dompurify": "3.5.1",
+    "electron-sparkle-updater": "0.5.3",
     "lrc-kit": "1.2.1",
     "lucide-react": "1.45.0",
     "marked": "18.4.0",
